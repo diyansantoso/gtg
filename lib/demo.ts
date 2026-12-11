@@ -1,4 +1,4 @@
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Schedule, Service, Settings, WorkRecord } from "./types";
+import { STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type Profile, type Schedule, type Service, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   invoice_footer: "Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal nota.",
   bank_info: "",
   default_paper: "A5",
+  ...STAMP_DEFAULTS,
 };
 
 export function seedDB(): DB {

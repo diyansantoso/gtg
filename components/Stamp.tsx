@@ -1,0 +1,184 @@
+"use client";
+
+import { useId } from "react";
+import { STAMP_DEFAULTS, type Settings, type StampStyle } from "../lib/types";
+
+export interface StampConfig {
+  enabled: boolean;
+  style: StampStyle;
+  color: string;
+  top: string;
+  bottom: string;
+  center: string;
+}
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Baca konfigurasi cap dari settings, dengan fallback bawaan bila
+ * kunci stamp_* belum ada (database lama / nota publik sebelum SQL). */
+export function stampFromSettings(settings: Settings): StampConfig {
+  const style = settings.stamp_style;
+  return {
+    enabled: settings.stamp_enabled !== "false",
+    style: style === "modern" || style === "segel" ? style : "klasik",
+    color: HEX_RE.test(settings.stamp_color || "") ? settings.stamp_color : STAMP_DEFAULTS.stamp_color,
+    top: (settings.stamp_top || settings.business_name || STAMP_DEFAULTS.stamp_top).trim(),
+    bottom: (settings.stamp_bottom || STAMP_DEFAULTS.stamp_bottom).trim(),
+    center: (settings.stamp_center || STAMP_DEFAULTS.stamp_center).trim(),
+  };
+}
+
+function mix(hex: string, target: string, amount: number): string {
+  const parse = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r1, g1, b1] = parse(hex);
+  const [r2, g2, b2] = parse(target);
+  const c = (a: number, b: number) => Math.round(a + (b - a) * amount).toString(16).padStart(2, "0");
+  return `#${c(r1, r2)}${c(g1, g2)}${c(b1, b2)}`;
+}
+
+function starPoints(cx: number, cy: number, outer: number, inner: number, points = 5): string {
+  const pts: string[] = [];
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = (Math.PI / points) * i - Math.PI / 2;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return pts.join(" ");
+}
+
+/** Tepi bergerigi gaya segel: poligon gigi halus dengan sambungan membulat. */
+function sealEdgePoints(cx: number, cy: number, outer: number, inner: number, teeth = 44): string {
+  const pts: string[] = [];
+  for (let i = 0; i < teeth * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = (Math.PI / teeth) * i - Math.PI / 2;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return pts.join(" ");
+}
+
+function arcFont(text: string, base: number): number {
+  const len = text.length;
+  if (len <= 16) return base;
+  if (len <= 22) return base - 2;
+  return base - 3.5;
+}
+
+function centerFont(text: string): number {
+  const len = Math.max(text.length, 1);
+  if (len <= 3) return 36;
+  if (len <= 5) return 29;
+  if (len <= 8) return 23;
+  return 18;
+}
+
+export function Stamp({ config, size = 112, className = "" }: { config: StampConfig; size?: number; className?: string }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const topId = `stamp-top-${uid}`;
+  const bottomId = `stamp-bottom-${uid}`;
+  const gradId = `stamp-grad-${uid}`;
+  const { color, style } = config;
+  const top = config.top.toUpperCase();
+  const bottom = config.bottom.toUpperCase();
+  const center = config.center.toUpperCase();
+
+  const textRadius = style === "modern" ? 73 : 71;
+  const arcTop = `M ${100 - textRadius} 100 A ${textRadius} ${textRadius} 0 0 1 ${100 + textRadius} 100`;
+  const arcBottom = `M ${100 - textRadius} 100 A ${textRadius} ${textRadius} 0 0 0 ${100 + textRadius} 100`;
+
+  const arcText = (fontSize: number, letterSpacing: number) => (
+    <>
+      <text fontSize={arcFont(top, fontSize)} fontWeight={800} letterSpacing={letterSpacing} fill={color}>
+        <textPath href={`#${topId}`} startOffset="50%" textAnchor="middle">{top}</textPath>
+      </text>
+      <text fontSize={arcFont(bottom, fontSize)} fontWeight={700} letterSpacing={letterSpacing} fill={color}>
+        <textPath href={`#${bottomId}`} startOffset="50%" textAnchor="middle">{bottom}</textPath>
+      </text>
+    </>
+  );
+
+  return (
+    <svg
+      viewBox="0 0 200 200"
+      width={size}
+      height={size}
+      role="img"
+      aria-label={`Cap stempel ${config.top}`}
+      className={className}
+      style={{
+        transform: "rotate(-8deg)",
+        opacity: 0.85,
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
+      }}
+    >
+      <defs>
+        <path id={topId} d={arcTop} fill="none" />
+        <path id={bottomId} d={arcBottom} fill="none" />
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={mix(color, "#ffffff", 0.38)} />
+          <stop offset="55%" stopColor={color} />
+          <stop offset="100%" stopColor={mix(color, "#000000", 0.22)} />
+        </linearGradient>
+      </defs>
+
+      {style === "klasik" && (
+        <g fill="none" stroke={color}>
+          <circle cx="100" cy="100" r="95" strokeWidth="3" />
+          <circle cx="100" cy="100" r="87" strokeWidth="1.2" />
+          <circle cx="100" cy="100" r="57" strokeWidth="1.6" />
+          <line x1="64" y1="80" x2="136" y2="80" strokeWidth="1.6" />
+          <line x1="64" y1="120" x2="136" y2="120" strokeWidth="1.6" />
+        </g>
+      )}
+      {style === "klasik" && (
+        <>
+          <polygon points={starPoints(28, 100, 6.5, 2.7)} fill={color} />
+          <polygon points={starPoints(172, 100, 6.5, 2.7)} fill={color} />
+          {arcText(15.5, 2.4)}
+          <text x="100" y="101" textAnchor="middle" dominantBaseline="middle"
+            fontSize={centerFont(center)} fontWeight={900} letterSpacing="1.5" fill={color}>
+            {center}
+          </text>
+        </>
+      )}
+
+      {style === "modern" && (
+        <g fill="none">
+          <circle cx="100" cy="100" r="92" stroke={`url(#${gradId})`} strokeWidth="8" />
+          <circle cx="100" cy="100" r="59" stroke={color} strokeWidth="1.2" strokeDasharray="2.5 4" opacity="0.75" />
+        </g>
+      )}
+      {style === "modern" && (
+        <>
+          {arcText(15.5, 3.6)}
+          <path d="M106 52 L82 94 h15 L92 120 L120 78 h-16 z" fill={`url(#${gradId})`} />
+          <text x="100" y="140" textAnchor="middle" dominantBaseline="middle"
+            fontSize={Math.min(centerFont(center), 27)} fontWeight={900} letterSpacing="2" fill={color}>
+            {center}
+          </text>
+        </>
+      )}
+
+      {style === "segel" && (
+        <g fill="none" stroke={color}>
+          <polygon points={sealEdgePoints(100, 100, 97, 90.5)} strokeWidth="2.6" strokeLinejoin="round" />
+          <circle cx="100" cy="100" r="84" strokeWidth="1.2" />
+          <circle cx="100" cy="100" r="56" strokeWidth="1.6" />
+        </g>
+      )}
+      {style === "segel" && (
+        <>
+          <polygon points={starPoints(28, 100, 5.5, 2.3)} fill={color} />
+          <polygon points={starPoints(172, 100, 5.5, 2.3)} fill={color} />
+          {arcText(15, 2.4)}
+          <polygon points={starPoints(100, 76, 12, 5)} fill={color} />
+          <text x="100" y="117" textAnchor="middle" dominantBaseline="middle"
+            fontSize={Math.min(centerFont(center), 30)} fontWeight={900} letterSpacing="1.5" fill={color}>
+            {center}
+          </text>
+        </>
+      )}
+    </svg>
+  );
+}

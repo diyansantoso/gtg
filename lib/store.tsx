@@ -66,6 +66,7 @@ function loadDemoDB(): DB {
       // Data demo lama mungkin belum punya kolom jasa/jadwal baru.
       merged.services = (merged.services || []).map(normalizeService);
       merged.schedules = Array.isArray(parsed.schedules) ? parsed.schedules.map(normalizeSchedule) : seed.schedules;
+      merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
   } catch { /* abaikan */ }

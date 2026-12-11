@@ -2,6 +2,7 @@
 
 import type { Invoice, InvoiceItem, Paper, Settings } from "../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL } from "../lib/utils";
+import { Stamp, stampFromSettings } from "./Stamp";
 
 export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
@@ -24,6 +25,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   const statusColor = data.status === "lunas" ? "text-emerald-600 border-emerald-600" :
     data.status === "dp" ? "text-amber-600 border-amber-600" :
     data.status === "batal" ? "text-slate-500 border-slate-500" : "text-red-600 border-red-600";
+  const stamp = stampFromSettings(settings);
   return (
     <div className={`invoice-sheet invoice-${paper.toLowerCase()} relative mx-auto bg-white text-slate-800 shadow-card`}>
       <style>{`@media print { @page { size: ${paper}; margin: 0; } }`}</style>
@@ -79,16 +81,17 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
       </table>
 
       <div className="mt-4 flex items-end justify-between gap-4">
-        <div className="relative min-h-[96px] flex-1 text-xs leading-relaxed text-slate-500">
+        <div className="relative min-h-[118px] flex-1 text-xs leading-relaxed text-slate-500">
           {data.notes && <p className="mb-2 whitespace-pre-line">{data.notes}</p>}
           <p className="whitespace-pre-line">{settings.invoice_footer}</p>
           {settings.bank_info && <p className="mt-2 whitespace-pre-line font-semibold text-slate-600">{settings.bank_info}</p>}
-          {/* Cap stempel bundar */}
-          <div className="pointer-events-none absolute -top-2 right-2 flex h-24 w-24 rotate-[-10deg] flex-col items-center justify-center rounded-full border-[3px] border-brand/50 text-center text-brand/60">
-            <span className="text-[10px] font-extrabold leading-tight">{settings.business_name || "GTG COMPUTER"}</span>
-            <span className="text-[8px] font-bold leading-tight">Badung · Bali</span>
-            <span className="text-[8px] font-bold leading-tight">{settings.phone}</span>
-          </div>
+          {/* Cap stempel SVG; menimpa area kosong/catatan kaki seperti cap
+              asli, tetapi tidak menutupi tabel total di sebelah kanan. */}
+          {stamp.enabled && (
+            <div className="pointer-events-none absolute -top-3 right-0">
+              <Stamp config={stamp} size={paper === "A4" ? 128 : 112} />
+            </div>
+          )}
         </div>
         <table className="w-56 shrink-0 text-sm">
           <tbody>

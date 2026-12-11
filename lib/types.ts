@@ -20,6 +20,30 @@ export interface Schedule {
 }
 export type Settings = Record<string, string>;
 
+export type StampStyle = "klasik" | "modern" | "segel";
+export const STAMP_STYLE_OPTIONS: Array<{ value: StampStyle; label: string; hint: string }> = [
+  { value: "klasik", label: "Klasik", hint: "Lingkaran ganda, bintang pemisah" },
+  { value: "modern", label: "Modern", hint: "Lingkaran tebal gradasi, ikon petir" },
+  { value: "segel", label: "Segel", hint: "Tepi bergerigi, bintang di tengah" },
+];
+export const STAMP_COLOR_PRESETS = [
+  { name: "Biru Royal", value: "#2563EB" },
+  { name: "Navy", value: "#142B4A" },
+  { name: "Merah", value: "#DC2626" },
+  { name: "Hijau", value: "#059669" },
+  { name: "Ungu", value: "#7C3AED" },
+  { name: "Hitam", value: "#111827" },
+];
+/** Nilai bawaan cap stempel nota; dipakai bila kunci stamp_* belum ada. */
+export const STAMP_DEFAULTS: Settings = {
+  stamp_enabled: "true",
+  stamp_style: "klasik",
+  stamp_color: "#2563EB",
+  stamp_top: "GTG COMPUTER",
+  stamp_bottom: "Badung • Bali",
+  stamp_center: "GTG",
+};
+
 export const JOB_TYPES = ["Instal Ulang", "Servis Laptop/PC", "Servis Printer", "CCTV", "Jaringan", "Home Service", "Lainnya"];
 export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Tempo"];
 export const PRODUCT_CATEGORIES = ["Sparepart", "Aksesori", "Laptop", "Printer", "CCTV", "Jaringan", "Tinta & Toner", "Lainnya"];

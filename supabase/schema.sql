@@ -369,7 +369,9 @@ begin
   select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v_settings
     from public.app_settings
    where key in ('business_name','address','whatsapp','phone','email',
-                 'invoice_footer','bank_info','default_paper');
+                 'invoice_footer','bank_info','default_paper',
+                 'stamp_enabled','stamp_style','stamp_color',
+                 'stamp_top','stamp_bottom','stamp_center');
 
   return jsonb_build_object(
     'no', v_invoice.no,
@@ -481,7 +483,13 @@ insert into public.app_settings (key, value) values
   ('email', 'admin@gtgcomputer.my.id'),
   ('invoice_footer', 'Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal nota.'),
   ('bank_info', ''),
-  ('default_paper', 'A5')
+  ('default_paper', 'A5'),
+  ('stamp_enabled', 'true'),
+  ('stamp_style', 'klasik'),
+  ('stamp_color', '#2563EB'),
+  ('stamp_top', 'GTG COMPUTER'),
+  ('stamp_bottom', 'Badung • Bali'),
+  ('stamp_center', 'GTG')
 on conflict (key) do nothing;
 
 -- ============================================================
