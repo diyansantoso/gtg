@@ -3,17 +3,19 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDownRight, ArrowUpRight, CalendarRange, CheckCircle2, Download, Minus, ReceiptText, Wallet,
+  ArrowDownRight, ArrowUpRight, Banknote, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight,
+  Download, Minus, ReceiptText, Wallet,
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Empty, PageTitle, StatusBadge } from "../../components/ui";
+import { Btn, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { AreaChart, DonutChart, RankBars, type AreaPoint } from "../../components/charts";
 import { invoiceSummary, useStore } from "../../lib/store";
 import {
   BULAN_SINGKAT, addDaysISO, cx, deriveStatus, downloadCsv, formatDateId, formatRp, formatRpSingkat,
   invoiceNoLabel, invoiceTotal, todayISO,
 } from "../../lib/utils";
-import type { InvoiceItem } from "../../lib/types";
+import type { Invoice, InvoiceItem } from "../../lib/types";
+import type { DB } from "../../lib/demo";
 
 type Periode = "harian" | "mingguan" | "bulanan" | "tahunan";
 type Metrik = "pendapatan" | "nota" | "pekerjaan";
@@ -65,6 +67,330 @@ function DeltaPill({ cur, prev }: { cur: number; prev: number }) {
       {naik ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
       {naik ? "+" : ""}{pct.toFixed(1).replace(".", ",")}%
     </span>
+  );
+}
+
+
+/* ================= Panel Cek Pemasukan (periode spesifik) ================= */
+
+type CekMode = "hari" | "minggu" | "bulan";
+const CEK_MODE_LABEL: Record<CekMode, string> = { hari: "Hari", minggu: "Minggu", bulan: "Bulan" };
+const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+const seninDari = (iso: string) => {
+  const dow = new Date(iso + "T00:00:00").getDay();
+  return addDaysISO(iso, -((dow + 6) % 7));
+};
+const namaBulanTahun = (iso: string) => formatDateId(iso).replace(/^\d+ /, "");
+const namaBulan = (iso: string) => namaBulanTahun(iso).replace(/ \d+$/, "");
+
+function labelRentangMinggu(start: string, end: string): string {
+  const a = new Date(start + "T00:00:00"), b = new Date(end + "T00:00:00");
+  if (a.getFullYear() !== b.getFullYear()) return `${formatDateId(start)} – ${formatDateId(end)}`;
+  if (a.getMonth() === b.getMonth()) return `${a.getDate()}–${b.getDate()} ${namaBulanTahun(end)}`;
+  return `${a.getDate()} ${namaBulan(start)} – ${b.getDate()} ${namaBulanTahun(end)}`;
+}
+
+function CekPemasukanPanel({ db, notaValid, clientName, today }: {
+  db: DB;
+  notaValid: Array<{ inv: Invoice; total: number; tanggal: string }>;
+  clientName: (id: string | null) => string;
+  today: string;
+}) {
+  const [mode, setMode] = useState<CekMode>("hari");
+  const [tanggal, setTanggal] = useState(today);          // jangkar mode Hari & Minggu
+  const [bulan, setBulan] = useState(today.slice(0, 7)); // "YYYY-MM" mode Bulan
+
+  const kemarin = addDaysISO(today, -1);
+  const seninIni = seninDari(today);
+  const seninLalu = addDaysISO(seninIni, -7);
+  const bulanIni = today.slice(0, 7);
+  const geserBulan = (ym: string, delta: number) => {
+    const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + delta, 1);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  };
+  const bulanLalu = geserBulan(bulanIni, -1);
+
+  /* Rentang terpilih + rentang pembanding sebelumnya yang setara */
+  const { start, end, prevStart, prevEnd, label, penanda, vsLabel, nextDisabled } = useMemo(() => {
+    if (mode === "hari") {
+      const d = new Date(tanggal + "T00:00:00");
+      return {
+        start: tanggal, end: tanggal,
+        prevStart: addDaysISO(tanggal, -1), prevEnd: addDaysISO(tanggal, -1),
+        label: `${HARI_ID[d.getDay()]}, ${formatDateId(tanggal)}`,
+        penanda: tanggal === today ? "Hari ini" : tanggal === kemarin ? "Kemarin" : null,
+        vsLabel: "vs hari sebelumnya",
+        nextDisabled: tanggal >= today,
+      };
+    }
+    if (mode === "minggu") {
+      const start = seninDari(tanggal);
+      const end = addDaysISO(start, 6);
+      return {
+        start, end,
+        prevStart: addDaysISO(start, -7), prevEnd: addDaysISO(start, -1),
+        label: labelRentangMinggu(start, end),
+        penanda: start === seninIni ? "Minggu ini" : start === seninLalu ? "Minggu lalu" : null,
+        vsLabel: "vs minggu sebelumnya",
+        nextDisabled: start >= seninIni,
+      };
+    }
+    const y = Number(bulan.slice(0, 4)), m = Number(bulan.slice(5, 7));
+    const last = new Date(y, m, 0).getDate();
+    const prevYm = geserBulan(bulan, -1);
+    const py = Number(prevYm.slice(0, 4)), pm = Number(prevYm.slice(5, 7));
+    const prevLast = new Date(py, pm, 0).getDate();
+    return {
+      start: `${bulan}-01`, end: `${bulan}-${pad2(last)}`,
+      prevStart: `${prevYm}-01`, prevEnd: `${prevYm}-${pad2(prevLast)}`,
+      label: namaBulanTahun(`${bulan}-01`),
+      penanda: bulan === bulanIni ? "Bulan ini" : bulan === bulanLalu ? "Bulan lalu" : null,
+      vsLabel: "vs bulan sebelumnya",
+      nextDisabled: bulan >= bulanIni,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, tanggal, bulan, today]);
+
+  const hitung = (rStart: string, rEnd: string) => {
+    const bayar = db.payments.filter((p) => {
+      const d = p.paid_at.slice(0, 10);
+      return d >= rStart && d <= rEnd;
+    });
+    return {
+      pemasukan: bayar.reduce((s, p) => s + p.amount, 0),
+      jumlahBayar: bayar.length,
+      nilaiNota: notaValid
+        .filter((n) => n.tanggal >= rStart && n.tanggal <= rEnd)
+        .reduce((s, n) => s + n.total, 0),
+      pekerjaan: db.work.filter((w) => {
+        const d = w.work_date.slice(0, 10);
+        return w.status === "selesai" && d >= rStart && d <= rEnd;
+      }).length,
+    };
+  };
+  const hasil = useMemo(() => hitung(start, end),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [start, end, db.payments, db.work, notaValid]);
+  const hasilPrev = useMemo(() => hitung(prevStart, prevEnd),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prevStart, prevEnd, db.payments, db.work, notaValid]);
+
+  /* Rincian pembayaran, terbaru dulu; mode Minggu/Bulan dikelompokkan per hari */
+  const rincian = useMemo(() => {
+    const invById = new Map(db.invoices.map((i) => [i.id, i]));
+    return db.payments
+      .filter((p) => { const d = p.paid_at.slice(0, 10); return d >= start && d <= end; })
+      .sort((a, b) =>
+        b.paid_at.slice(0, 10).localeCompare(a.paid_at.slice(0, 10)) ||
+        String(b.created_at || "").localeCompare(String(a.created_at || "")))
+      .map((p) => ({ p, inv: invById.get(p.invoice_id) }));
+  }, [db.payments, db.invoices, start, end]);
+
+  const kelompok = useMemo(() => {
+    if (mode === "hari") return [{ tanggal: start, subtotal: hasil.pemasukan, rows: rincian }];
+    const m = new Map<string, typeof rincian>();
+    rincian.forEach((r) => {
+      const d = r.p.paid_at.slice(0, 10);
+      const arr = m.get(d) || [];
+      arr.push(r);
+      m.set(d, arr);
+    });
+    return Array.from(m.entries()).map(([tgl, rows]) => ({
+      tanggal: tgl,
+      subtotal: rows.reduce((s, r) => s + r.p.amount, 0),
+      rows,
+    }));
+  }, [mode, start, rincian, hasil.pemasukan]);
+
+  const jamDari = (createdAt: string | undefined) => {
+    if (!createdAt || !createdAt.includes("T")) return null;
+    const d = new Date(createdAt);
+    if (isNaN(d.getTime())) return null;
+    return `${pad2(d.getHours())}.${pad2(d.getMinutes())}`;
+  };
+
+  const geser = (delta: number) => {
+    if (mode === "hari") setTanggal((t) => addDaysISO(t, delta));
+    else if (mode === "minggu") setTanggal((t) => addDaysISO(seninDari(t), delta * 7));
+    else setBulan((b) => geserBulan(b, delta));
+  };
+
+  const pilCepat = (teks: string, aktif: boolean, onClick: () => void) => (
+    <button
+      onClick={onClick}
+      aria-pressed={aktif}
+      className={cx(
+        "rounded-full px-3.5 py-2 text-sm font-bold transition",
+        aktif
+          ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
+          : "border border-slate-200 bg-white text-slate-500 hover:text-navy-700"
+      )}
+    >
+      {teks}
+    </button>
+  );
+  const tombolPanah = (delta: number, label: string, disabled = false) => (
+    <button
+      onClick={() => geser(delta)}
+      disabled={disabled}
+      aria-label={label}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-navy-700 transition hover:border-brand disabled:cursor-not-allowed disabled:opacity-35"
+    >
+      {delta < 0 ? <ChevronLeft className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+    </button>
+  );
+
+  const kartuHasil = [
+    { label: "Total Pemasukan", icon: Wallet, value: formatRp(hasil.pemasukan), grad: "from-navy-700 to-brand", delta: true },
+    { label: "Jumlah Pembayaran", icon: Banknote, value: `${hasil.jumlahBayar}×`, grad: "from-brand to-sky2", delta: false },
+    { label: "Nilai Nota Terbit", icon: ReceiptText, value: formatRp(hasil.nilaiNota), grad: "from-sky2 to-emerald-400", delta: false },
+    { label: "Pekerjaan Selesai", icon: CheckCircle2, value: String(hasil.pekerjaan), grad: "from-navy-600 to-sky2", delta: false },
+  ];
+
+  return (
+    <GlassCard className="mb-5 p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-extrabold text-navy-700">Cek Pemasukan</h2>
+          <p className="text-sm text-slate-500">Pemasukan (pembayaran masuk) pada hari, minggu, atau bulan tertentu.</p>
+        </div>
+        <div className="inline-flex rounded-full border border-white/70 bg-white/70 p-1 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl" role="tablist" aria-label="Mode cek pemasukan">
+          {(Object.keys(CEK_MODE_LABEL) as CekMode[]).map((m) => (
+            <button
+              key={m}
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => setMode(m)}
+              className={cx(
+                "rounded-full px-4 py-2 text-sm font-bold transition",
+                mode === m
+                  ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
+                  : "text-slate-500 hover:text-navy-700"
+              )}
+            >
+              {CEK_MODE_LABEL[m]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Kontrol periode */}
+      <div className="flex flex-wrap items-center gap-2">
+        {tombolPanah(-1, mode === "hari" ? "Hari sebelumnya" : mode === "minggu" ? "Minggu sebelumnya" : "Bulan sebelumnya")}
+        {mode === "hari" && (<>
+          {pilCepat("Hari Ini", tanggal === today, () => setTanggal(today))}
+          {pilCepat("Kemarin", tanggal === kemarin, () => setTanggal(kemarin))}
+          <input
+            type="date"
+            value={tanggal}
+            max={today}
+            onChange={(e) => { if (e.target.value) setTanggal(e.target.value); }}
+            aria-label="Pilih tanggal"
+            className={cx(inputCls, "w-auto min-w-0 flex-1 sm:flex-none")}
+          />
+        </>)}
+        {mode === "minggu" && (<>
+          {pilCepat("Minggu Ini", seninDari(tanggal) === seninIni, () => setTanggal(today))}
+          {pilCepat("Minggu Lalu", seninDari(tanggal) === seninLalu, () => setTanggal(seninLalu))}
+          <input
+            type="date"
+            value={tanggal}
+            max={today}
+            onChange={(e) => { if (e.target.value) setTanggal(e.target.value); }}
+            aria-label="Lompat ke minggu yang berisi tanggal ini"
+            title="Pilih tanggal apa pun, minggu yang memuatnya akan ditampilkan"
+            className={cx(inputCls, "w-auto min-w-0 flex-1 sm:flex-none")}
+          />
+        </>)}
+        {mode === "bulan" && (<>
+          {pilCepat("Bulan Ini", bulan === bulanIni, () => setBulan(bulanIni))}
+          {pilCepat("Bulan Lalu", bulan === bulanLalu, () => setBulan(bulanLalu))}
+          <input
+            type="month"
+            value={bulan}
+            max={bulanIni}
+            onChange={(e) => { if (e.target.value) setBulan(e.target.value); }}
+            aria-label="Pilih bulan"
+            className={cx(inputCls, "w-auto min-w-0 flex-1 sm:flex-none")}
+          />
+        </>)}
+        {tombolPanah(1, mode === "hari" ? "Hari berikutnya" : mode === "minggu" ? "Minggu berikutnya" : "Bulan berikutnya", nextDisabled)}
+      </div>
+
+      <div className="mb-4 mt-4 flex flex-wrap items-center gap-2">
+        <p className="text-lg font-extrabold tracking-tight text-navy-700 sm:text-xl">{label}</p>
+        {penanda && (
+          <span className="rounded-full bg-gradient-to-r from-navy-700 via-brand to-sky2 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+            {penanda}
+          </span>
+        )}
+      </div>
+
+      {/* Kartu hasil */}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kartuHasil.map((k) => (
+          <div key={k.label} className="rounded-3xl border border-white/70 bg-white/75 p-4 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2">
+              <span className={cx("flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft", k.grad)}>
+                <k.icon className="h-5 w-5" />
+              </span>
+              {k.delta && <DeltaPill cur={hasil.pemasukan} prev={hasilPrev.pemasukan} />}
+            </div>
+            <p className="mt-3 truncate text-xl font-extrabold tracking-tight text-navy-700 sm:text-2xl" title={k.value}>{k.value}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{k.label}</p>
+            {k.delta && <p className="mt-0.5 text-[11px] font-semibold text-slate-400">{vsLabel} ({formatRp(hasilPrev.pemasukan)})</p>}
+          </div>
+        ))}
+      </div>
+
+      {/* Rincian pembayaran masuk */}
+      <h3 className="mb-1 text-sm font-extrabold text-navy-700">
+        Rincian Pembayaran Masuk{rincian.length > 0 ? ` (${rincian.length})` : ""}
+      </h3>
+      {rincian.length === 0 ? (
+        <Empty text={mode === "hari" ? "Tidak ada pemasukan pada tanggal ini." : mode === "minggu" ? "Tidak ada pemasukan pada minggu terpilih." : "Tidak ada pemasukan pada bulan terpilih."} />
+      ) : (
+        <div className="max-h-[28rem] overflow-y-auto pr-1">
+          {kelompok.map((g) => (
+            <div key={g.tanggal}>
+              {mode !== "hari" && (
+                <div className="mb-1 mt-3 flex items-center justify-between gap-2 rounded-xl bg-navy-50 px-3 py-1.5 first:mt-1">
+                  <p className="text-xs font-extrabold text-navy-700">
+                    {HARI_ID[new Date(g.tanggal + "T00:00:00").getDay()]}, {formatDateId(g.tanggal)}
+                    {g.tanggal === today ? " (Hari ini)" : g.tanggal === kemarin ? " (Kemarin)" : ""}
+                  </p>
+                  <p className="text-xs font-extrabold text-navy-700">{formatRp(g.subtotal)}</p>
+                </div>
+              )}
+              {g.rows.map(({ p, inv }) => {
+                const jam = jamDari(p.created_at);
+                const isi = (
+                  <>
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-navy-700">{inv ? clientName(inv.client_id) : "Tanpa nama"}</p>
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                        {inv && <span className="font-mono font-bold text-brand">{invoiceNoLabel(inv.no)}</span>}
+                        <span className="rounded-full bg-navy-50 px-2 py-0.5 text-[11px] font-bold text-navy-700">{p.method || "Tunai"}</span>
+                        <span>{formatDateId(p.paid_at.slice(0, 10))}{jam ? ` · ${jam}` : ""}</span>
+                        {p.note ? <span className="italic">“{p.note}”</span> : null}
+                      </p>
+                    </div>
+                    <p className="shrink-0 font-extrabold text-emerald-600">+{formatRp(p.amount)}</p>
+                  </>
+                );
+                const rowCls = "flex items-start justify-between gap-3 border-b border-slate-100 py-3 last:border-0";
+                return inv ? (
+                  <Link key={p.id} href={`/nota/detail/${inv.id}`} className={cx(rowCls, "hover:opacity-80")}>{isi}</Link>
+                ) : (
+                  <div key={p.id} className={rowCls}>{isi}</div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </GlassCard>
   );
 }
 
@@ -315,6 +641,8 @@ export default function LaporanPage() {
                 <Btn variant="outline" onClick={exportInvoices}><Download className="h-4 w-4" /> CSV Nota</Btn>
               </div>
             } />
+
+          <CekPemasukanPanel db={db} notaValid={notaValid} clientName={clientName} today={today} />
 
           {/* Tab periode */}
           <div className="mb-2 flex flex-wrap items-center gap-3">
