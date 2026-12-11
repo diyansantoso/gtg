@@ -7,6 +7,12 @@
 
 html { scroll-behavior: smooth; }
 
+/* Pengaman anti-geser-horizontal di HP. overflow-x: clip (bukan hidden)
+   tidak membuat scroll container baru, jadi position: sticky pada header,
+   bilah filter, dan bilah simpan editor tetap bekerja. */
+html, body { overflow-x: clip; }
+body { max-width: 100%; }
+
 body {
   @apply bg-slate-100 text-slate-800 antialiased dark:bg-navy-950 dark:text-slate-100;
   font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -38,23 +38,23 @@ export default function DashboardPage() {
     <Shell>
       <PageTitle title={`Halo, ${user?.name?.split(" ")[0] || ""}`} subtitle="Ringkasan pekerjaan dan invoice GTG Computer hari ini." />
       <div className="mb-5 grid grid-cols-2 gap-3">
-        <Link href="/pekerjaan?baru=1" className="flex min-h-[52px] items-center justify-center gap-2 rounded-3xl bg-aurora px-4 py-3.5 text-sm font-bold text-white shadow-glow transition hover:-translate-y-0.5 hover:brightness-110">
-          <Plus className="h-5 w-5" /> Catat Pekerjaan
+        <Link href="/pekerjaan?baru=1" className="flex min-h-[52px] min-w-0 items-center justify-center gap-2 rounded-3xl bg-aurora px-3 py-3.5 text-center sm:px-4 text-sm font-bold text-white shadow-glow transition hover:-translate-y-0.5 hover:brightness-110">
+          <Plus className="h-5 w-5 shrink-0" /> <span className="min-w-0">Catat Pekerjaan</span>
         </Link>
-        <Link href="/invoice/baru" className="flex min-h-[52px] items-center justify-center gap-2 rounded-3xl bg-navy-700 px-4 py-3.5 text-sm font-bold text-white shadow-card transition hover:-translate-y-0.5 hover:bg-navy-600 dark:bg-navy-600 dark:hover:bg-navy-500">
-          <Plus className="h-5 w-5" /> Buat Invoice
+        <Link href="/invoice/baru" className="flex min-h-[52px] min-w-0 items-center justify-center gap-2 rounded-3xl bg-navy-700 px-3 py-3.5 text-center sm:px-4 text-sm font-bold text-white shadow-card transition hover:-translate-y-0.5 hover:bg-navy-600 dark:bg-navy-600 dark:hover:bg-navy-500">
+          <Plus className="h-5 w-5 shrink-0" /> <span className="min-w-0">Buat Invoice</span>
         </Link>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s, i) => (
-          <Card key={s.label} className="group overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:shadow-lift dark:hover:shadow-card-dark">
+          <Card key={s.label} className="group min-w-0 overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:shadow-lift dark:hover:shadow-card-dark">
             <CardBody className="relative">
               <div aria-hidden className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-aurora-soft opacity-0 transition duration-300 group-hover:opacity-100" />
               <span className={`relative flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-glow ${i % 2 === 0 ? "bg-aurora" : "bg-gradient-to-br from-sky2 via-brand to-navy-700"}`}>
                 <s.icon className="h-6 w-6" />
               </span>
               <p className="relative mt-3 truncate text-[22px] font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{s.value}</p>
-              <p className="relative text-sm font-bold text-slate-600 dark:text-slate-300">{s.label}</p>
+              <p className="relative break-words text-sm font-bold text-slate-600 dark:text-slate-300">{s.label}</p>
               <p className="relative truncate text-xs text-slate-400 dark:text-slate-500">{s.sub}</p>
             </CardBody>
           </Card>

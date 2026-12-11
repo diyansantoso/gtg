@@ -11,7 +11,7 @@ export const labelCls = "mb-1.5 block text-sm font-semibold text-slate-700 dark:
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <section className={cx(
-      "rounded-3xl border border-slate-200/80 bg-white shadow-card transition-shadow dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark",
+      "min-w-0 rounded-3xl border border-slate-200/80 bg-white shadow-card transition-shadow dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark",
       className,
     )}>{children}</section>
   );
@@ -32,7 +32,7 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
 }
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex min-w-0 flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <h1 className="text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}

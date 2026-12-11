@@ -92,7 +92,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const doLogout = () => void logout().then(() => router.push("/login"));
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh w-full min-w-0">
       {/* Sidebar desktop */}
       <aside className={cx(
         "fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden bg-navy-900 text-white transition-[width] duration-300 lg:flex print:hidden",
@@ -159,34 +159,34 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className={cx("transition-[padding] duration-300", collapsed ? "lg:pl-20" : "lg:pl-64")}>
+      <div className={cx("w-full min-w-0 transition-[padding] duration-300", collapsed ? "lg:pl-20" : "lg:pl-64")}>
         {/* Header lengket (HP + desktop) */}
         <header className="glass sticky top-0 z-40 border-b border-slate-200/70 dark:border-slate-800 print:hidden">
-          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
-            <span className="flex items-center gap-2.5 lg:hidden">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-aurora text-white shadow-glow">
+          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+            <span className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-aurora text-white shadow-glow sm:h-10 sm:w-10">
                 <Wrench className="h-5 w-5" />
               </span>
-              <span className="leading-tight">
-                <span className="block text-[15px] font-extrabold tracking-tight text-navy-700 dark:text-slate-50">GTG COMPUTER</span>
-                <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{pageTitle}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-[13px] font-extrabold tracking-tight text-navy-700 dark:text-slate-50 min-[400px]:text-[15px]">GTG COMPUTER</span>
+                <span className="block truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">{pageTitle}</span>
               </span>
             </span>
-            <h2 className="hidden truncate text-lg font-extrabold tracking-tight text-navy-700 dark:text-slate-50 lg:block">{pageTitle}</h2>
-            <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
+            <h2 className="hidden min-w-0 truncate text-lg font-extrabold tracking-tight text-navy-700 dark:text-slate-50 lg:block">{pageTitle}</h2>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <Link href="/invoice/baru"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-aurora px-3.5 py-2.5 text-sm font-bold text-white shadow-glow transition hover:-translate-y-px hover:brightness-110 sm:px-4">
-                <Plus className="h-4 w-4" />
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-2xl bg-aurora px-2.5 py-2.5 text-sm font-bold text-white shadow-glow transition hover:-translate-y-px hover:brightness-110 sm:gap-1.5 sm:px-4">
+                <Plus className="h-4 w-4 shrink-0" />
                 <span className="hidden sm:inline">Buat Invoice</span>
                 <span className="sm:hidden">Invoice</span>
               </Link>
               <ThemeToggle />
               <div className="relative" ref={userMenuRef}>
                 <button type="button" onClick={() => setUserOpen((v) => !v)} aria-haspopup="menu" aria-expanded={userOpen}
-                  className="flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200/90 bg-white/70 dark:bg-slate-800/60 py-1 pl-1 pr-2.5 shadow-card transition hover:border-brand/40 dark:border-slate-700 dark:bg-slate-900/70 dark:shadow-card-dark">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-aurora text-xs font-extrabold text-white">{initials(user.name)}</span>
+                  className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-slate-200/90 bg-white/70 dark:bg-slate-800/60 py-1 pl-1 pr-1 shadow-card transition hover:border-brand/40 dark:border-slate-700 dark:bg-slate-900/70 dark:shadow-card-dark sm:pr-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-aurora text-xs font-extrabold text-white">{initials(user.name)}</span>
                   <span className="hidden max-w-[9rem] truncate text-sm font-bold text-slate-700 dark:text-slate-100 md:block">{user.name}</span>
-                  <ChevronDown className={cx("h-4 w-4 text-slate-400 transition", userOpen && "rotate-180")} />
+                  <ChevronDown className={cx("hidden h-4 w-4 shrink-0 text-slate-400 transition sm:block", userOpen && "rotate-180")} />
                 </button>
                 {userOpen && (
                   <div role="menu" className="absolute right-0 top-[calc(100%+8px)] w-64 animate-pop-in rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lift dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark">
@@ -217,8 +217,8 @@ export function Shell({ children }: { children: ReactNode }) {
             Mode Demo — data contoh tersimpan di browser ini saja. Isi environment Supabase untuk mode penuh (lihat README).
           </div>
         )}
-        <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-7">
-          <div key={pathname} className="animate-fade-up">{children}</div>
+        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-7">
+          <div key={pathname} className="min-w-0 animate-fade-up">{children}</div>
         </main>
       </div>
 
@@ -266,18 +266,18 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
 
       {/* Navigasi bawah HP */}
-      <nav className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] dark:border-slate-800 lg:hidden print:hidden" aria-label="Navigasi bawah">
-        <div className="mx-auto grid max-w-lg grid-cols-5 px-1">
+      <nav className="glass fixed inset-x-0 bottom-0 z-40 w-full border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] dark:border-slate-800 lg:hidden print:hidden" aria-label="Navigasi bawah">
+        <div className="mx-auto grid w-full max-w-lg grid-cols-5 px-1">
           {BOTTOM.map((m) => {
             const active = isActive(pathname, m.href);
             return (
               <Link key={m.href} href={m.href} aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[11px] font-bold transition",
+                  "flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-1.5 text-[11px] font-bold transition",
                   active ? "text-brand dark:text-sky2" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
                 )}>
                 <span className={cx(
-                  "flex h-8 w-14 items-center justify-center rounded-full transition",
+                  "flex h-8 w-12 items-center justify-center rounded-full transition min-[400px]:w-14",
                   active && "bg-aurora text-white shadow-glow",
                 )}>
                   <m.icon className="h-5 w-5" />
@@ -288,13 +288,13 @@ export function Shell({ children }: { children: ReactNode }) {
           })}
           <button type="button" onClick={() => setMoreOpen(true)} aria-haspopup="dialog"
             className={cx(
-              "flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[11px] font-bold transition",
+              "flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-1.5 text-[11px] font-bold transition",
               moreMenus.some((m) => isActive(pathname, m.href))
                 ? "text-brand dark:text-sky2"
                 : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
             )}>
             <span className={cx(
-              "flex h-8 w-14 items-center justify-center rounded-full transition",
+              "flex h-8 w-12 items-center justify-center rounded-full transition min-[400px]:w-14",
               moreMenus.some((m) => isActive(pathname, m.href)) && "bg-aurora text-white shadow-glow",
             )}>
               <Menu className="h-5 w-5" />
