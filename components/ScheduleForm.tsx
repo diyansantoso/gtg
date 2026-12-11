@@ -144,7 +144,7 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
         </Field>
 
         {showConflict && conflicts.length > 0 && (
-          <div className="space-y-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <div className="space-y-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
             <p className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>

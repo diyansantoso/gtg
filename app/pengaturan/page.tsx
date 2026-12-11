@@ -283,14 +283,14 @@ export default function PengaturanPage() {
                   </select>
                 </Field>
                 <Field label="Nomor invoice berikutnya">
-                  <input disabled value={invoiceNoLabel(nextNo)} className={`${inputCls} bg-slate-50 text-slate-500`} />
+                  <input disabled value={invoiceNoLabel(nextNo)} className={`${inputCls} bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400`} />
                 </Field>
               </div>
-              <p className="-mt-2 text-xs text-slate-400">Nomor invoice otomatis berurutan dari database dan tidak dapat diubah dari sini agar tidak bentrok.</p>
+              <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Nomor invoice otomatis berurutan dari database dan tidak dapat diubah dari sini agar tidak bentrok.</p>
               <Field label="Info transfer (tampil di invoice)"><textarea rows={2} value={form.bank_info || ""} onChange={(e) => set("bank_info", e.target.value)} className={inputCls} placeholder="cth. Transfer BCA 1234567890 a.n. Diyan Santoso" /></Field>
               <Field label="Catatan kaki invoice"><textarea rows={3} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
               <ErrorBox text={error} />
-              {saved && <p className="text-sm font-semibold text-emerald-600">Pengaturan tersimpan.</p>}
+              {saved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Pengaturan tersimpan.</p>}
               <Btn type="submit" variant="navy" disabled={busy} className="w-full py-3">{busy ? "Menyimpan…" : "Simpan Pengaturan"}</Btn>
             </form>
           </CardBody>
@@ -300,7 +300,7 @@ export default function PengaturanPage() {
           <Card>
             <CardHeader title="Jasa & Daftar Harga" subtitle="Katalog jasa sekarang dikelola di menu tersendiri." />
             <CardBody className="space-y-4">
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Tambah, edit, dan nonaktifkan jasa (mis. Service CCTV) lewat menu <b>Jasa</b> —
                 lengkap dengan kategori, satuan, dan deskripsi yang tampil di invoice.
               </p>
@@ -322,7 +322,7 @@ export default function PengaturanPage() {
                       aria-pressed={titleChoice === opt}
                       onClick={() => { setCustomTitle(null); set("document_title", opt); }}
                       className={`rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
-                        titleChoice === opt ? "border-brand bg-brand/5 text-brand" : "border-slate-200 text-slate-600 hover:border-slate-300"
+                        titleChoice === opt ? "border-brand bg-brand/5 text-brand" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                       }`}
                     >
                       {opt}
@@ -333,7 +333,7 @@ export default function PengaturanPage() {
                     aria-pressed={titleChoice === "kustom"}
                     onClick={() => setCustomTitle(DOCUMENT_TITLE_OPTIONS.includes(docTitle) ? "" : docTitle)}
                     className={`rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
-                      titleChoice === "kustom" ? "border-brand bg-brand/5 text-brand" : "border-slate-200 text-slate-600 hover:border-slate-300"
+                      titleChoice === "kustom" ? "border-brand bg-brand/5 text-brand" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                     }`}
                   >
                     Kustom
@@ -350,21 +350,21 @@ export default function PengaturanPage() {
                     />
                   </Field>
                 )}
-                <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-4">
+                <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
                   <div className="flex items-start justify-between gap-4 border-b-4 border-navy-700 pb-3">
                     <div>
-                      <p className="text-base font-extrabold tracking-tight text-navy-700">{form.business_name || "GTG COMPUTER"}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">{form.address || "Jl. Bima Sena, Badung, Bali"}</p>
+                      <p className="text-base font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{form.business_name || "GTG COMPUTER"}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{form.address || "Jl. Bima Sena, Badung, Bali"}</p>
                     </div>
                     <div className="text-right">
                       <p className={`${docTitle.length <= 8 ? "text-lg" : docTitle.length <= 12 ? "text-base" : "text-sm"} font-extrabold tracking-wide text-brand`}>{docTitle}</p>
-                      <p className="font-mono text-xs font-bold text-navy-700">{invoiceNoLabel(nextNo)}</p>
+                      <p className="font-mono text-xs font-bold text-navy-700 dark:text-slate-50">{invoiceNoLabel(nextNo)}</p>
                     </div>
                   </div>
-                  <p className="mt-2 text-center text-[11px] text-slate-400">Pratinjau kepala invoice</p>
+                  <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-500">Pratinjau kepala invoice</p>
                 </div>
                 <ErrorBox text={titleError} />
-                {titleSaved && <p className="text-sm font-semibold text-emerald-600">Judul dokumen tersimpan.</p>}
+                {titleSaved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Judul dokumen tersimpan.</p>}
                 <Btn type="submit" variant="navy" disabled={titleBusy} className="w-full py-3">
                   <FileText className="h-4 w-4" /> {titleBusy ? "Menyimpan…" : "Simpan Judul Dokumen"}
                 </Btn>
@@ -385,8 +385,8 @@ export default function PengaturanPage() {
                   type="button"
                   aria-pressed={invoiceTemplate === opt.value}
                   onClick={() => set("invoice_template", opt.value)}
-                  className={`relative rounded-2xl border-2 bg-white p-2.5 text-left transition ${
-                    invoiceTemplate === opt.value ? "border-brand shadow-card" : "border-slate-200 hover:border-slate-300"
+                  className={`relative rounded-2xl border-2 bg-white dark:bg-slate-900 p-2.5 text-left transition ${
+                    invoiceTemplate === opt.value ? "border-brand shadow-card" : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
                   }`}
                 >
                   {invoiceTemplate === opt.value && (
@@ -395,13 +395,13 @@ export default function PengaturanPage() {
                     </span>
                   )}
                   <TemplateMini value={opt.value} />
-                  <span className="mt-2 block text-sm font-extrabold text-navy-700">{opt.label}</span>
-                  <span className="mt-0.5 block text-[11px] leading-tight text-slate-400">{opt.hint}</span>
+                  <span className="mt-2 block text-sm font-extrabold text-navy-700 dark:text-slate-50">{opt.label}</span>
+                  <span className="mt-0.5 block text-[11px] leading-tight text-slate-400 dark:text-slate-500">{opt.hint}</span>
                 </button>
               ))}
             </div>
 
-            <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-3 sm:p-4">
+            <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 sm:p-4">
               <div className="mx-auto w-fit max-w-full" style={{ zoom: 0.72 } as CSSProperties}>
                 <InvoicePreview
                   data={TEMPLATE_SAMPLE}
@@ -409,14 +409,14 @@ export default function PengaturanPage() {
                   paper={previewPaper}
                 />
               </div>
-              <p className="mt-3 text-center text-xs text-slate-400">
+              <p className="mt-3 text-center text-xs text-slate-400 dark:text-slate-500">
                 Pratinjau invoice contoh template {INVOICE_TEMPLATE_OPTIONS.find((o) => o.value === invoiceTemplate)?.label} ({previewPaper}),
                 cap mengikuti pengaturan cap saat ini. Klik Simpan agar berlaku untuk semua invoice.
               </p>
             </div>
 
             <ErrorBox text={templateError} />
-            {templateSaved && <p className="text-sm font-semibold text-emerald-600">Template invoice tersimpan.</p>}
+            {templateSaved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Template invoice tersimpan.</p>}
             <Btn type="submit" variant="navy" disabled={templateBusy} className="w-full py-3 sm:w-auto sm:px-8">
               <LayoutTemplate className="h-4 w-4" /> {templateBusy ? "Menyimpan…" : "Simpan Template Invoice"}
             </Btn>
@@ -430,15 +430,15 @@ export default function PengaturanPage() {
           <form onSubmit={submitStamp} className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
             <div>
               <StampInvoiceMock stamp={stamp} />
-              <p className="mt-2 text-center text-xs text-slate-400">
+              <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">
                 {!stamp.enabled
                   ? "Cap disembunyikan dari invoice"
                   : stamp.layer === "belakang"
                     ? "Pratinjau watermark transparan di belakang teks invoice"
                     : "Pratinjau posisi cap pada invoice (catatan kaki kiri, total kanan)"}
               </p>
-              <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5">
-                <span className="text-sm font-semibold text-slate-700">Tampilkan cap di invoice</span>
+              <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5">
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Tampilkan cap di invoice</span>
                 <input
                   type="checkbox"
                   checked={stamp.enabled}
@@ -450,7 +450,7 @@ export default function PengaturanPage() {
 
             <div className="space-y-4">
               <div>
-                <p className="mb-1.5 text-sm font-semibold text-slate-700">Gaya cap</p>
+                <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">Gaya cap</p>
                 <div className="grid grid-cols-3 gap-2.5">
                   {STAMP_STYLE_OPTIONS.map((opt) => (
                     <button
@@ -458,20 +458,20 @@ export default function PengaturanPage() {
                       type="button"
                       onClick={() => set("stamp_style", opt.value)}
                       aria-pressed={stamp.style === opt.value}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border-2 bg-white px-2 py-2.5 transition ${
-                        stamp.style === opt.value ? "border-brand shadow-card" : "border-slate-200 hover:border-slate-300"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border-2 bg-white dark:bg-slate-900 px-2 py-2.5 transition ${
+                        stamp.style === opt.value ? "border-brand shadow-card" : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
                       }`}
                     >
                       <Stamp config={{ ...stamp, style: opt.value as StampStyle, enabled: true, opacity: 0.85 }} size={72} />
-                      <span className="text-sm font-extrabold text-navy-700">{opt.label}</span>
-                      <span className="text-center text-[11px] leading-tight text-slate-400">{opt.hint}</span>
+                      <span className="text-sm font-extrabold text-navy-700 dark:text-slate-50">{opt.label}</span>
+                      <span className="text-center text-[11px] leading-tight text-slate-400 dark:text-slate-500">{opt.hint}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <p className="mb-1.5 text-sm font-semibold text-slate-700">Warna tinta</p>
+                <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">Warna tinta</p>
                 <div className="flex flex-wrap items-center gap-2.5">
                   {STAMP_COLOR_PRESETS.map((preset) => (
                     <button
@@ -489,7 +489,7 @@ export default function PengaturanPage() {
                       style={{ backgroundColor: preset.value }}
                     />
                   ))}
-                  <label className="flex items-center gap-2 rounded-xl border border-slate-300 px-2.5 py-1.5">
+                  <label className="flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 px-2.5 py-1.5">
                     <input
                       type="color"
                       value={stamp.color}
@@ -497,7 +497,7 @@ export default function PengaturanPage() {
                       className="h-7 w-9 cursor-pointer bg-transparent"
                       aria-label="Pilih warna bebas"
                     />
-                    <span className="font-mono text-xs font-bold uppercase text-slate-600">{stamp.color}</span>
+                    <span className="font-mono text-xs font-bold uppercase text-slate-600 dark:text-slate-300">{stamp.color}</span>
                   </label>
                 </div>
               </div>
@@ -531,13 +531,13 @@ export default function PengaturanPage() {
                   />
                 </Field>
               </div>
-              <p className="-mt-2 text-xs text-slate-400">
+              <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">
                 Teks atas/bawah maksimal 26 karakter agar melengkung rapi mengikuti lingkaran; teks tengah maksimal 10 karakter.
                 Kosongkan teks atas untuk mengikuti nama usaha.
               </p>
 
               <div>
-                <p className="mb-1.5 text-sm font-semibold text-slate-700">Lapisan cap</p>
+                <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">Lapisan cap</p>
                 <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="Lapisan cap">
                   {STAMP_LAYER_OPTIONS.map((opt) => (
                     <button
@@ -545,21 +545,21 @@ export default function PengaturanPage() {
                       type="button"
                       aria-pressed={stamp.layer === opt.value}
                       onClick={() => setStampLayer(opt.value)}
-                      className={`rounded-2xl border-2 bg-white px-3.5 py-2.5 text-left transition ${
-                        stamp.layer === opt.value ? "border-brand shadow-card" : "border-slate-200 hover:border-slate-300"
+                      className={`rounded-2xl border-2 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-left transition ${
+                        stamp.layer === opt.value ? "border-brand shadow-card" : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
                       }`}
                     >
-                      <span className="block text-sm font-extrabold text-navy-700">{opt.label}</span>
-                      <span className="mt-0.5 block text-[11px] leading-tight text-slate-400">{opt.hint}</span>
+                      <span className="block text-sm font-extrabold text-navy-700 dark:text-slate-50">{opt.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-tight text-slate-400 dark:text-slate-500">{opt.hint}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label htmlFor="stamp-opacity" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
+                <label htmlFor="stamp-opacity" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
                   Transparansi cap
-                  <span className="font-mono text-xs text-slate-400">{Math.round(stamp.opacity * 100)}%</span>
+                  <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{Math.round(stamp.opacity * 100)}%</span>
                 </label>
                 <input
                   id="stamp-opacity"
@@ -571,15 +571,15 @@ export default function PengaturanPage() {
                   }}
                   className="w-full accent-[#2563EB]"
                 />
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
                   100% = tinta paling pekat. Untuk watermark di belakang teks, umumnya 10–25% agar teks tetap terbaca;
                   cap asli di atas teks biasanya 85%.
                 </p>
               </div>
 
               <div>
-                <p className="mb-1.5 text-sm font-semibold text-slate-700">Posisi cap</p>
-                <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1" role="group" aria-label="Posisi cap">
+                <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">Posisi cap</p>
+                <div className="inline-flex rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-1" role="group" aria-label="Posisi cap">
                   {STAMP_POSITION_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
@@ -587,14 +587,14 @@ export default function PengaturanPage() {
                       aria-pressed={stamp.position === opt.value}
                       onClick={() => set("stamp_position", opt.value)}
                       className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${
-                        stamp.position === opt.value ? "bg-navy-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                        stamp.position === opt.value ? "bg-navy-700 text-white" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
                       {opt.label}
                     </button>
                   ))}
                 </div>
-                <p className="mt-1.5 text-xs text-slate-400">
+                <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
                   {stamp.layer === "belakang"
                     ? "Posisi horizontal watermark pada lembar invoice (vertikal di tengah lembar). Ukuran besar tetap terpotong rapi di tepi kertas."
                     : "Kiri adalah posisi bawaan di sisi catatan kaki. Tengah/kanan dapat menimpa angka total — geser dengan slider bila perlu."}
@@ -603,8 +603,8 @@ export default function PengaturanPage() {
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="stamp-offset-x" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
-                    Geser kiri–kanan <span className="font-mono text-xs text-slate-400">{stamp.offsetX}px</span>
+                  <label htmlFor="stamp-offset-x" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    Geser kiri–kanan <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{stamp.offsetX}px</span>
                   </label>
                   <input
                     id="stamp-offset-x"
@@ -615,8 +615,8 @@ export default function PengaturanPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="stamp-offset-y" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
-                    Geser atas–bawah <span className="font-mono text-xs text-slate-400">{stamp.offsetY}px</span>
+                  <label htmlFor="stamp-offset-y" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    Geser atas–bawah <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{stamp.offsetY}px</span>
                   </label>
                   <input
                     id="stamp-offset-y"
@@ -627,8 +627,8 @@ export default function PengaturanPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="stamp-size" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
-                    Ukuran cap <span className="font-mono text-xs text-slate-400">{stamp.size}px</span>
+                  <label htmlFor="stamp-size" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    Ukuran cap <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{stamp.size}px</span>
                   </label>
                   <input
                     id="stamp-size"
@@ -656,7 +656,7 @@ export default function PengaturanPage() {
               </div>
 
               <ErrorBox text={stampError} />
-              {stampSaved && <p className="text-sm font-semibold text-emerald-600">Cap stempel tersimpan.</p>}
+              {stampSaved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Cap stempel tersimpan.</p>}
               <Btn type="submit" variant="navy" disabled={stampBusy} className="w-full py-3 sm:w-auto sm:px-8">
                 <StampIcon className="h-4 w-4" /> {stampBusy ? "Menyimpan…" : "Simpan Cap Stempel"}
               </Btn>

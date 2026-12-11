@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BarChart3, Briefcase, CalendarDays, FileText, Home, LogOut, Menu, Package, Settings, ShieldCheck, Users, Wrench, X,
+  BarChart3, Briefcase, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
+  Package, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { cx } from "../lib/utils";
+import { ThemeToggle } from "./ThemeToggle";
 
 const MENUS = [
   { href: "/", label: "Dashboard", icon: Home },
@@ -25,11 +27,15 @@ const BOTTOM = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/pekerjaan", label: "Pekerjaan", icon: Briefcase },
   { href: "/invoice", label: "Invoice", icon: FileText },
-  { href: "/pelanggan", label: "Pelanggan", icon: Users },
+  { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "G";
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -37,91 +43,222 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setMoreOpen(false); }, [pathname]);
+  useEffect(() => { setMoreOpen(false); setUserOpen(false); }, [pathname]);
   useEffect(() => {
     if (ready && !user) router.replace("/login");
   }, [ready, user, router]);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem("gtg-sidebar") === "ciut"); } catch { /* abaikan */ }
+  }, []);
+  useEffect(() => {
+    if (!userOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [userOpen]);
 
-  if (!ready) return <div className="flex min-h-screen items-center justify-center text-slate-500">Memuat GTG COMPUTER…</div>;
-  if (!user) return <div className="flex min-h-screen items-center justify-center text-slate-500">Mengarahkan ke halaman masuk…</div>;
+  if (!ready || !user) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
+        <span className="flex h-16 w-16 animate-pulse items-center justify-center rounded-3xl bg-aurora text-white shadow-glow">
+          <Wrench className="h-8 w-8" />
+        </span>
+        <p className="font-bold text-navy-700 dark:text-slate-50">GTG COMPUTER</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {!ready ? "Memuat aplikasi…" : "Mengarahkan ke halaman masuk…"}
+        </p>
+      </div>
+    );
+  }
 
   const menus = MENUS.filter((m) => !m.admin || user.role === "admin");
   const moreMenus = menus.filter((m) => !BOTTOM.some((b) => b.href === m.href));
+  const pageTitle = menus.find((m) => isActive(pathname, m.href))?.label || "GTG COMPUTER";
+  const roleLabel = user.role === "admin" ? "Admin" : "Teknisi";
+
+  function toggleSidebar() {
+    setCollapsed((v) => {
+      try { localStorage.setItem("gtg-sidebar", v ? "penuh" : "ciut"); } catch { /* abaikan */ }
+      return !v;
+    });
+  }
+
+  const doLogout = () => void logout().then(() => router.push("/login"));
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       {/* Sidebar desktop */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-navy-700 text-white lg:flex print:hidden">
-        <div className="flex items-center gap-3 px-5 py-5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
-            <Wrench className="h-6 w-6 text-sky2" />
-          </span>
-          <span className="leading-tight">
-            <span className="block text-lg font-extrabold">GTG COMPUTER</span>
-            <span className="block text-[11px] font-semibold tracking-wide text-slate-300">CATATAN KERJA &amp; INVOICE</span>
-          </span>
+      <aside className={cx(
+        "fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden bg-navy-900 text-white transition-[width] duration-300 lg:flex print:hidden",
+        collapsed ? "w-20" : "w-64",
+      )}>
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <div className="absolute -left-24 -top-24 h-64 w-64 animate-aurora-drift rounded-full bg-brand/40 blur-3xl" />
+          <div className="absolute -bottom-32 -right-16 h-72 w-72 rounded-full bg-sky2/25 blur-3xl" />
+          <div className="absolute inset-0 bg-gradient-to-b from-navy-800/40 via-transparent to-navy-950/70" />
         </div>
-        <nav className="flex-1 space-y-1 px-3">
-          {menus.map((m) => (
-            <Link key={m.href} href={m.href}
-              className={cx("flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition",
-                isActive(pathname, m.href) ? "bg-brand text-white" : "text-slate-200 hover:bg-white/10")}>
-              <m.icon className="h-5 w-5" /> {m.label}
-            </Link>
-          ))}
+        <div className={cx("relative flex items-center gap-3 px-5 pb-4 pt-6", collapsed && "justify-center px-2")}>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-aurora shadow-glow ring-1 ring-white/25">
+            <Wrench className="h-6 w-6" />
+          </span>
+          {!collapsed && (
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-lg font-extrabold tracking-tight">GTG COMPUTER</span>
+              <span className="block text-[11px] font-semibold tracking-widest text-sky2/90">CATATAN KERJA &amp; INVOICE</span>
+            </span>
+          )}
+        </div>
+        <nav className="relative flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Menu utama">
+          {menus.map((m) => {
+            const active = isActive(pathname, m.href);
+            return (
+              <Link key={m.href} href={m.href} title={collapsed ? m.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "group flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition duration-200",
+                  collapsed && "justify-center px-0",
+                  active
+                    ? "bg-aurora text-white shadow-glow"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white",
+                )}>
+                <m.icon className={cx("h-5 w-5 shrink-0 transition group-hover:scale-110", active ? "text-white" : "text-sky2/80")} />
+                {!collapsed && <span className="truncate">{m.label}</span>}
+                {!collapsed && active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" aria-hidden />}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="border-t border-white/10 px-5 py-4">
-          <p className="truncate text-sm font-bold">{user.name}</p>
-          <p className="truncate text-xs text-slate-300">{user.email} · {user.role === "admin" ? "Admin" : "Teknisi"}</p>
-          <button type="button" onClick={() => void logout().then(() => router.push("/login"))}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10">
-            <LogOut className="h-4 w-4" /> Keluar
-          </button>
+        <div className="relative border-t border-white/10 p-3">
+          {!collapsed && (
+            <div className="flex items-center gap-3 rounded-2xl bg-white/5 px-3 py-2.5 ring-1 ring-white/10">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-aurora text-sm font-extrabold">{initials(user.name)}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-bold">{user.name}</span>
+                <span className="block truncate text-xs text-slate-300">{roleLabel} · {user.email}</span>
+              </span>
+            </div>
+          )}
+          <div className={cx("mt-2 flex gap-1", collapsed && "flex-col items-center")}>
+            <button type="button" onClick={toggleSidebar}
+              aria-label={collapsed ? "Lebarkan menu samping" : "Ciutkan menu samping"}
+              title={collapsed ? "Lebarkan menu" : "Ciutkan menu"}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white">
+              {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <><PanelLeftClose className="h-5 w-5" /> Ciutkan</>}
+            </button>
+            <button type="button" onClick={doLogout} title="Keluar"
+              className={cx("flex h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-slate-300 transition hover:bg-red-500/15 hover:text-red-200", collapsed ? "w-11" : "flex-1")}>
+              <LogOut className="h-5 w-5" /> {!collapsed && "Keluar"}
+            </button>
+          </div>
         </div>
       </aside>
 
-      {/* Header HP */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden print:hidden">
-        <div className="flex h-14 items-center justify-between px-4">
-          <span className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy-700 text-white">
-              <Wrench className="h-5 w-5" />
+      <div className={cx("transition-[padding] duration-300", collapsed ? "lg:pl-20" : "lg:pl-64")}>
+        {/* Header lengket (HP + desktop) */}
+        <header className="glass sticky top-0 z-40 border-b border-slate-200/70 dark:border-slate-800 print:hidden">
+          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+            <span className="flex items-center gap-2.5 lg:hidden">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-aurora text-white shadow-glow">
+                <Wrench className="h-5 w-5" />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-[15px] font-extrabold tracking-tight text-navy-700 dark:text-slate-50">GTG COMPUTER</span>
+                <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{pageTitle}</span>
+              </span>
             </span>
-            <span className="font-extrabold text-navy-700">GTG COMPUTER</span>
-          </span>
-          <span className="max-w-[45%] truncate text-xs font-semibold text-slate-500">{user.name} · {user.role === "admin" ? "Admin" : "Teknisi"}</span>
-        </div>
-      </header>
+            <h2 className="hidden truncate text-lg font-extrabold tracking-tight text-navy-700 dark:text-slate-50 lg:block">{pageTitle}</h2>
+            <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
+              <Link href="/invoice/baru"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-aurora px-3.5 py-2.5 text-sm font-bold text-white shadow-glow transition hover:-translate-y-px hover:brightness-110 sm:px-4">
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Buat Invoice</span>
+                <span className="sm:hidden">Invoice</span>
+              </Link>
+              <ThemeToggle />
+              <div className="relative" ref={userMenuRef}>
+                <button type="button" onClick={() => setUserOpen((v) => !v)} aria-haspopup="menu" aria-expanded={userOpen}
+                  className="flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200/90 bg-white/70 dark:bg-slate-800/60 py-1 pl-1 pr-2.5 shadow-card transition hover:border-brand/40 dark:border-slate-700 dark:bg-slate-900/70 dark:shadow-card-dark">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-aurora text-xs font-extrabold text-white">{initials(user.name)}</span>
+                  <span className="hidden max-w-[9rem] truncate text-sm font-bold text-slate-700 dark:text-slate-100 md:block">{user.name}</span>
+                  <ChevronDown className={cx("h-4 w-4 text-slate-400 transition", userOpen && "rotate-180")} />
+                </button>
+                {userOpen && (
+                  <div role="menu" className="absolute right-0 top-[calc(100%+8px)] w-64 animate-pop-in rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lift dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark">
+                    <div className="px-3 py-2.5">
+                      <p className="truncate text-sm font-extrabold text-navy-700 dark:text-slate-50">{user.name}</p>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+                      <span className="mt-1.5 inline-flex rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-extrabold text-brand dark:bg-brand/20 dark:text-sky2">{roleLabel}</span>
+                    </div>
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    {user.role === "admin" && (
+                      <Link href="/pengaturan" role="menuitem" className="flex min-h-[44px] items-center gap-2.5 rounded-2xl px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                        <Settings className="h-[18px] w-[18px] text-brand dark:text-sky2" /> Pengaturan
+                      </Link>
+                    )}
+                    <button type="button" role="menuitem" onClick={doLogout}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
+                      <LogOut className="h-[18px] w-[18px]" /> Keluar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
 
-      <div className="lg:pl-64">
         {isDemo && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs font-medium text-amber-800 print:hidden">
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200 print:hidden">
             Mode Demo — data contoh tersimpan di browser ini saja. Isi environment Supabase untuk mode penuh (lihat README).
           </div>
         )}
-        <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-5 sm:px-6 lg:pb-10">{children}</main>
+        <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-7">
+          <div key={pathname} className="animate-fade-up">{children}</div>
+        </main>
       </div>
 
-      {/* Menu Lainnya (HP) */}
+      {/* Sheet Menu (HP) */}
       {moreOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden print:hidden" onClick={() => setMoreOpen(false)}>
-          <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white p-4 pb-6" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-navy-950/55 backdrop-blur-[2px] lg:hidden print:hidden" onClick={() => setMoreOpen(false)}>
+          <div className="absolute inset-x-0 bottom-0 animate-sheet-up rounded-t-[28px] bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Menu lainnya">
+            <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" aria-hidden />
             <div className="mb-3 flex items-center justify-between">
-              <p className="font-extrabold text-navy-700">Menu Lainnya</p>
-              <button type="button" aria-label="Tutup" onClick={() => setMoreOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-aurora text-sm font-extrabold text-white">{initials(user.name)}</span>
+                <span className="leading-tight">
+                  <span className="block font-extrabold text-navy-700 dark:text-slate-50">{user.name}</span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400">{roleLabel} · {user.email}</span>
+                </span>
+              </div>
+              <button type="button" aria-label="Tutup" onClick={() => setMoreOpen(false)}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="grid gap-1">
-              {moreMenus.map((m) => (
-                <Link key={m.href} href={m.href} className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-                  <m.icon className="h-5 w-5 text-brand" /> {m.label}
-                </Link>
-              ))}
-              <button type="button" onClick={() => void logout().then(() => router.push("/login"))}
-                className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50">
-                <LogOut className="h-5 w-5" /> Keluar ({user.name})
+            <div className="grid grid-cols-2 gap-2">
+              {moreMenus.map((m) => {
+                const active = isActive(pathname, m.href);
+                return (
+                  <Link key={m.href} href={m.href}
+                    className={cx(
+                      "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-bold transition",
+                      active
+                        ? "bg-aurora text-white shadow-glow"
+                        : "bg-slate-100/80 text-slate-700 hover:bg-brand/10 hover:text-brand dark:bg-slate-800 dark:text-slate-200 dark:hover:text-sky2",
+                    )}>
+                    <m.icon className={cx("h-5 w-5 shrink-0", !active && "text-brand dark:text-sky2")} /> {m.label}
+                  </Link>
+                );
+              })}
+              <button type="button" onClick={doLogout}
+                className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-red-50 px-3.5 py-3 text-left text-sm font-bold text-red-600 transition hover:bg-red-100 dark:bg-red-950/40 dark:text-red-400">
+                <LogOut className="h-5 w-5 shrink-0" /> Keluar
               </button>
             </div>
           </div>
@@ -129,19 +266,40 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
 
       {/* Navigasi bawah HP */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white lg:hidden print:hidden">
-        <div className="grid grid-cols-5">
-          {BOTTOM.map((m) => (
-            <Link key={m.href} href={m.href}
-              className={cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold",
-                isActive(pathname, m.href) ? "text-brand" : "text-slate-500")}>
-              <m.icon className="h-5 w-5" /> {m.label}
-            </Link>
-          ))}
-          <button type="button" onClick={() => setMoreOpen(true)}
-            className={cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold",
-              moreMenus.some((m) => isActive(pathname, m.href)) ? "text-brand" : "text-slate-500")}>
-            <Menu className="h-5 w-5" /> Lainnya
+      <nav className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] dark:border-slate-800 lg:hidden print:hidden" aria-label="Navigasi bawah">
+        <div className="mx-auto grid max-w-lg grid-cols-5 px-1">
+          {BOTTOM.map((m) => {
+            const active = isActive(pathname, m.href);
+            return (
+              <Link key={m.href} href={m.href} aria-current={active ? "page" : undefined}
+                className={cx(
+                  "flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[11px] font-bold transition",
+                  active ? "text-brand dark:text-sky2" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
+                )}>
+                <span className={cx(
+                  "flex h-8 w-14 items-center justify-center rounded-full transition",
+                  active && "bg-aurora text-white shadow-glow",
+                )}>
+                  <m.icon className="h-5 w-5" />
+                </span>
+                {m.label}
+              </Link>
+            );
+          })}
+          <button type="button" onClick={() => setMoreOpen(true)} aria-haspopup="dialog"
+            className={cx(
+              "flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[11px] font-bold transition",
+              moreMenus.some((m) => isActive(pathname, m.href))
+                ? "text-brand dark:text-sky2"
+                : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
+            )}>
+            <span className={cx(
+              "flex h-8 w-14 items-center justify-center rounded-full transition",
+              moreMenus.some((m) => isActive(pathname, m.href)) && "bg-aurora text-white shadow-glow",
+            )}>
+              <Menu className="h-5 w-5" />
+            </span>
+            Menu
           </button>
         </div>
       </nav>

@@ -89,7 +89,7 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
       </Field>
 
       {duplicate && (
-        <div className="space-y-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="space-y-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
           <p>Jasa bernama <b>“{duplicate.name}”</b> sudah ada ({formatRp(duplicate.price)}/{duplicate.unit}{duplicate.is_active ? "" : ", status nonaktif"}). Pakai yang sudah ada, atau tetap simpan sebagai jasa baru?</p>
           <div className="flex flex-wrap gap-2">
             <Btn variant="navy" onClick={useExisting} className="px-3 py-2">Pakai yang Sudah Ada</Btn>

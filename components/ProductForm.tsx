@@ -42,7 +42,7 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
           <datalist id="produk-kategori">
             {categorySuggestions.map((c) => <option key={c} value={c} />)}
           </datalist>
-          <span className="mt-1 block text-xs font-normal text-slate-400">Pilih saran atau ketik kategori baru.</span>
+          <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">Pilih saran atau ketik kategori baru.</span>
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -57,7 +57,7 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
           </select>
         </Field>
       </div>
-      <label className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
+      <label className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
         Lacak stok
         <input type="checkbox" checked={Boolean(form.track_stock)} onChange={(e) => setForm({ ...form, track_stock: e.target.checked })} className="h-5 w-5" />
       </label>

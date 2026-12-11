@@ -1,21 +1,27 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
+import { Inbox, TriangleAlert, X } from "lucide-react";
 import { cx, STATUS_LABEL } from "../lib/utils";
 
-export const inputCls = "w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand";
-export const labelCls = "mb-1 block text-sm font-semibold text-slate-700";
+export const inputCls =
+  "min-h-[44px] w-full rounded-2xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-[inset_0_1px_2px_rgba(20,43,74,0.04)] outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-brand/25";
+export const labelCls = "mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200";
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("rounded-2xl border border-slate-200 bg-white shadow-card", className)}>{children}</section>;
+  return (
+    <section className={cx(
+      "rounded-3xl border border-slate-200/80 bg-white shadow-card transition-shadow dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark",
+      className,
+    )}>{children}</section>
+  );
 }
 export function CardHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-      <div>
-        <h2 className="text-base font-extrabold text-navy-700">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+      <div className="min-w-0">
+        <h2 className="text-base font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -26,12 +32,12 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
 }
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-extrabold text-navy-700">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -40,35 +46,54 @@ export function Btn({ children, onClick, variant = "primary", disabled, type = "
   disabled?: boolean; type?: "button" | "submit"; className?: string;
 }) {
   const styles = {
-    primary: "bg-brand text-white hover:bg-brand-dark",
-    navy: "bg-navy-700 text-white hover:bg-navy-600",
-    outline: "border border-slate-300 text-slate-700 hover:bg-slate-100",
-    danger: "bg-red-600 text-white hover:bg-red-700",
-    ghost: "text-slate-600 hover:bg-slate-100",
+    primary: "bg-aurora text-white shadow-glow hover:brightness-110 active:brightness-95",
+    navy: "bg-navy-700 text-white shadow-card hover:bg-navy-600 dark:bg-navy-600 dark:hover:bg-navy-500",
+    outline: "border border-slate-300 bg-white/60 text-slate-700 hover:border-brand/50 hover:bg-brand/5 hover:text-brand dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200 dark:hover:text-sky2",
+    danger: "bg-red-600 text-white shadow-card hover:bg-red-700",
+    ghost: "text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800",
   }[variant];
   return (
     <button type={type} disabled={disabled} onClick={onClick}
-      className={cx("inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:opacity-50", styles, className)}>
+      className={cx(
+        "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-bold transition duration-200 hover:-translate-y-px active:translate-y-0 disabled:pointer-events-none disabled:opacity-50",
+        styles, className,
+      )}>
       {children}
     </button>
   );
 }
 export function StatusBadge({ status }: { status: string }) {
   const color =
-    status === "lunas" || status === "selesai" ? "bg-emerald-100 text-emerald-700" :
-    status === "dp" || status === "proses" ? "bg-amber-100 text-amber-700" :
-    status === "terjadwal" ? "bg-sky-100 text-sky-700" :
-    status === "belum_lunas" ? "bg-red-100 text-red-700" :
-    "bg-slate-100 text-slate-600";
-  return <span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold", color)}>{STATUS_LABEL[status] || status}</span>;
+    status === "lunas" || status === "selesai" ? "bg-emerald-100 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300" :
+    status === "dp" || status === "proses" ? "bg-amber-100 text-amber-700 ring-amber-600/25 dark:bg-amber-950/60 dark:text-amber-300" :
+    status === "terjadwal" ? "bg-sky-100 text-sky-700 ring-sky-600/20 dark:bg-sky-950/60 dark:text-sky-300" :
+    status === "belum_lunas" ? "bg-red-100 text-red-700 ring-red-600/20 dark:bg-red-950/60 dark:text-red-300" :
+    "bg-slate-100 text-slate-600 ring-slate-500/20 dark:bg-slate-800 dark:text-slate-300";
+  const dot =
+    status === "lunas" || status === "selesai" ? "bg-emerald-500" :
+    status === "dp" || status === "proses" ? "bg-amber-500" :
+    status === "terjadwal" ? "bg-sky-500" :
+    status === "belum_lunas" ? "bg-red-500" :
+    "bg-slate-400";
+  return (
+    <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset", color)}>
+      <span className={cx("h-1.5 w-1.5 rounded-full", dot)} aria-hidden />
+      {STATUS_LABEL[status] || status}
+    </span>
+  );
 }
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden" role="dialog" aria-modal="true" onClick={onClose}>
+      <div
+        className="max-h-[92dvh] w-full max-w-lg animate-sheet-up overflow-y-auto rounded-t-[28px] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift dark:bg-slate-900 dark:shadow-card-dark sm:animate-pop-in sm:rounded-[28px] sm:pb-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700 sm:hidden" aria-hidden />
         <div className="mb-4 flex items-start justify-between gap-3">
-          <h3 className="text-lg font-extrabold text-navy-700">{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+          <h3 className="text-lg font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Tutup"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -78,10 +103,22 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 export function Empty({ text }: { text: string }) {
-  return <p className="py-8 text-center text-sm text-slate-400">{text}</p>;
+  return (
+    <div className="flex flex-col items-center px-4 py-10 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-aurora-soft text-brand dark:text-sky2">
+        <Inbox className="h-7 w-7" />
+      </span>
+      <p className="mt-3 max-w-sm text-sm font-medium text-slate-500 dark:text-slate-400">{text}</p>
+    </div>
+  );
 }
 export function ErrorBox({ text }: { text: string }) {
-  return text ? <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{text}</p> : null;
+  return text ? (
+    <p role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span>{text}</span>
+    </p>
+  ) : null;
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -89,5 +126,14 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       <label className={labelCls}>{label}</label>
       {children}
     </div>
+  );
+}
+/** Bilah pencarian/filter yang lengket di bawah header saat digulir. */
+export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cx(
+      "glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center lg:top-[5.25rem]",
+      className,
+    )}>{children}</div>
   );
 }

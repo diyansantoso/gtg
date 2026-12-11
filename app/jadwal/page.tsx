@@ -232,7 +232,7 @@ function JadwalInner() {
     return (
       <article className={cx(
         "rounded-3xl border bg-white/80 p-4 shadow-soft ring-1 backdrop-blur-xl transition hover:shadow-card",
-        isOverdue ? "border-red-200 ring-red-500/10" : "border-white/70 ring-navy-700/5",
+        isOverdue ? "border-red-200 dark:border-red-900 ring-red-500/10" : "border-white/70 ring-navy-700/5 dark:ring-white/5",
         s.status === "batal" && "opacity-60",
       )}>
         <div className="flex gap-3">
@@ -252,18 +252,18 @@ function JadwalInner() {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="min-w-0 font-extrabold leading-snug text-navy-700">{s.title}</h3>
+              <h3 className="min-w-0 font-extrabold leading-snug text-navy-700 dark:text-slate-50">{s.title}</h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
-                {isOverdue && <span className="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700">Terlewat</span>}
+                {isOverdue && <span className="inline-flex rounded-full bg-red-100 dark:bg-red-950/60 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-300">Terlewat</span>}
                 <StatusBadge status={s.status} />
               </span>
             </div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500">
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatDateLongId(s.scheduled_date)}</span>
               <span className="inline-flex items-center gap-1"><User className="h-3.5 w-3.5" />{client?.name || "Tanpa pelanggan"}</span>
               {s.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{s.location}</span>}
             </p>
-            {s.description && <p className="mt-2 text-sm leading-relaxed text-slate-600">{s.description}</p>}
+            {s.description && <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}
 
             <div className="mt-3 flex flex-wrap gap-2">
               {s.status === "terjadwal" && (
@@ -285,12 +285,12 @@ function JadwalInner() {
                     </button>
                   ) : (
                     <button type="button" onClick={() => openEdit(s)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </button>
                   )}
                   <button type="button" disabled={busyId === s.id} onClick={() => void cancelSchedule(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50">
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 dark:border-red-900 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50">
                     <Ban className="h-3.5 w-3.5" /> {busyId === s.id ? "Membatalkan…" : "Batalkan"}
                   </button>
                 </>
@@ -309,7 +309,7 @@ function JadwalInner() {
                     </button>
                   )}
                   <button type="button" onClick={() => openEdit(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                     <Pencil className="h-3.5 w-3.5" /> Edit
                   </button>
                 </>
@@ -321,7 +321,7 @@ function JadwalInner() {
                     <RotateCcw className="h-3.5 w-3.5" /> Jadwalkan Ulang
                   </button>
                   <button type="button" onClick={() => openEdit(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                     <Pencil className="h-3.5 w-3.5" /> Edit
                   </button>
                 </>
@@ -346,12 +346,12 @@ function JadwalInner() {
         )} />
 
       {schedulesError && (
-        <div className="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-soft">
+        <div className="mb-5 rounded-3xl border border-amber-200 bg-amber-50 dark:bg-amber-950/40 p-5 shadow-soft">
           <p className="flex items-start gap-2 font-extrabold text-amber-900">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
             Fitur jadwal belum aktif di database
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-amber-800">
+          <p className="mt-1 text-sm leading-relaxed text-amber-800 dark:text-amber-200">
             {schedulesError} Halaman lain tetap bisa dipakai. Salin SQL berikut, jalankan di
             Supabase Dashboard → SQL Editor pada project GTG COMPUTER, lalu muat ulang halaman ini.
           </p>
@@ -366,21 +366,21 @@ function JadwalInner() {
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {summary.map((k) => (
-          <div key={k.label} className="rise-in rounded-3xl border border-white/70 bg-white/75 p-4 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl">
+          <div key={k.label} className="rise-in rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
             <span className={cx("flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft", k.grad)}>
               <k.icon className="h-5 w-5" />
             </span>
-            <p className="mt-3 text-2xl font-extrabold tracking-tight text-navy-700">{k.value}</p>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{k.label}</p>
-            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-400" title={k.sub}>{k.sub}</p>
+            <p className="mt-3 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{k.value}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{k.label}</p>
+            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-400 dark:text-slate-500" title={k.sub}>{k.sub}</p>
           </div>
         ))}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-600">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 accent-[#2563eb]" />
+            className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 accent-[#2563eb]" />
           Tampilkan jadwal dibatalkan
         </label>
         {selectedDate && (
@@ -397,12 +397,12 @@ function JadwalInner() {
         {/* Agenda (pertama di HP) */}
         <div className="order-1 space-y-6 lg:order-2">
           {agendaEmpty && !schedulesError && (
-            <div className="flex flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-navy-50 to-sky2/10 px-5 py-10 text-center">
+            <div className="flex flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-navy-50 to-sky2/10 dark:from-navy-800/60 dark:to-sky2/5 px-5 py-10 text-center">
               <CalendarClock className="h-10 w-10 text-brand" />
-              <p className="mt-3 font-extrabold text-navy-700">
+              <p className="mt-3 font-extrabold text-navy-700 dark:text-slate-50">
                 {selectedDate ? "Tidak ada jadwal pada tanggal ini." : "Belum ada jadwal terdekat."}
               </p>
-              <p className="mt-1 max-w-sm text-sm text-slate-500">
+              <p className="mt-1 max-w-sm text-sm text-slate-500 dark:text-slate-400">
                 Tambahkan jadwal besok atau minggu ini agar pekerjaan pelanggan terlihat rapi dan tidak terlewat.
               </p>
               <Btn onClick={() => openNew(selectedDate || tomorrow)} className="mt-4">
@@ -415,14 +415,14 @@ function JadwalInner() {
             <section key={sec.key}>
               <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <h2 className={cx("text-lg font-extrabold tracking-tight", sec.tone === "red" ? "text-red-700" : "text-navy-700")}>
+                  <h2 className={cx("text-lg font-extrabold tracking-tight", sec.tone === "red" ? "text-red-700 dark:text-red-300" : "text-navy-700 dark:text-slate-50")}>
                     {sec.title}
                   </h2>
-                  {sec.subtitle && <p className="text-xs font-semibold text-slate-400">{sec.subtitle}</p>}
+                  {sec.subtitle && <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">{sec.subtitle}</p>}
                 </div>
                 <span className={cx(
                   "rounded-full px-2.5 py-0.5 text-[11px] font-extrabold",
-                  sec.tone === "red" ? "bg-red-100 text-red-700" : "bg-navy-50 text-navy-700",
+                  sec.tone === "red" ? "bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300" : "bg-navy-50 dark:bg-navy-800/60 text-navy-700 dark:text-slate-50",
                 )}>
                   {sec.rows.length} jadwal
                 </span>
@@ -440,21 +440,21 @@ function JadwalInner() {
 
         {/* Kalender mini */}
         <aside className="order-2 lg:order-1 lg:sticky lg:top-5">
-          <div className="rounded-3xl border border-white/70 bg-white/75 p-4 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl">
+          <div className="rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
             <div className="mb-3 flex items-center justify-between gap-2">
               <button type="button" aria-label="Bulan sebelumnya" onClick={() => moveMonth(-1)}
-                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100">
+                className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <p className="text-center font-extrabold text-navy-700">{BULAN[cursor.month]} {cursor.year}</p>
+              <p className="text-center font-extrabold text-navy-700 dark:text-slate-50">{BULAN[cursor.month]} {cursor.year}</p>
               <button type="button" aria-label="Bulan berikutnya" onClick={() => moveMonth(1)}
-                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100">
+                className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
             <div className="grid grid-cols-7 gap-1 text-center">
               {HARI_SINGKAT.map((h) => (
-                <span key={h} className="py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate-400">{h}</span>
+                <span key={h} className="py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate-400 dark:text-slate-500">{h}</span>
               ))}
               {calendarCells.map((cell, i) => cell ? (
                 <button key={cell.iso} type="button"
@@ -465,25 +465,25 @@ function JadwalInner() {
                     selectedDate === cell.iso
                       ? "bg-gradient-to-br from-navy-700 via-brand to-sky2 text-white shadow-soft"
                       : cell.iso === today
-                        ? "bg-brand-light text-navy-700 ring-1 ring-brand/40"
-                        : "text-slate-600 hover:bg-slate-100",
+                        ? "bg-brand-light text-navy-700 dark:text-slate-50 ring-1 ring-brand/40"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800",
                   )}>
                   <span>{cell.day}</span>
                   <span className="mt-0.5 flex h-1.5 items-center gap-0.5">
                     {(dotsByDate.get(cell.iso) || []).map((color, dotIndex) => (
-                      <span key={dotIndex} className={cx("h-1.5 w-1.5 rounded-full", selectedDate === cell.iso ? "bg-white" : color)} />
+                      <span key={dotIndex} className={cx("h-1.5 w-1.5 rounded-full", selectedDate === cell.iso ? "bg-white dark:bg-slate-900" : color)} />
                     ))}
                   </span>
                 </button>
               ) : <span key={`kosong-${i}`} />)}
             </div>
-            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-[11px] font-semibold text-slate-500">
+            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 dark:border-slate-800 pt-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-brand" /> Terjadwal</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Terlewat</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Selesai</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-slate-300" /> Batal</span>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
               Klik tanggal untuk menyaring agenda. Klik lagi untuk menampilkan semua jadwal.
             </p>
             {selectedDate && (
@@ -504,5 +504,5 @@ function JadwalInner() {
 }
 
 export default function JadwalPage() {
-  return <Suspense fallback={<div className="p-10 text-center text-slate-500">Memuat…</div>}><JadwalInner /></Suspense>;
+  return <Suspense fallback={<div className="p-10 text-center text-slate-500 dark:text-slate-400">Memuat…</div>}><JadwalInner /></Suspense>;
 }

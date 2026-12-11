@@ -30,28 +30,28 @@ export default function ProdukDetailPage() {
         <Card>
           <CardHeader title="Detail Produk" />
           <CardBody className="space-y-2 text-sm">
-            <p className="flex justify-between"><span className="text-slate-500">Harga jual</span><b className="text-navy-700">{formatRp(product.sell_price)} /{product.unit}</b></p>
-            <p className="flex justify-between"><span className="text-slate-500">Harga modal</span><b>{product.cost_price != null ? formatRp(product.cost_price) : "-"}</b></p>
-            <p className="flex justify-between"><span className="text-slate-500">Margin per {product.unit}</span><b className={margin != null && margin < 0 ? "text-red-600" : "text-emerald-600"}>{margin != null ? formatRp(margin) : "-"}</b></p>
-            <p className="flex justify-between"><span className="text-slate-500">Stok</span>
-              <b className={product.track_stock && product.stock <= product.min_stock ? "text-red-600" : ""}>
+            <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Harga jual</span><b className="text-navy-700 dark:text-slate-50">{formatRp(product.sell_price)} /{product.unit}</b></p>
+            <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Harga modal</span><b>{product.cost_price != null ? formatRp(product.cost_price) : "-"}</b></p>
+            <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Margin per {product.unit}</span><b className={margin != null && margin < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}>{margin != null ? formatRp(margin) : "-"}</b></p>
+            <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Stok</span>
+              <b className={product.track_stock && product.stock <= product.min_stock ? "text-red-600 dark:text-red-400" : ""}>
                 {product.track_stock ? `${product.stock} ${product.unit} (minimum ${product.min_stock})` : "Tidak dilacak"}
               </b></p>
-            {product.description && <p className="border-t border-slate-100 pt-3 leading-relaxed text-slate-600">{product.description}</p>}
+            {product.description && <p className="border-t border-slate-100 dark:border-slate-800 pt-3 leading-relaxed text-slate-600 dark:text-slate-300">{product.description}</p>}
           </CardBody>
         </Card>
         <Card>
           <CardHeader title="Riwayat Penjualan" subtitle={`${sales.length} kali masuk invoice`} />
           <CardBody className="space-y-3">
             {sales.map(({ item, inv }) => inv && (
-              <Link key={item.id} href={`/invoice/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+              <Link key={item.id} href={`/invoice/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 dark:border-slate-800/70 pb-3 last:border-0 last:pb-0 hover:opacity-80">
                 <div>
-                  <p className="font-mono font-bold text-navy-700">{invoiceNoLabel(inv.no)}</p>
-                  <p className="text-xs text-slate-500">{formatDateId(inv.issue_date)} · qty {item.qty} × {formatRp(item.unit_price)}</p>
+                  <p className="font-mono font-bold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{formatDateId(inv.issue_date)} · qty {item.qty} × {formatRp(item.unit_price)}</p>
                 </div>
                 <div className="text-right">
                   <StatusBadge status={invoiceSummary(db, inv).status} />
-                  <p className="mt-1 text-sm font-bold text-navy-700">{formatRp(item.subtotal)}</p>
+                  <p className="mt-1 text-sm font-bold text-navy-700 dark:text-slate-50">{formatRp(item.subtotal)}</p>
                 </div>
               </Link>
             ))}

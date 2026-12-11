@@ -44,7 +44,7 @@ const tglSingkat = (iso: string) => {
 function GlassCard({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <section className={cx(
-      "rise-in rounded-3xl border border-white/70 bg-white/75 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl",
+      "rise-in rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl",
       className
     )}>
       {children}
@@ -54,15 +54,15 @@ function GlassCard({ children, className }: { children: React.ReactNode; classNa
 
 function DeltaPill({ cur, prev }: { cur: number; prev: number }) {
   if (prev === 0 && cur === 0)
-    return <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500"><Minus className="h-3 w-3" /> —</span>;
+    return <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400"><Minus className="h-3 w-3" /> —</span>;
   if (prev === 0)
-    return <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700"><ArrowUpRight className="h-3 w-3" /> baru</span>;
+    return <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"><ArrowUpRight className="h-3 w-3" /> baru</span>;
   const pct = ((cur - prev) / Math.abs(prev)) * 100;
   const naik = pct >= 0;
   return (
     <span className={cx(
       "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold",
-      naik ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
+      naik ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300" : "bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300"
     )}>
       {naik ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
       {naik ? "+" : ""}{pct.toFixed(1).replace(".", ",")}%
@@ -224,7 +224,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
         "rounded-full px-3.5 py-2 text-sm font-bold transition",
         aktif
           ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
-          : "border border-slate-200 bg-white text-slate-500 hover:text-navy-700"
+          : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-navy-700"
       )}
     >
       {teks}
@@ -235,7 +235,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
       onClick={() => geser(delta)}
       disabled={disabled}
       aria-label={label}
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-navy-700 transition hover:border-brand disabled:cursor-not-allowed disabled:opacity-35"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-navy-700 dark:text-slate-50 transition hover:border-brand disabled:cursor-not-allowed disabled:opacity-35"
     >
       {delta < 0 ? <ChevronLeft className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
     </button>
@@ -252,10 +252,10 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
     <GlassCard className="mb-5 p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-extrabold text-navy-700">Cek Pemasukan</h2>
-          <p className="text-sm text-slate-500">Pemasukan (pembayaran masuk) pada hari, minggu, atau bulan tertentu.</p>
+          <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Cek Pemasukan</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Pemasukan (pembayaran masuk) pada hari, minggu, atau bulan tertentu.</p>
         </div>
-        <div className="inline-flex rounded-full border border-white/70 bg-white/70 p-1 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl" role="tablist" aria-label="Mode cek pemasukan">
+        <div className="inline-flex rounded-full border border-white/70 bg-white/70 dark:bg-slate-800/60 p-1 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl" role="tablist" aria-label="Mode cek pemasukan">
           {(Object.keys(CEK_MODE_LABEL) as CekMode[]).map((m) => (
             <button
               key={m}
@@ -266,7 +266,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                 "rounded-full px-4 py-2 text-sm font-bold transition",
                 mode === m
                   ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
-                  : "text-slate-500 hover:text-navy-700"
+                  : "text-slate-500 dark:text-slate-400 hover:text-navy-700"
               )}
             >
               {CEK_MODE_LABEL[m]}
@@ -319,7 +319,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
       </div>
 
       <div className="mb-4 mt-4 flex flex-wrap items-center gap-2">
-        <p className="text-lg font-extrabold tracking-tight text-navy-700 sm:text-xl">{label}</p>
+        <p className="text-lg font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-xl">{label}</p>
         {penanda && (
           <span className="rounded-full bg-gradient-to-r from-navy-700 via-brand to-sky2 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
             {penanda}
@@ -330,22 +330,22 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
       {/* Kartu hasil */}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kartuHasil.map((k) => (
-          <div key={k.label} className="rounded-3xl border border-white/70 bg-white/75 p-4 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl">
+          <div key={k.label} className="rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
             <div className="flex items-start justify-between gap-2">
               <span className={cx("flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft", k.grad)}>
                 <k.icon className="h-5 w-5" />
               </span>
               {k.delta && <DeltaPill cur={hasil.pemasukan} prev={hasilPrev.pemasukan} />}
             </div>
-            <p className="mt-3 truncate text-xl font-extrabold tracking-tight text-navy-700 sm:text-2xl" title={k.value}>{k.value}</p>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{k.label}</p>
-            {k.delta && <p className="mt-0.5 text-[11px] font-semibold text-slate-400">{vsLabel} ({formatRp(hasilPrev.pemasukan)})</p>}
+            <p className="mt-3 truncate text-xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-2xl" title={k.value}>{k.value}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{k.label}</p>
+            {k.delta && <p className="mt-0.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{vsLabel} ({formatRp(hasilPrev.pemasukan)})</p>}
           </div>
         ))}
       </div>
 
       {/* Rincian pembayaran masuk */}
-      <h3 className="mb-1 text-sm font-extrabold text-navy-700">
+      <h3 className="mb-1 text-sm font-extrabold text-navy-700 dark:text-slate-50">
         Rincian Pembayaran Masuk{rincian.length > 0 ? ` (${rincian.length})` : ""}
       </h3>
       {rincian.length === 0 ? (
@@ -355,12 +355,12 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
           {kelompok.map((g) => (
             <div key={g.tanggal}>
               {mode !== "hari" && (
-                <div className="mb-1 mt-3 flex items-center justify-between gap-2 rounded-xl bg-navy-50 px-3 py-1.5 first:mt-1">
-                  <p className="text-xs font-extrabold text-navy-700">
+                <div className="mb-1 mt-3 flex items-center justify-between gap-2 rounded-xl bg-navy-50 dark:bg-navy-800/60 px-3 py-1.5 first:mt-1">
+                  <p className="text-xs font-extrabold text-navy-700 dark:text-slate-50">
                     {HARI_ID[new Date(g.tanggal + "T00:00:00").getDay()]}, {formatDateId(g.tanggal)}
                     {g.tanggal === today ? " (Hari ini)" : g.tanggal === kemarin ? " (Kemarin)" : ""}
                   </p>
-                  <p className="text-xs font-extrabold text-navy-700">{formatRp(g.subtotal)}</p>
+                  <p className="text-xs font-extrabold text-navy-700 dark:text-slate-50">{formatRp(g.subtotal)}</p>
                 </div>
               )}
               {g.rows.map(({ p, inv }) => {
@@ -368,18 +368,18 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                 const isi = (
                   <>
                     <div className="min-w-0">
-                      <p className="truncate font-bold text-navy-700">{inv ? clientName(inv.client_id) : "Tanpa nama"}</p>
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                      <p className="truncate font-bold text-navy-700 dark:text-slate-50">{inv ? clientName(inv.client_id) : "Tanpa nama"}</p>
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                         {inv && <span className="font-mono font-bold text-brand">{invoiceNoLabel(inv.no)}</span>}
-                        <span className="rounded-full bg-navy-50 px-2 py-0.5 text-[11px] font-bold text-navy-700">{p.method || "Tunai"}</span>
+                        <span className="rounded-full bg-navy-50 dark:bg-navy-800/60 px-2 py-0.5 text-[11px] font-bold text-navy-700 dark:text-slate-50">{p.method || "Tunai"}</span>
                         <span>{formatDateId(p.paid_at.slice(0, 10))}{jam ? ` · ${jam}` : ""}</span>
                         {p.note ? <span className="italic">“{p.note}”</span> : null}
                       </p>
                     </div>
-                    <p className="shrink-0 font-extrabold text-emerald-600">+{formatRp(p.amount)}</p>
+                    <p className="shrink-0 font-extrabold text-emerald-600 dark:text-emerald-400">+{formatRp(p.amount)}</p>
                   </>
                 );
-                const rowCls = "flex items-start justify-between gap-3 border-b border-slate-100 py-3 last:border-0";
+                const rowCls = "flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-3 last:border-0";
                 return inv ? (
                   <Link key={p.id} href={`/invoice/detail/${inv.id}`} className={cx(rowCls, "hover:opacity-80")}>{isi}</Link>
                 ) : (
@@ -646,7 +646,7 @@ export default function LaporanPage() {
 
           {/* Tab periode */}
           <div className="mb-2 flex flex-wrap items-center gap-3">
-            <div className="inline-flex max-w-full rounded-full border border-white/70 bg-white/70 p-1 shadow-soft ring-1 ring-navy-700/5 backdrop-blur-xl" role="tablist" aria-label="Periode laporan">
+            <div className="inline-flex max-w-full rounded-full border border-white/70 bg-white/70 dark:bg-slate-800/60 p-1 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl" role="tablist" aria-label="Periode laporan">
               {(Object.keys(PERIODE_LABEL) as Periode[]).map((p) => (
                 <button
                   key={p}
@@ -657,18 +657,18 @@ export default function LaporanPage() {
                     "rounded-full px-3.5 py-2 text-sm font-bold transition sm:px-5",
                     periode === p
                       ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
-                      : "text-slate-500 hover:text-navy-700"
+                      : "text-slate-500 dark:text-slate-400 hover:text-navy-700"
                   )}
                 >
                   {PERIODE_LABEL[p]}
                 </button>
               ))}
             </div>
-            <p className="text-sm font-semibold text-slate-500">
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
               {keteranganPeriode} · {formatDateId(jendela.start)} – {formatDateId(jendela.end)}
             </p>
           </div>
-          <p className="mb-5 text-xs font-semibold text-slate-400">
+          <p className="mb-5 text-xs font-semibold text-slate-400 dark:text-slate-500">
             Persen pada kartu membandingkan dengan periode sebelumnya yang sama panjangnya.
           </p>
 
@@ -682,8 +682,8 @@ export default function LaporanPage() {
                   </span>
                   <DeltaPill cur={k.cur} prev={k.prev} />
                 </div>
-                <p className="mt-3 truncate text-xl font-extrabold tracking-tight text-navy-700 sm:text-2xl" title={k.value}>{k.value}</p>
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{k.label}</p>
+                <p className="mt-3 truncate text-xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-2xl" title={k.value}>{k.value}</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{k.label}</p>
               </GlassCard>
             ))}
           </div>
@@ -692,15 +692,15 @@ export default function LaporanPage() {
           <GlassCard className="mb-5 p-4 sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-extrabold text-navy-700">{METRIK_LABEL[metrik]} {PERIODE_LABEL[periode]}</h2>
-                <p className="text-sm text-slate-500">
+                <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">{METRIK_LABEL[metrik]} {PERIODE_LABEL[periode]}</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
                   {metrik === "pendapatan" ? "Berdasarkan pembayaran yang masuk." :
                    metrik === "invoice" ? "Total invoice terbit, di luar invoice batal." :
                    "Catatan pekerjaan berstatus selesai."}
                   {" "}Sentuh grafik untuk rincian.
                 </p>
               </div>
-              <div className="inline-flex rounded-full bg-navy-50 p-1" role="group" aria-label="Metrik grafik">
+              <div className="inline-flex rounded-full bg-navy-50 dark:bg-navy-800/60 p-1" role="group" aria-label="Metrik grafik">
                 {(Object.keys(METRIK_LABEL) as Metrik[]).map((m) => (
                   <button
                     key={m}
@@ -708,7 +708,7 @@ export default function LaporanPage() {
                     aria-pressed={metrik === m}
                     className={cx(
                       "rounded-full px-3 py-1.5 text-xs font-bold transition sm:text-sm",
-                      metrik === m ? "bg-white text-navy-700 shadow-card" : "text-slate-500 hover:text-navy-700"
+                      metrik === m ? "bg-white dark:bg-slate-900 text-navy-700 dark:text-slate-50 shadow-card" : "text-slate-500 dark:text-slate-400 hover:text-navy-700"
                     )}
                   >
                     {METRIK_LABEL[m]}
@@ -723,9 +723,9 @@ export default function LaporanPage() {
                 formatAxis={metrik === "pekerjaan" ? (v) => String(Math.round(v)) : formatRpSingkat}
               />
             ) : (
-              <div className="flex h-56 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-navy-50 to-sky2/10 text-center">
-                <p className="font-extrabold text-navy-700">Belum ada data pada periode ini</p>
-                <p className="mt-1 max-w-sm px-4 text-sm text-slate-500">
+              <div className="flex h-56 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-navy-50 to-sky2/10 dark:from-navy-800/60 dark:to-sky2/5 text-center">
+                <p className="font-extrabold text-navy-700 dark:text-slate-50">Belum ada data pada periode ini</p>
+                <p className="mt-1 max-w-sm px-4 text-sm text-slate-500 dark:text-slate-400">
                   Catat pekerjaan, buat invoice, atau terima pembayaran — grafik {PERIODE_LABEL[periode].toLowerCase()} akan terisi otomatis.
                 </p>
               </div>
@@ -735,8 +735,8 @@ export default function LaporanPage() {
           {/* Panel pendukung */}
           <div className="mb-5 grid gap-5 md:grid-cols-2">
             <GlassCard className="p-4 sm:p-6">
-              <h2 className="text-base font-extrabold text-navy-700">Komposisi Nilai Invoice</h2>
-              <p className="mb-4 text-sm text-slate-500">Produk dari katalog vs jasa &amp; item manual, {keteranganPeriode.toLowerCase()}.</p>
+              <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Komposisi Nilai Invoice</h2>
+              <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">Produk dari katalog vs jasa &amp; item manual, {keteranganPeriode.toLowerCase()}.</p>
               <DonutChart
                 centerLabel="Nilai item"
                 centerValue={formatRpSingkat(komposisi.produk + komposisi.jasaManual)}
@@ -749,8 +749,8 @@ export default function LaporanPage() {
             </GlassCard>
 
             <GlassCard className="p-4 sm:p-6">
-              <h2 className="text-base font-extrabold text-navy-700">Status Invoice Saat Ini</h2>
-              <p className="mb-4 text-sm text-slate-500">Semua invoice yang pernah terbit, di luar invoice batal.</p>
+              <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Status Invoice Saat Ini</h2>
+              <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">Semua invoice yang pernah terbit, di luar invoice batal.</p>
               <DonutChart
                 centerLabel="Total invoice"
                 centerValue={String(statusSaatIni.lunas + statusSaatIni.dp + statusSaatIni.belum_lunas)}
@@ -764,14 +764,14 @@ export default function LaporanPage() {
             </GlassCard>
 
             <GlassCard className="p-4 sm:p-6">
-              <h2 className="text-base font-extrabold text-navy-700">Top 5 Pelanggan</h2>
-              <p className="mb-4 text-sm text-slate-500">Berdasarkan nilai invoice, {keteranganPeriode.toLowerCase()}.</p>
+              <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Top 5 Pelanggan</h2>
+              <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">Berdasarkan nilai invoice, {keteranganPeriode.toLowerCase()}.</p>
               <RankBars items={topPelanggan} emptyText="Belum ada invoice pada periode ini." />
             </GlassCard>
 
             <GlassCard className="p-4 sm:p-6">
-              <h2 className="text-base font-extrabold text-navy-700">Top 5 Item Terlaris</h2>
-              <p className="mb-4 text-sm text-slate-500">Produk/jasa berdasarkan nilai penjualan, {keteranganPeriode.toLowerCase()}.</p>
+              <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Top 5 Item Terlaris</h2>
+              <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">Produk/jasa berdasarkan nilai penjualan, {keteranganPeriode.toLowerCase()}.</p>
               <RankBars items={topItem} emptyText="Belum ada item terjual pada periode ini." />
             </GlassCard>
           </div>
@@ -780,23 +780,23 @@ export default function LaporanPage() {
           <GlassCard className="p-4 sm:p-6">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-extrabold text-navy-700">Piutang (Invoice Belum Lunas)</h2>
-                <p className="text-sm text-slate-500">Invoice DP dan belum lunas, terlama di atas.</p>
+                <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Piutang (Invoice Belum Lunas)</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">Invoice DP dan belum lunas, terlama di atas.</p>
               </div>
-              <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-extrabold text-red-700">
+              <span className="rounded-full bg-red-100 dark:bg-red-950/60 px-3 py-1 text-sm font-extrabold text-red-700 dark:text-red-300">
                 Total sisa {formatRp(piutang.reduce((s, x) => s + x.sum.remaining, 0))}
               </span>
             </div>
             <div className="space-y-3">
               {piutang.map(({ inv, sum }) => (
-                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3 last:border-0 last:pb-0 hover:opacity-80">
                   <div className="min-w-0">
-                    <p className="font-mono font-bold text-navy-700">{invoiceNoLabel(inv.no)}</p>
-                    <p className="text-xs text-slate-500">{clientName(inv.client_id)} · terbit {formatDateId(inv.issue_date)} · umur {ageDays(inv.issue_date)} hari{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
+                    <p className="font-mono font-bold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · terbit {formatDateId(inv.issue_date)} · umur {ageDays(inv.issue_date)} hari{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
                   </div>
                   <div className="text-right">
                     <StatusBadge status={sum.status} />
-                    <p className="mt-1 font-extrabold text-red-600">sisa {formatRp(sum.remaining)}</p>
+                    <p className="mt-1 font-extrabold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</p>
                   </div>
                 </Link>
               ))}

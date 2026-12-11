@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { StoreProvider } from "../lib/store";
 
@@ -7,13 +7,27 @@ export const metadata: Metadata = {
   description: "Aplikasi catatan pekerjaan harian dan invoice digital GTG Computer.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#142b4a" },
+    { media: "(prefers-color-scheme: dark)", color: "#060f1c" },
+  ],
+};
+
+// Terapkan tema sebelum halaman digambar agar tidak berkedip:
+// pilihan tersimpan di localStorage, bila belum ada ikuti sistem.
+const themeInit = `(function(){try{var t=localStorage.getItem("gtg-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
+    <html lang="id" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body>
         <StoreProvider>{children}</StoreProvider>

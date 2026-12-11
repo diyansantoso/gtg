@@ -55,5 +55,5 @@ function NotaBaruInner() {
 }
 
 export default function NotaBaruPage() {
-  return <Suspense fallback={<div className="p-10 text-center text-slate-500">Memuat…</div>}><NotaBaruInner /></Suspense>;
+  return <Suspense fallback={<div className="p-10 text-center text-slate-500 dark:text-slate-400">Memuat…</div>}><NotaBaruInner /></Suspense>;
 }

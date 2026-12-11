@@ -2,14 +2,52 @@
 @tailwind components;
 @tailwind utilities;
 
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+
+html { scroll-behavior: smooth; }
+
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-slate-100 text-slate-800 antialiased dark:bg-navy-950 dark:text-slate-100;
   font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background-image:
+    radial-gradient(60rem 32rem at 110% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(52rem 30rem at -10% 0%, rgba(37, 99, 235, 0.10), transparent 55%);
+  background-attachment: fixed;
+}
+.dark body {
+  background-image:
+    radial-gradient(60rem 32rem at 110% -10%, rgba(56, 189, 248, 0.10), transparent 60%),
+    radial-gradient(52rem 30rem at -10% 0%, rgba(37, 99, 235, 0.14), transparent 55%);
 }
 ::selection { background: #2563eb; color: #fff; }
 
-/* Proporsi pratinjau invoice di layar */
-.invoice-sheet { width: 100%; padding: 28px; border-radius: 16px; display: flex; flex-direction: column; }
+/* Fokus keyboard yang jelas di seluruh aplikasi */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Scrollbar halus */
+* { scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.45) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 999px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Panel kaca (glass) untuk header & login */
+.glass {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+.dark .glass {
+  background: rgba(10, 24, 41, 0.72);
+}
+
+/* Proporsi pratinjau invoice di layar — lembar invoice selalu terang,
+   termasuk saat mode gelap, agar sama persis dengan hasil cetak. */
+.invoice-sheet { width: 100%; padding: 28px; border-radius: 16px; display: flex; flex-direction: column; color-scheme: light; }
 .invoice-body { flex: 1; display: flex; flex-direction: column; }
 .invoice-a4 { max-width: 794px; min-height: 1000px; }
 .invoice-a5 { max-width: 559px; min-height: 760px; }
@@ -60,4 +98,10 @@ body {
   .chart-line-in, .chart-area-in, .chart-bar-in, .chart-donut-in, .rise-in {
     animation: none;
   }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  html { scroll-behavior: auto; }
 }

@@ -136,8 +136,8 @@ function PekerjaanInner() {
       <PageTitle title="Catatan Pekerjaan" subtitle="Pekerjaan harian GTG Computer, dikelompokkan per hari."
         action={<Btn onClick={() => setEditing({ work_date: todayISO(), status: "selesai", job_type: JOB_TYPES[0] })}><Plus className="h-4 w-4" /> Catat Pekerjaan</Btn>} />
       {completed && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-          <p className="text-sm font-semibold text-emerald-800">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3">
+          <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
             Jadwal “{completed.title}” selesai dan catatan pekerjaan sudah tersimpan.
           </p>
           <span className="flex flex-wrap gap-2">
@@ -146,16 +146,16 @@ function PekerjaanInner() {
               <FileText className="h-3.5 w-3.5" /> Buat Invoice
             </Link>
             <Link href="/jadwal"
-              className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
+              className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100">
               Lihat Jadwal
             </Link>
           </span>
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+      <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row">
         <label className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari pekerjaan, pelanggan, perangkat…" className={`${inputCls} pl-9`} />
         </label>
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inputCls} sm:w-48`} aria-label="Filter status">
@@ -170,35 +170,35 @@ function PekerjaanInner() {
       <div className="space-y-5">
         {groups.map(([date, rows]) => (
           <Card key={date}>
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-              <h2 className="font-extrabold text-navy-700">{groupLabel(date)}</h2>
-              <span className="text-xs font-semibold text-slate-400">{formatDateId(date)} · {rows.length} pekerjaan · {formatRp(rows.reduce((s, w) => s + w.total, 0))}</span>
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-5 py-3">
+              <h2 className="font-extrabold text-navy-700 dark:text-slate-50">{groupLabel(date)}</h2>
+              <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">{formatDateId(date)} · {rows.length} pekerjaan · {formatRp(rows.reduce((s, w) => s + w.total, 0))}</span>
             </div>
             <CardBody className="space-y-3">
               {rows.map((w) => (
-                <div key={w.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+                <div key={w.id} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-800">{w.description}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="font-semibold text-slate-800 dark:text-slate-100">{w.description}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                       {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
                       {w.payment_method ? ` · ${w.payment_method}` : ""}
                     </p>
-                    {w.notes && <p className="mt-1 text-xs text-slate-400">{w.notes}</p>}
+                    {w.notes && <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
                   </div>
                   <div className="text-right">
                     <StatusBadge status={w.status} />
-                    <p className="mt-1 font-extrabold text-navy-700">{formatRp(w.total)}</p>
-                    <p className="text-[11px] text-slate-400">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
+                    <p className="mt-1 font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
                   </div>
                   <div className="flex w-full gap-2 sm:w-auto">
                     <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
                       <FileText className="h-3.5 w-3.5" /> Buat Invoice
                     </Link>
-                    <button type="button" onClick={() => setEditing(w)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                    <button type="button" onClick={() => setEditing(w)} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </button>
                     <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-                      className="inline-flex items-center rounded-lg border border-red-200 px-2.5 py-2 text-red-600 hover:bg-red-50">
+                      className="inline-flex items-center rounded-lg border border-red-200 dark:border-red-900 px-2.5 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -213,7 +213,7 @@ function PekerjaanInner() {
         <Modal title={scheduleId ? "Selesaikan Jadwal" : editing.id ? "Edit Pekerjaan" : "Catat Pekerjaan"} onClose={closeEditing}>
           <form onSubmit={submit} className="space-y-4">
             {scheduleId && (
-              <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800">
+              <p className="rounded-xl bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm font-semibold text-sky-800 dark:text-sky-200">
                 Formulir terisi dari jadwal “{scheduleTitle}”. Setelah catatan disimpan, jadwal otomatis berstatus selesai dan terhubung ke catatan ini.
               </p>
             )}
@@ -250,7 +250,7 @@ function PekerjaanInner() {
                 <input inputMode="numeric" value={editing.parts_cost ?? ""} onChange={(e) => setEditing({ ...editing, parts_cost: parseNum(e.target.value) })} className={inputCls} placeholder="0" />
               </Field>
             </div>
-            <p className="text-sm font-bold text-navy-700">Total: {formatRp((editing.service_fee || 0) + (editing.parts_cost || 0))}</p>
+            <p className="text-sm font-bold text-navy-700 dark:text-slate-50">Total: {formatRp((editing.service_fee || 0) + (editing.parts_cost || 0))}</p>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Metode pembayaran">
                 <select value={editing.payment_method || ""} onChange={(e) => setEditing({ ...editing, payment_method: e.target.value || null })} className={inputCls}>
@@ -275,5 +275,5 @@ function PekerjaanInner() {
 }
 
 export default function PekerjaanPage() {
-  return <Suspense fallback={<div className="p-10 text-center text-slate-500">Memuat…</div>}><PekerjaanInner /></Suspense>;
+  return <Suspense fallback={<div className="p-10 text-center text-slate-500 dark:text-slate-400">Memuat…</div>}><PekerjaanInner /></Suspense>;
 }

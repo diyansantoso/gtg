@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Info, Wrench } from "lucide-react";
+import { Info, LogIn } from "lucide-react";
 import { useStore } from "../../lib/store";
 import { Btn, ErrorBox, inputCls, labelCls } from "../../components/ui";
+import { AuthShell } from "../../components/AuthShell";
 
 export default function LoginPage() {
   const { login, user, ready, isDemo } = useStore();
@@ -27,35 +28,30 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card sm:p-8">
-        <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-navy-700 text-white">
-          <Wrench className="h-7 w-7" />
-        </span>
-        <h1 className="mt-4 text-2xl font-extrabold text-navy-700">Masuk ke GTG COMPUTER</h1>
-        <p className="mt-1 text-sm text-slate-500">Catatan pekerjaan harian &amp; invoice digital.</p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <div>
-            <label className={labelCls} htmlFor="email">Email</label>
-            <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@email.com" className={inputCls} />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="password">Kata sandi</label>
-            <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Kata sandi kamu" className={inputCls} />
-          </div>
-          <ErrorBox text={error} />
-          <Btn type="submit" variant="navy" disabled={busy} className="w-full py-3.5">{busy ? "Memproses…" : "Masuk"}</Btn>
-        </form>
-        <p className="mt-4 text-center text-sm text-slate-500">
-          Belum punya akun? <Link href="/daftar" className="font-semibold text-brand hover:underline">Daftar</Link>
-        </p>
-        {isDemo && (
-          <div className="mt-5 flex items-start gap-2 rounded-xl bg-sky-50 px-4 py-3 text-xs leading-relaxed text-sky-800">
-            <Info className="mt-0.5 h-4 w-4 shrink-0" />
-            <p><strong>Mode demo:</strong> akun contoh — Admin: <code className="font-semibold">admin@gtgcomputer.my.id</code> / <code className="font-semibold">admin123</code>; Teknisi: <code className="font-semibold">teknisi@gtgcomputer.my.id</code> / <code className="font-semibold">teknisi123</code>.</p>
-          </div>
-        )}
-      </div>
-    </div>
+    <AuthShell title="Masuk ke GTG COMPUTER" subtitle="Catatan pekerjaan harian & invoice digital.">
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        <div>
+          <label className={labelCls} htmlFor="email">Email</label>
+          <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@email.com" className={inputCls} />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="password">Kata sandi</label>
+          <input id="password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Kata sandi kamu" className={inputCls} />
+        </div>
+        <ErrorBox text={error} />
+        <Btn type="submit" disabled={busy} className="w-full py-3.5 text-[15px]">
+          <LogIn className="h-5 w-5" /> {busy ? "Memproses…" : "Masuk"}
+        </Btn>
+      </form>
+      <p className="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">
+        Belum punya akun? <Link href="/daftar" className="font-bold text-brand hover:underline dark:text-sky2">Daftar</Link>
+      </p>
+      {isDemo && (
+        <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-relaxed text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          <p><strong>Mode demo:</strong> akun contoh — Admin: <code className="font-semibold">admin@gtgcomputer.my.id</code> / <code className="font-semibold">admin123</code>; Teknisi: <code className="font-semibold">teknisi@gtgcomputer.my.id</code> / <code className="font-semibold">teknisi123</code>.</p>
+        </div>
+      )}
+    </AuthShell>
   );
 }

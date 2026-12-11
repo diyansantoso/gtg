@@ -132,8 +132,8 @@ export function AreaChart({
 
           {ticks.map((t, i) => (
             <g key={i}>
-              <line x1={padL} x2={width - padR} y1={y(t)} y2={y(t)} stroke="#142b4a" strokeOpacity={i === 0 ? 0.18 : 0.07} strokeDasharray={i === 0 ? undefined : "3 5"} />
-              <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fontWeight="600" fill="#64748b">
+              <line x1={padL} x2={width - padR} y1={y(t)} y2={y(t)} stroke="currentColor" className="text-navy-700 dark:text-slate-300" strokeOpacity={i === 0 ? 0.18 : 0.07} strokeDasharray={i === 0 ? undefined : "3 5"} />
+              <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fontWeight="600" fill="#94a3b8">
                 {formatAxis(t)}
               </text>
             </g>
@@ -179,7 +179,7 @@ export function AreaChart({
                 textAnchor={i === 0 ? "start" : i === data.length - 1 ? "end" : "middle"}
                 fontSize="11"
                 fontWeight={active === i ? "800" : "600"}
-                fill={active === i ? "#142b4a" : "#64748b"}
+                fill={active === i ? "currentColor" : "#94a3b8"} className={active === i ? "text-navy-700 dark:text-slate-50" : undefined}
               >
                 {d.label}
               </text>
@@ -238,8 +238,8 @@ export function DonutChart({
   if (total <= 0) {
     return (
       <div className="flex flex-col items-center gap-3 py-4">
-        <div className="flex h-[172px] w-[172px] items-center justify-center rounded-full border-[24px] border-slate-100 text-center">
-          <span className="px-4 text-xs font-semibold text-slate-400">{emptyText}</span>
+        <div className="flex h-[172px] w-[172px] items-center justify-center rounded-full border-[24px] border-slate-100 dark:border-slate-800 text-center">
+          <span className="px-4 text-xs font-semibold text-slate-400 dark:text-slate-500">{emptyText}</span>
         </div>
       </div>
     );
@@ -249,7 +249,7 @@ export function DonutChart({
     <div className="flex flex-col items-center gap-4">
       <div className="relative chart-donut-in" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90">
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eef3f8" strokeWidth={stroke} />
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" className="text-navy-50 dark:text-slate-800" strokeWidth={stroke} />
           {arcs.filter((a) => a.frac > 0).map((a) => (
             <circle
               key={a.label}
@@ -266,17 +266,17 @@ export function DonutChart({
           ))}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{centerLabel}</p>
-          <p className="break-words text-lg font-extrabold leading-tight text-navy-700">{centerValue}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{centerLabel}</p>
+          <p className="break-words text-lg font-extrabold leading-tight text-navy-700 dark:text-slate-50">{centerValue}</p>
         </div>
       </div>
       <ul className="w-full space-y-2">
         {arcs.map((a) => (
           <li key={a.label} className="flex items-center gap-2.5 text-sm">
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: a.color }} />
-            <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{a.label}</span>
-            <span className="font-extrabold text-navy-700">{a.display}</span>
-            <span className="w-12 text-right text-xs font-bold text-slate-400">
+            <span className="min-w-0 flex-1 truncate font-semibold text-slate-700 dark:text-slate-200">{a.label}</span>
+            <span className="font-extrabold text-navy-700 dark:text-slate-50">{a.display}</span>
+            <span className="w-12 text-right text-xs font-bold text-slate-400 dark:text-slate-500">
               {total > 0 ? `${(a.frac * 100).toFixed(1).replace(".", ",")}%` : "—"}
             </span>
           </li>
@@ -297,20 +297,20 @@ export interface RankItem {
 
 export function RankBars({ items, emptyText }: { items: RankItem[]; emptyText: string }) {
   const max = Math.max(1, ...items.map((i) => i.value));
-  if (items.length === 0) return <p className="py-6 text-center text-sm font-semibold text-slate-400">{emptyText}</p>;
+  if (items.length === 0) return <p className="py-6 text-center text-sm font-semibold text-slate-400 dark:text-slate-500">{emptyText}</p>;
   return (
     <ol className="space-y-3.5">
       {items.map((it, i) => (
         <li key={it.name + i}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-            <span className="min-w-0 truncate font-semibold text-slate-700">
+            <span className="min-w-0 truncate font-semibold text-slate-700 dark:text-slate-200">
               <span className="mr-1.5 font-extrabold text-brand">{i + 1}.</span>
               {it.name}
-              {it.sub && <span className="ml-1.5 text-xs font-semibold text-slate-400">{it.sub}</span>}
+              {it.sub && <span className="ml-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">{it.sub}</span>}
             </span>
-            <span className="shrink-0 font-extrabold text-navy-700">{it.display}</span>
+            <span className="shrink-0 font-extrabold text-navy-700 dark:text-slate-50">{it.display}</span>
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-navy-50">
+          <div className="h-2.5 overflow-hidden rounded-full bg-navy-50 dark:bg-navy-800/60">
             <div
               className={cx("h-full rounded-full bg-gradient-to-r from-navy-700 via-brand to-sky2 chart-bar-in")}
               style={{ width: `${Math.max(3, (it.value / max) * 100)}%` }}

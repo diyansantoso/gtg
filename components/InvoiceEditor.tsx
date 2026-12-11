@@ -155,7 +155,7 @@ export function InvoiceEditor({
           <CardBody className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700"><Package className="h-4 w-4 text-brand" /> Tambah dari Produk</span>
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200"><Package className="h-4 w-4 text-brand" /> Tambah dari Produk</span>
                 <select value="" onChange={(e) => { addProduct(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah dari produk">
                   <option value="">— Pilih produk —</option>
                   {db.products.filter((p) => p.is_active).map((p) => (
@@ -164,7 +164,7 @@ export function InvoiceEditor({
                 </select>
               </label>
               <label className="block">
-                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700"><Wrench className="h-4 w-4 text-brand" /> Tambah Jasa</span>
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200"><Wrench className="h-4 w-4 text-brand" /> Tambah Jasa</span>
                 <select value="" onChange={(e) => { addService(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah jasa">
                   <option value="">— Pilih jasa —</option>
                   {db.services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name} · {formatRp(s.price)}/{s.unit}</option>)}
@@ -173,26 +173,26 @@ export function InvoiceEditor({
             </div>
 
             {items.map((item, idx) => (
-              <div key={idx} className="rounded-xl border border-slate-200 p-3">
+              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
                 <div className="flex gap-2">
                   <input value={item.description} aria-label="Deskripsi item"
                     onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))}
                     className={inputCls} placeholder="Deskripsi item" />
                   <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                    className="shrink-0 rounded-lg border border-red-200 px-2.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                    className="shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 <input value={item.detail || ""} aria-label="Detail item"
                   onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
                   className={`${inputCls} mt-2`} placeholder="Detail (spesifikasi/garansi, opsional)" />
                 <div className="mt-2 grid grid-cols-3 gap-2">
-                  <label className="text-xs font-semibold text-slate-500">Qty
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
                     <input inputMode="decimal" value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, qty: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
                   </label>
-                  <label className="text-xs font-semibold text-slate-500">Harga (Rp)
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Harga (Rp)
                     <input inputMode="numeric" value={item.unit_price} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit_price: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
                   </label>
-                  <div className="text-xs font-semibold text-slate-500">Subtotal
-                    <p className="mt-1 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm font-extrabold text-navy-700">{formatRp(Math.round(item.qty * item.unit_price))}</p>
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Subtotal
+                    <p className="mt-1 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(Math.round(item.qty * item.unit_price))}</p>
                   </div>
                 </div>
               </div>
@@ -201,7 +201,7 @@ export function InvoiceEditor({
               <Plus className="h-4 w-4" /> Item Manual
             </Btn>
 
-            <div className={`grid gap-3 border-t border-slate-100 pt-4 ${isEdit ? "grid-cols-1" : "grid-cols-2"}`}>
+            <div className={`grid gap-3 border-t border-slate-100 dark:border-slate-800 pt-4 ${isEdit ? "grid-cols-1" : "grid-cols-2"}`}>
               <Field label="Diskon (Rp)"><input inputMode="numeric" value={discount || ""} onChange={(e) => setDiscount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
               {!isEdit && (
                 <Field label="Dibayar sekarang / DP (Rp)"><input inputMode="numeric" value={initialPayment || ""} onChange={(e) => setInitialPayment(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
@@ -214,36 +214,42 @@ export function InvoiceEditor({
                 </select>
               </Field>
             )}
-            <div className="space-y-1 rounded-xl bg-slate-50 px-4 py-3 text-sm">
-              <p className="flex justify-between"><span className="text-slate-500">Subtotal</span><b>{formatRp(itemsTotal)}</b></p>
-              {discount > 0 && <p className="flex justify-between"><span className="text-slate-500">Diskon</span><b>-{formatRp(discount)}</b></p>}
-              <p className="flex justify-between text-base font-extrabold text-navy-700"><span>Total</span><span>{formatRp(total)}</span></p>
+            <div className="space-y-1 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-sm">
+              <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Subtotal</span><b>{formatRp(itemsTotal)}</b></p>
+              {discount > 0 && <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Diskon</span><b>-{formatRp(discount)}</b></p>}
+              <p className="flex justify-between text-base font-extrabold text-navy-700 dark:text-slate-50"><span>Total</span><span>{formatRp(total)}</span></p>
               {isEdit ? (
                 <>
-                  <p className="flex justify-between"><span className="text-slate-500">Sudah dibayar</span><b>{formatRp(paidAmount)}</b></p>
-                  <p className="flex justify-between"><span className="text-slate-500">Sisa</span><b>{formatRp(Math.max(total - paidAmount, 0))}</b></p>
+                  <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Sudah dibayar</span><b>{formatRp(paidAmount)}</b></p>
+                  <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Sisa</span><b>{formatRp(Math.max(total - paidAmount, 0))}</b></p>
                 </>
               ) : (
-                <p className="flex justify-between"><span className="text-slate-500">Sisa setelah pembayaran awal</span><b>{formatRp(Math.max(total - Math.min(initialPayment, total), 0))}</b></p>
+                <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Sisa setelah pembayaran awal</span><b>{formatRp(Math.max(total - Math.min(initialPayment, total), 0))}</b></p>
               )}
             </div>
             {overpaid > 0 && (
-              <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800" role="alert">
+              <p className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm font-semibold text-amber-800 dark:text-amber-200" role="alert">
                 Perhatian: total baru {formatRp(total)} lebih kecil dari yang sudah dibayar {formatRp(paidAmount)} — kelebihan bayar {formatRp(overpaid)}.
                 Pembayaran tercatat tidak diubah; setelah disimpan sisa tampil Rp0 dan status menjadi Lunas. Anda akan diminta konfirmasi sebelum menyimpan.
               </p>
             )}
             <ErrorBox text={error} />
-            <Btn variant="navy" disabled={busy || items.length === 0} onClick={() => void submit()} className="w-full py-3.5">
-              {busy ? "Menyimpan…" : submitLabel}
-            </Btn>
+            <div className="glass sticky bottom-[5.75rem] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+              <div className="mb-1.5 flex items-center justify-between px-2 text-sm lg:hidden">
+                <span className="font-semibold text-slate-500 dark:text-slate-400">Total</span>
+                <span className="font-extrabold text-navy-700 dark:text-slate-50">{formatRp(total)}</span>
+              </div>
+              <Btn disabled={busy || items.length === 0} onClick={() => void submit()} className="w-full py-3.5 text-[15px]">
+                {busy ? "Menyimpan…" : submitLabel}
+              </Btn>
+            </div>
           </CardBody>
         </Card>
       </div>
 
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-extrabold text-navy-700">Pratinjau Invoice</h2>
+          <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau Invoice</h2>
           <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
         </div>
         <InvoicePreview paper={paper} settings={db.settings} data={{
@@ -253,7 +259,7 @@ export function InvoiceEditor({
           items: items.map((i) => ({ ...i, subtotal: Math.round(i.qty * i.unit_price) })),
           total, paid: previewPaid, remaining: Math.max(total - previewPaid, 0),
         }} />
-        {previewNote && <p className="mt-2 text-center text-xs text-slate-400">{previewNote}</p>}
+        {previewNote && <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">{previewNote}</p>}
       </div>
     </div>
   );
