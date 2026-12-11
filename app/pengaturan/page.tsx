@@ -4,18 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, FileText, RotateCcw, Stamp as StampIcon, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Stamp, StampOnInvoice, stampFromSettings, type StampConfig } from "../../components/Stamp";
+import { Stamp, StampOnInvoice, StampWatermark, stampFromSettings, type StampConfig } from "../../components/Stamp";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import {
   DOCUMENT_TITLE_DEFAULT, DOCUMENT_TITLE_OPTIONS, STAMP_COLOR_PRESETS, STAMP_DEFAULTS,
-  STAMP_POSITION_OPTIONS, STAMP_STYLE_OPTIONS, type StampStyle,
+  STAMP_LAYER_OPTIONS, STAMP_POSITION_OPTIONS, STAMP_STYLE_OPTIONS, type StampLayer, type StampStyle,
 } from "../../lib/types";
 import { invoiceNoLabel } from "../../lib/utils";
 
 const STAMP_KEYS = [
   "stamp_enabled", "stamp_style", "stamp_color", "stamp_top", "stamp_bottom", "stamp_center",
   "stamp_position", "stamp_offset_x", "stamp_offset_y", "stamp_size",
+  "stamp_layer", "stamp_opacity",
 ];
 
 /** Kerangka invoice sederhana untuk melihat posisi cap sebenarnya:
@@ -25,6 +26,13 @@ function StampInvoiceMock({ stamp }: { stamp: StampConfig }) {
   const bar = "rounded bg-slate-200";
   return (
     <div className="relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-white p-4">
+      {/* Watermark di belakang kerangka; teks placeholder di atasnya. */}
+      {stamp.layer === "belakang" && (
+        <div className={stamp.enabled ? "" : "opacity-25"}>
+          <StampWatermark config={{ ...stamp, enabled: true }} paper="A5" scale={scale} />
+        </div>
+      )}
+      <div className="relative z-10">
       <div className="flex items-start justify-between border-b-4 border-navy-700 pb-3">
         <div className="space-y-1.5">
           <div className={`${bar} h-3.5 w-28 bg-navy-700/70`} />
@@ -61,9 +69,12 @@ function StampInvoiceMock({ stamp }: { stamp: StampConfig }) {
           <div className="flex justify-between"><div className={`${bar} h-2 w-8`} /><div className={`${bar} h-2 w-12`} /></div>
           <div className="flex justify-between"><div className={`${bar} h-2 w-8`} /><div className={`${bar} h-2 w-12`} /></div>
         </div>
-        <div className={stamp.enabled ? "" : "opacity-25"}>
-          <StampOnInvoice config={{ ...stamp, enabled: true }} paper="A5" scale={scale} />
-        </div>
+        {stamp.layer === "depan" && (
+          <div className={stamp.enabled ? "" : "opacity-25"}>
+            <StampOnInvoice config={{ ...stamp, enabled: true }} paper="A5" scale={scale} />
+          </div>
+        )}
+      </div>
       </div>
     </div>
   );
@@ -78,6 +89,9 @@ export default function PengaturanPage() {
   const [stampSaved, setStampSaved] = useState(false);
   const [stampError, setStampError] = useState("");
   const [stampBusy, setStampBusy] = useState(false);
+  // Penanda slider transparansi sudah digeser sendiri pada sesi ini,
+  // agar peralihan ke watermark tidak menimpa pilihan pemilik.
+  const [opacityTouched, setOpacityTouched] = useState(false);
   const [titleSaved, setTitleSaved] = useState(false);
   const [titleError, setTitleError] = useState("");
   const [titleBusy, setTitleBusy] = useState(false);
@@ -92,6 +106,20 @@ export default function PengaturanPage() {
   const nextNo = Math.max(90, ...db.invoices.map((i) => i.no)) + 1;
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const stamp = stampFromSettings({ ...STAMP_DEFAULTS, ...form });
+
+  function setStampLayer(layer: StampLayer) {
+    // Pertama kali beralih ke watermark dengan opasitas cap asli (85%):
+    // turunkan ke 18% agar teks tetap terbaca. Tidak menimpa bila slider
+    // sudah digeser sendiri sesi ini, atau mode watermark sudah pernah
+    // tersimpan sebelumnya (pilihan opasitas pemilik dihormati).
+    if (
+      layer === "belakang" && stamp.layer !== "belakang" && !opacityTouched &&
+      db.settings.stamp_layer !== "belakang" && Math.abs(stamp.opacity - 0.85) < 0.001
+    ) {
+      set("stamp_opacity", "0.18");
+    }
+    set("stamp_layer", layer);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -246,7 +274,11 @@ export default function PengaturanPage() {
             <div>
               <StampInvoiceMock stamp={stamp} />
               <p className="mt-2 text-center text-xs text-slate-400">
-                {stamp.enabled ? "Pratinjau posisi cap pada invoice (catatan kaki kiri, total kanan)" : "Cap disembunyikan dari invoice"}
+                {!stamp.enabled
+                  ? "Cap disembunyikan dari invoice"
+                  : stamp.layer === "belakang"
+                    ? "Pratinjau watermark transparan di belakang teks invoice"
+                    : "Pratinjau posisi cap pada invoice (catatan kaki kiri, total kanan)"}
               </p>
               <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5">
                 <span className="text-sm font-semibold text-slate-700">Tampilkan cap di invoice</span>
@@ -273,7 +305,7 @@ export default function PengaturanPage() {
                         stamp.style === opt.value ? "border-brand shadow-card" : "border-slate-200 hover:border-slate-300"
                       }`}
                     >
-                      <Stamp config={{ ...stamp, style: opt.value as StampStyle, enabled: true }} size={72} />
+                      <Stamp config={{ ...stamp, style: opt.value as StampStyle, enabled: true, opacity: 0.85 }} size={72} />
                       <span className="text-sm font-extrabold text-navy-700">{opt.label}</span>
                       <span className="text-center text-[11px] leading-tight text-slate-400">{opt.hint}</span>
                     </button>
@@ -348,6 +380,47 @@ export default function PengaturanPage() {
               </p>
 
               <div>
+                <p className="mb-1.5 text-sm font-semibold text-slate-700">Lapisan cap</p>
+                <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="Lapisan cap">
+                  {STAMP_LAYER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={stamp.layer === opt.value}
+                      onClick={() => setStampLayer(opt.value)}
+                      className={`rounded-2xl border-2 bg-white px-3.5 py-2.5 text-left transition ${
+                        stamp.layer === opt.value ? "border-brand shadow-card" : "border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className="block text-sm font-extrabold text-navy-700">{opt.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-tight text-slate-400">{opt.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="stamp-opacity" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
+                  Transparansi cap
+                  <span className="font-mono text-xs text-slate-400">{Math.round(stamp.opacity * 100)}%</span>
+                </label>
+                <input
+                  id="stamp-opacity"
+                  type="range" min={5} max={100} step={1}
+                  value={Math.round(stamp.opacity * 100)}
+                  onChange={(e) => {
+                    setOpacityTouched(true);
+                    set("stamp_opacity", (Number(e.target.value) / 100).toFixed(2));
+                  }}
+                  className="w-full accent-[#2563EB]"
+                />
+                <p className="mt-1 text-xs text-slate-400">
+                  100% = tinta paling pekat. Untuk watermark di belakang teks, umumnya 10–25% agar teks tetap terbaca;
+                  cap asli di atas teks biasanya 85%.
+                </p>
+              </div>
+
+              <div>
                 <p className="mb-1.5 text-sm font-semibold text-slate-700">Posisi cap</p>
                 <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1" role="group" aria-label="Posisi cap">
                   {STAMP_POSITION_OPTIONS.map((opt) => (
@@ -365,7 +438,9 @@ export default function PengaturanPage() {
                   ))}
                 </div>
                 <p className="mt-1.5 text-xs text-slate-400">
-                  Kiri adalah posisi bawaan di sisi catatan kaki. Tengah/kanan dapat menimpa angka total — geser dengan slider bila perlu.
+                  {stamp.layer === "belakang"
+                    ? "Posisi horizontal watermark pada lembar invoice (vertikal di tengah lembar). Ukuran besar tetap terpotong rapi di tepi kertas."
+                    : "Kiri adalah posisi bawaan di sisi catatan kaki. Tengah/kanan dapat menimpa angka total — geser dengan slider bila perlu."}
                 </p>
               </div>
 

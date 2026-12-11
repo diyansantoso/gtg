@@ -406,6 +406,7 @@ begin
                  'stamp_enabled','stamp_style','stamp_color',
                  'stamp_top','stamp_bottom','stamp_center',
                  'stamp_position','stamp_offset_x','stamp_offset_y','stamp_size',
+                 'stamp_layer','stamp_opacity',
                  'document_title');
 
   return jsonb_build_object(
@@ -529,6 +530,8 @@ insert into public.app_settings (key, value) values
   ('stamp_offset_x', '0'),
   ('stamp_offset_y', '0'),
   ('stamp_size', '112'),
+  ('stamp_layer', 'depan'),
+  ('stamp_opacity', '0.85'),
   ('document_title', 'INVOICE')
 on conflict (key) do nothing;
 

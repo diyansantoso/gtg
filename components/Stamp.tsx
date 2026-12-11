@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type CSSProperties } from "react";
-import { STAMP_DEFAULTS, type Paper, type Settings, type StampPosition, type StampStyle } from "../lib/types";
+import { STAMP_DEFAULTS, type Paper, type Settings, type StampLayer, type StampPosition, type StampStyle } from "../lib/types";
 
 export interface StampConfig {
   enabled: boolean;
@@ -17,6 +17,10 @@ export interface StampConfig {
   offsetY: number;
   /** Ukuran dasar cap pada A5, px (80..180); A4 diskalakan proporsional. */
   size: number;
+  /** depan = menimpa teks seperti cap asli; belakang = watermark. */
+  layer: StampLayer;
+  /** Opasitas tinta cap (0.05..1); watermark umumnya 0.10..0.25. */
+  opacity: number;
 }
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -25,6 +29,13 @@ function clampNum(raw: string | undefined, fallback: number, min: number, max: n
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function clampFloat(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
 }
 
 /** Baca konfigurasi cap dari settings, dengan fallback bawaan bila
@@ -43,6 +54,8 @@ export function stampFromSettings(settings: Settings): StampConfig {
     offsetX: clampNum(settings.stamp_offset_x, 0, -60, 60),
     offsetY: clampNum(settings.stamp_offset_y, 0, -60, 60),
     size: clampNum(settings.stamp_size, 112, 80, 180),
+    layer: settings.stamp_layer === "belakang" ? "belakang" : "depan",
+    opacity: clampFloat(settings.stamp_opacity, 0.85, 0.05, 1),
   };
 }
 
@@ -77,6 +90,33 @@ export function StampOnInvoice({ config, paper, scale = 1 }: { config: StampConf
         : { right: Math.round(240 * scale), top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` };
   return (
     <div className="pointer-events-none absolute z-10" style={style} aria-hidden="true">
+      <Stamp config={config} size={size} />
+    </div>
+  );
+}
+
+/**
+ * Cap sebagai watermark transparan di belakang seluruh teks invoice.
+ * Kontainer induk harus lembar invoice itu sendiri (`relative` +
+ * `overflow-hidden`, agar cap besar/bergeser terpotong rapi di tepi
+ * kertas) dan konten invoice dibungkus elemen `relative z-10`.
+ * Posisi kiri/tengah/kanan adalah posisi horizontal pada lembar,
+ * vertikal di tengah lembar; offset dan ukuran sama seperti mode depan.
+ * `scale` dipakai pratinjau Pengaturan yang lebih kecil dari invoice asli.
+ */
+export function StampWatermark({ config, paper, scale = 1 }: { config: StampConfig; paper: Paper; scale?: number }) {
+  if (!config.enabled) return null;
+  const size = stampRenderSize(config, paper, scale);
+  const ox = Math.round(config.offsetX * scale);
+  const oy = Math.round(config.offsetY * scale);
+  const style: CSSProperties =
+    config.position === "tengah"
+      ? { left: "50%", top: "50%", transform: `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px))` }
+      : config.position === "kanan"
+        ? { right: "6%", top: "50%", transform: `translate(${ox}px, calc(-50% + ${oy}px))` }
+        : { left: "6%", top: "50%", transform: `translate(${ox}px, calc(-50% + ${oy}px))` };
+  return (
+    <div className="pointer-events-none absolute z-0" style={style} aria-hidden="true">
       <Stamp config={config} size={size} />
     </div>
   );
@@ -161,7 +201,7 @@ export function Stamp({ config, size = 112, className = "" }: { config: StampCon
       className={className}
       style={{
         transform: "rotate(-8deg)",
-        opacity: 0.85,
+        opacity: config.opacity,
         WebkitPrintColorAdjust: "exact",
         printColorAdjust: "exact",
       }}

@@ -2,7 +2,7 @@
 
 import { DOCUMENT_TITLE_DEFAULT, type Invoice, type InvoiceItem, type Paper, type Settings } from "../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL } from "../lib/utils";
-import { StampOnInvoice, stampFromSettings, stampRenderSize } from "./Stamp";
+import { StampOnInvoice, StampWatermark, stampFromSettings, stampRenderSize } from "./Stamp";
 
 export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
@@ -29,8 +29,13 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   const docTitle = (settings.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
   const docTitleSize = docTitle.length <= 8 ? "text-lg" : docTitle.length <= 12 ? "text-base" : "text-sm";
   return (
-    <div className={`invoice-sheet invoice-${paper.toLowerCase()} relative mx-auto bg-white text-slate-800 shadow-card`}>
+    <div className={`invoice-sheet invoice-${paper.toLowerCase()} relative mx-auto overflow-hidden bg-white text-slate-800 shadow-card`}>
       <style>{`@media print { @page { size: ${paper}; margin: 0; } }`}</style>
+      {/* Watermark: cap transparan di belakang seluruh teks invoice.
+          SVG (bukan background CSS) agar ikut tercetak; overflow-hidden
+          pada lembar memotongnya rapi di tepi kertas A4/A5. */}
+      {stamp.layer === "belakang" && <StampWatermark config={stamp} paper={paper} />}
+      <div className="relative z-10">
       <div className="flex items-start justify-between gap-4 border-b-4 border-navy-700 pb-4">
         <div>
           <p className="text-2xl font-extrabold tracking-tight text-navy-700">{settings.business_name || "GTG COMPUTER"}</p>
@@ -84,16 +89,17 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
 
       <div
         className="relative mt-4 flex items-end justify-between gap-4"
-        style={stamp.enabled ? { minHeight: Math.max(118, Math.round(stampRenderSize(stamp, paper) * 0.95)) } : undefined}
+        style={stamp.enabled && stamp.layer === "depan" ? { minHeight: Math.max(118, Math.round(stampRenderSize(stamp, paper) * 0.95)) } : undefined}
       >
         <div className="min-h-[118px] flex-1 text-xs leading-relaxed text-slate-500">
           {data.notes && <p className="mb-2 whitespace-pre-line">{data.notes}</p>}
           <p className="whitespace-pre-line">{settings.invoice_footer}</p>
           {settings.bank_info && <p className="mt-2 whitespace-pre-line font-semibold text-slate-600">{settings.bank_info}</p>}
         </div>
-        {/* Cap stempel SVG; posisi/geser/ukuran diatur pemilik di
-            Pengaturan. Bawaan di sisi kiri, tidak menutupi tabel total. */}
-        <StampOnInvoice config={stamp} paper={paper} />
+        {/* Cap stempel SVG di atas teks; posisi/geser/ukuran diatur
+            pemilik di Pengaturan. Mode watermark dirender di belakang
+            seluruh konten pada akar lembar, bukan di sini. */}
+        {stamp.layer === "depan" && <StampOnInvoice config={stamp} paper={paper} />}
         <table className="w-56 shrink-0 text-sm">
           <tbody>
             <tr><td className="py-1 text-slate-500">Subtotal</td><td className="py-1 text-right">{formatRp(itemsTotal)}</td></tr>
@@ -105,6 +111,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
             <tr className="font-bold"><td className="py-1">Sisa</td><td className="py-1 text-right">{formatRp(data.remaining)}</td></tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   );

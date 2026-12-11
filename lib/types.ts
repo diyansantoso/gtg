@@ -47,6 +47,11 @@ export const STAMP_POSITION_OPTIONS: Array<{ value: StampPosition; label: string
   { value: "tengah", label: "Tengah" },
   { value: "kanan", label: "Kanan" },
 ];
+export type StampLayer = "depan" | "belakang";
+export const STAMP_LAYER_OPTIONS: Array<{ value: StampLayer; label: string; hint: string }> = [
+  { value: "depan", label: "Di Atas Teks (Cap Asli)", hint: "Cap menimpa invoice seperti stempel fisik" },
+  { value: "belakang", label: "Di Belakang Teks (Watermark)", hint: "Cap transparan di belakang, teks tetap terbaca penuh" },
+];
 /** Nilai bawaan cap stempel invoice; dipakai bila kunci stamp_* belum ada. */
 export const STAMP_DEFAULTS: Settings = {
   stamp_enabled: "true",
@@ -59,6 +64,8 @@ export const STAMP_DEFAULTS: Settings = {
   stamp_offset_x: "0",
   stamp_offset_y: "0",
   stamp_size: "112",
+  stamp_layer: "depan",
+  stamp_opacity: "0.85",
 };
 
 /** Pilihan judul dokumen pada invoice; teks bebas juga diperbolehkan. */
