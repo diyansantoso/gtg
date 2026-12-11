@@ -1,10 +1,10 @@
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Service, Settings, WorkRecord } from "./types";
+import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Schedule, Service, Settings, WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
   profiles: Profile[]; clients: Client[]; products: Product[]; work: WorkRecord[];
-  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; settings: Settings;
+  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; settings: Settings;
 }
 
 export const DEMO_USERS: DemoUser[] = [
@@ -75,9 +75,20 @@ export function seedDB(): DB {
     { id: "pay1", invoice_id: "inv-90", amount: 512820, method: "Transfer", paid_at: addDaysISO(t, -3), note: null, created_by: "demo-admin", created_at: now },
     { id: "pay2", invoice_id: "inv-91", amount: 300000, method: "Tunai", paid_at: addDaysISO(t, -1), note: "DP", created_by: "demo-admin", created_at: now },
   ];
+  const schedules: Schedule[] = [
+    { id: "sch-terlewat", client_id: "c-oxo", title: "Service Printer", description: "Cek hasil cetak bergaris dan lakukan cleaning.", scheduled_date: addDaysISO(t, -1), start_time: "10:00", duration_minutes: 60, location: "Beraban, Kediri, Tabanan, Bali 82121", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-hari-ini", client_id: "c-villa", title: "Pengecekan CCTV", description: "Pengecekan berkala 8 kamera dan hasil rekaman DVR.", scheduled_date: t, start_time: "13:00", duration_minutes: 120, location: "Canggu, Badung", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-besok-1", client_id: "c-budi", title: "Instal Ulang Windows", description: "Paket Standar, backup dokumen sebelum instalasi.", scheduled_date: addDaysISO(t, 1), start_time: "09:00", duration_minutes: 120, location: "Denpasar", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-besok-2", client_id: "c-villa", title: "Service CCTV", description: "Satu kamera offline, periksa adaptor dan kabel.", scheduled_date: addDaysISO(t, 1), start_time: "13:30", duration_minutes: 90, location: "Canggu, Badung", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-plus3", client_id: "c-ayu", title: "Instalasi CCTV", description: "Pasang 2 titik kamera area depan.", scheduled_date: addDaysISO(t, 3), start_time: "10:00", duration_minutes: 180, location: "Kerobokan, Badung", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-plus5", client_id: "c-oxo", title: "Setting Jaringan", description: "Rapikan router dan access point ruang kantor.", scheduled_date: addDaysISO(t, 5), start_time: null, duration_minutes: 240, location: "Beraban, Kediri, Tabanan, Bali 82121", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-plus10", client_id: "c-budi", title: "Home Service", description: "Cek laptop lambat dan kondisi SSD.", scheduled_date: addDaysISO(t, 10), start_time: "11:00", duration_minutes: 60, location: "Denpasar", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },
+    { id: "sch-selesai", client_id: "c-ayu", title: "Service Laptop", description: "Sudah dikerjakan dan dicatat.", scheduled_date: addDaysISO(t, -1), start_time: "15:00", duration_minutes: 60, location: "Kerobokan, Badung", status: "selesai", work_record_id: "w3", created_by: "demo-admin", created_at: now },
+    { id: "sch-batal", client_id: "c-budi", title: "Home Service", description: "Dibatalkan pelanggan (contoh).", scheduled_date: addDaysISO(t, 2), start_time: "16:00", duration_minutes: 60, location: "Denpasar", status: "batal", work_record_id: null, created_by: "demo-admin", created_at: now },
+  ];
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, products, work, invoices, items, payments, services,
+    clients, products, work, invoices, items, payments, services, schedules,
     settings: { ...DEFAULT_SETTINGS },
   };
 }

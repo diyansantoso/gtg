@@ -30,6 +30,24 @@ export function formatDateId(iso: string | null | undefined): string {
   if (isNaN(d.getTime())) return iso;
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 }
+export const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+export function dayNameId(iso: string): string {
+  const d = new Date(iso + "T00:00:00");
+  return isNaN(d.getTime()) ? "" : HARI_ID[d.getDay()];
+}
+export function formatDateLongId(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  return `${dayNameId(iso.slice(0, 10))}, ${formatDateId(iso.slice(0, 10))}`;
+}
+export function formatDurationMinutes(minutes: number | null | undefined): string {
+  if (!minutes) return "";
+  if (minutes === 240) return "Setengah hari";
+  if (minutes === 480) return "Sehari penuh";
+  if (minutes < 60) return `${minutes} menit`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} jam ${rest} menit` : `${hours} jam`;
+}
 export function formatRp(n: number): string {
   return "Rp" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
@@ -69,7 +87,7 @@ export function deriveStatus(inv: Invoice, items: InvoiceItem[], payments: Payme
 }
 export const STATUS_LABEL: Record<string, string> = {
   selesai: "Selesai", proses: "Proses", menunggu: "Menunggu",
-  lunas: "Lunas", dp: "DP", belum_lunas: "Belum Lunas", batal: "Batal",
+  lunas: "Lunas", dp: "DP", belum_lunas: "Belum Lunas", batal: "Batal", terjadwal: "Terjadwal",
 };
 export function waNumber(raw: string | null | undefined): string {
   let n = String(raw || "").replace(/[^\d]/g, "");

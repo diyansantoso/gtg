@@ -57,6 +57,7 @@ export function StatusBadge({ status }: { status: string }) {
   const color =
     status === "lunas" || status === "selesai" ? "bg-emerald-100 text-emerald-700" :
     status === "dp" || status === "proses" ? "bg-amber-100 text-amber-700" :
+    status === "terjadwal" ? "bg-sky-100 text-sky-700" :
     status === "belum_lunas" ? "bg-red-100 text-red-700" :
     "bg-slate-100 text-slate-600";
   return <span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold", color)}>{STATUS_LABEL[status] || status}</span>;

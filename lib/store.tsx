@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Service, Settings, WorkRecord } from "./types";
+import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Schedule, ScheduleStatus, Service, Settings, WorkRecord } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomToken, todayISO, uid } from "./utils";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
@@ -18,6 +18,7 @@ interface Store {
   isDemo: boolean;
   user: Profile | null;
   db: DB;
+  schedulesError: string | null;
   login: (email: string, password: string) => Promise<Result>;
   register: (name: string, email: string, password: string) => Promise<Result>;
   logout: () => Promise<void>;
@@ -38,6 +39,9 @@ interface Store {
   deleteInvoice: (invoiceId: string) => Promise<Result>;
   setShare: (invoiceId: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
   saveService: (s: Partial<Service> & { name: string }) => Promise<Result & { id?: string }>;
+  saveSchedule: (s: Partial<Schedule> & { title: string; scheduled_date: string }) => Promise<Result & { id?: string }>;
+  setScheduleStatus: (id: string, status: ScheduleStatus, workRecordId?: string | null) => Promise<Result>;
+  completeSchedule: (id: string, workRecordId: string) => Promise<Result>;
   saveSettings: (patch: Settings) => Promise<Result>;
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
@@ -51,9 +55,12 @@ function loadDemoDB(): DB {
   try {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
-      const merged = { ...seedDB(), ...(JSON.parse(raw) as DB) };
-      // Data demo lama mungkin belum punya kolom jasa baru.
+      const parsed = JSON.parse(raw) as DB;
+      const seed = seedDB();
+      const merged = { ...seed, ...parsed };
+      // Data demo lama mungkin belum punya kolom jasa/jadwal baru.
       merged.services = (merged.services || []).map(normalizeService);
+      merged.schedules = Array.isArray(parsed.schedules) ? parsed.schedules.map(normalizeSchedule) : seed.schedules;
       return merged;
     }
   } catch { /* abaikan */ }
@@ -86,15 +93,38 @@ function normalizeService(s: Service): Service {
   };
 }
 
+function normalizeSchedule(s: Schedule): Schedule {
+  return {
+    ...s,
+    client_id: s.client_id ?? null,
+    description: s.description ?? null,
+    scheduled_date: String(s.scheduled_date || "").slice(0, 10),
+    start_time: s.start_time ? String(s.start_time).slice(0, 5) : null,
+    duration_minutes: s.duration_minutes == null ? null : num(s.duration_minutes),
+    location: s.location ?? null,
+    status: s.status || "terjadwal",
+    work_record_id: s.work_record_id ?? null,
+  };
+}
+
+function scheduleTableError(message: string): string {
+  if (/schedules|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
+    return "Tabel jadwal (schedules) belum ada di database. Jalankan SQL jadwal di Supabase SQL Editor (lihat halaman Jadwal atau supabase/schema.sql), lalu muat ulang halaman.";
+  }
+  return `Jadwal gagal dimuat: ${message}`;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<Profile | null>(null);
   const [db, setDb] = useState<DB>(() => seedDB());
+  const [schedulesError, setSchedulesError] = useState<string | null>(null);
   const dbRef = useRef(db);
   dbRef.current = db;
 
   const persistDemo = useCallback((next: DB) => {
+    dbRef.current = next;
     setDb(next);
     try { localStorage.setItem(DB_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
   }, []);
@@ -102,7 +132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, products, work, invoices, items, payments, services, settings] = await Promise.all([
+    const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("products").select("*").order("name"),
@@ -111,8 +141,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("invoice_items").select("*").order("created_at"),
       sb.from("payments").select("*").order("paid_at", { ascending: false }),
       sb.from("services").select("*").order("sort_order"),
+      sb.from("schedules").select("*").order("scheduled_date").order("start_time", { ascending: true, nullsFirst: true }),
       sb.from("app_settings").select("*"),
     ]);
+    // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
+    // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
+    setSchedulesError(schedules.error ? scheduleTableError(schedules.error.message) : null);
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
     const settingsObj: Settings = { ...DEFAULT_SETTINGS };
@@ -126,6 +160,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
       payments: ((payments.data || []) as Payment[]).map((p) => ({ ...p, amount: num(p.amount) })),
       services: ((services.data || []) as Service[]).map(normalizeService),
+      schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
       settings: settingsObj,
     };
   }, []);
@@ -496,6 +531,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ...res, id: row.id };
   };
 
+  const saveSchedule: Store["saveSchedule"] = async (s) => {
+    const existing = s.id ? dbRef.current.schedules.find((x) => x.id === s.id) : undefined;
+    const row: Schedule = {
+      id: s.id || uid(),
+      client_id: s.client_id !== undefined ? s.client_id : existing?.client_id ?? null,
+      title: s.title.trim(),
+      description: s.description !== undefined ? s.description : existing?.description ?? null,
+      scheduled_date: s.scheduled_date,
+      start_time: s.start_time !== undefined ? (s.start_time ? s.start_time.slice(0, 5) : null) : existing?.start_time ?? null,
+      duration_minutes: s.duration_minutes !== undefined ? s.duration_minutes : existing?.duration_minutes ?? null,
+      location: s.location !== undefined ? s.location : existing?.location ?? null,
+      status: s.status || existing?.status || "terjadwal",
+      work_record_id: s.work_record_id !== undefined ? s.work_record_id : existing?.work_record_id ?? null,
+      created_by: existing?.created_by || user?.id || null,
+      created_at: existing?.created_at || new Date().toISOString(),
+    };
+    if (!row.title) return { ok: false, error: "Judul/jenis pekerjaan wajib diisi." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.scheduled_date)) return { ok: false, error: "Tanggal jadwal wajib diisi." };
+    if (row.duration_minutes != null && row.duration_minutes < 0) return { ok: false, error: "Durasi tidak boleh negatif." };
+    const { created_at: _c, updated_at: _u, ...payload } = row;
+    const sortSchedules = (list: Schedule[]) => [...list].sort((a, b) =>
+      a.scheduled_date.localeCompare(b.scheduled_date) || (a.start_time || "").localeCompare(b.start_time || ""));
+    const res = await upsertRow("schedules", isDemo ? row : (payload as Schedule),
+      (d) => ({ ...d, schedules: sortSchedules(replaceById(d.schedules, row)) }));
+    if (!res.ok && !isDemo) return { ok: false, error: scheduleTableError(res.error || "Gagal menyimpan jadwal.") };
+    return { ...res, id: row.id };
+  };
+
+  const setScheduleStatus: Store["setScheduleStatus"] = async (id, status, workRecordId) => {
+    if (isDemo) {
+      const d = dbRef.current;
+      if (!d.schedules.some((x) => x.id === id)) return { ok: false, error: "Jadwal tidak ditemukan." };
+      persistDemo({
+        ...d,
+        schedules: d.schedules.map((x) => x.id === id
+          ? { ...x, status, work_record_id: workRecordId !== undefined ? workRecordId : x.work_record_id }
+          : x),
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const patch: Partial<Schedule> = { status };
+    if (workRecordId !== undefined) patch.work_record_id = workRecordId;
+    const { error } = await sb.from("schedules").update(patch).eq("id", id);
+    if (error) return { ok: false, error: scheduleTableError(error.message) };
+    await reload();
+    return { ok: true };
+  };
+
+  const completeSchedule: Store["completeSchedule"] = async (id, workRecordId) =>
+    setScheduleStatus(id, "selesai", workRecordId);
+
   const saveSettings: Store["saveSettings"] = async (patch) => {
     const next = { ...dbRef.current.settings, ...patch };
     if (isDemo) { persistDemo({ ...dbRef.current, settings: next }); return { ok: true }; }
@@ -534,12 +622,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshProfiles = useCallback(async () => { await reload(); }, [reload]);
 
   const value = useMemo<Store>(() => ({
-    ready, isDemo, user, db, login, register, logout, reload,
+    ready, isDemo, user, db, schedulesError, login, register, logout, reload,
     saveClient, saveProduct, saveWork, deleteWork, createInvoice, addPayment, deletePayment,
-    setInvoiceStatus, deleteInvoice, setShare, saveService, saveSettings,
+    setInvoiceStatus, deleteInvoice, setShare, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, db]);
+  }), [ready, isDemo, user, db, schedulesError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

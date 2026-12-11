@@ -93,6 +93,26 @@ create table if not exists public.work_records (
   updated_at timestamptz not null default now()
 );
 
+-- ---------- Jadwal pekerjaan ----------
+create table if not exists public.schedules (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients(id) on delete set null,
+  title text not null,
+  description text,
+  scheduled_date date not null,
+  start_time time,
+  duration_minutes integer,
+  location text,
+  status text not null default 'terjadwal'
+    check (status in ('terjadwal', 'selesai', 'batal')),
+  work_record_id uuid references public.work_records(id) on delete set null,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists schedules_scheduled_date_idx
+  on public.schedules(scheduled_date);
+
 -- ---------- Nota ----------
 create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),
@@ -177,6 +197,10 @@ create trigger trg_products_updated before update on public.products
 
 drop trigger if exists trg_work_records_updated on public.work_records;
 create trigger trg_work_records_updated before update on public.work_records
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_schedules_updated on public.schedules;
+create trigger trg_schedules_updated before update on public.schedules
   for each row execute function public.set_updated_at();
 
 drop trigger if exists trg_invoices_updated on public.invoices;
@@ -374,6 +398,7 @@ grant execute on function public.get_public_invoice(text) to anon, authenticated
 alter table public.profiles      enable row level security;
 alter table public.products      enable row level security;
 alter table public.work_records  enable row level security;
+alter table public.schedules     enable row level security;
 alter table public.invoices      enable row level security;
 alter table public.invoice_items enable row level security;
 alter table public.payments      enable row level security;
@@ -387,6 +412,10 @@ create policy "gtg_kerja_login" on public.products
 
 drop policy if exists "gtg_kerja_login" on public.work_records;
 create policy "gtg_kerja_login" on public.work_records
+  for all to authenticated using (true) with check (true);
+
+drop policy if exists "gtg_kerja_schedules_all" on public.schedules;
+create policy "gtg_kerja_schedules_all" on public.schedules
   for all to authenticated using (true) with check (true);
 
 drop policy if exists "gtg_kerja_login" on public.invoices;

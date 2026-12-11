@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Briefcase, CalendarDays, FileText, Plus, Wallet } from "lucide-react";
+import { AlertTriangle, Briefcase, CalendarClock, CalendarDays, Clock3, FileText, MapPin, Plus, Wallet } from "lucide-react";
 import { Shell } from "../components/Shell";
 import { Card, CardBody, CardHeader, Empty, PageTitle, StatusBadge } from "../components/ui";
 import { invoiceSummary, useStore } from "../lib/store";
-import { addDaysISO, formatDateId, formatRp, invoiceNoLabel, todayISO } from "../lib/utils";
+import { addDaysISO, dayNameId, formatDateId, formatDurationMinutes, formatRp, invoiceNoLabel, todayISO } from "../lib/utils";
 
 export default function DashboardPage() {
-  const { db, user } = useStore();
+  const { db, user, schedulesError } = useStore();
   const today = todayISO();
   const weekStart = addDaysISO(today, -6);
   const workToday = db.work.filter((w) => w.work_date === today);
@@ -19,6 +19,13 @@ export default function DashboardPage() {
     .filter(({ sum }) => sum.status === "belum_lunas" || sum.status === "dp");
   const unpaidTotal = unpaid.reduce((s, x) => s + x.sum.remaining, 0);
   const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
+  const tomorrow = addDaysISO(today, 1);
+  const next7End = addDaysISO(today, 7);
+  const upcomingSchedules = db.schedules
+    .filter((s) => s.status === "terjadwal" && s.scheduled_date >= tomorrow && s.scheduled_date <= next7End)
+    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date) || (a.start_time || "").localeCompare(b.start_time || ""))
+    .slice(0, 5);
+  const overdueSchedules = db.schedules.filter((s) => s.status === "terjadwal" && s.scheduled_date < today).length;
 
   const stats = [
     { label: "Pekerjaan Hari Ini", value: String(workToday.length), sub: formatDateId(today), icon: Briefcase },
@@ -50,6 +57,68 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      <Card className="mt-5 overflow-hidden">
+        <CardHeader title="Jadwal Terdekat" subtitle={`Besok sampai 7 hari ke depan (${formatDateId(tomorrow)} – ${formatDateId(next7End)})`}
+          action={<Link href="/jadwal" className="text-sm font-bold text-brand hover:underline">Lihat jadwal</Link>} />
+        <CardBody className="space-y-3">
+          {schedulesError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3">
+              <p className="flex items-start gap-2 text-sm font-semibold text-amber-800">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                Fitur jadwal belum aktif di database. Jalankan SQL jadwal agar agenda tampil di sini.
+              </p>
+              <Link href="/jadwal" className="rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+                Buka Panduan SQL
+              </Link>
+            </div>
+          ) : (
+            <>
+              {overdueSchedules > 0 && (
+                <Link href="/jadwal" className="flex items-center gap-2 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700 hover:bg-red-100">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {overdueSchedules} jadwal terlewat — klik untuk menjadwalkan ulang.
+                </Link>
+              )}
+              {upcomingSchedules.map((s) => (
+                <Link key={s.id} href={`/jadwal?tanggal=${s.scheduled_date}`}
+                  className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white/70 px-3 py-3 transition hover:border-brand/30 hover:shadow-soft">
+                  <span className="flex w-16 shrink-0 flex-col items-center rounded-2xl bg-gradient-to-br from-navy-700 via-brand to-sky2 px-2 py-2.5 text-center text-white">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide text-white/85">
+                      {s.scheduled_date === tomorrow ? "Besok" : dayNameId(s.scheduled_date)}
+                    </span>
+                    <span className="text-lg font-extrabold leading-tight">{Number(s.scheduled_date.slice(8, 10))}</span>
+                    <span className="text-[10px] font-semibold text-white/85">{formatDateId(s.scheduled_date).split(" ").slice(1).join(" ")}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-extrabold text-navy-700">{s.title}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500">
+                      <span>{clientName(s.client_id)}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock3 className="h-3.5 w-3.5" />
+                        {s.start_time ? s.start_time.slice(0, 5) : "Sepanjang hari"}
+                        {s.duration_minutes ? ` · ${formatDurationMinutes(s.duration_minutes)}` : ""}
+                      </span>
+                      {s.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{s.location}</span></span>}
+                    </span>
+                  </span>
+                  <StatusBadge status={s.status} />
+                </Link>
+              ))}
+              {upcomingSchedules.length === 0 && (
+                <div className="flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-navy-50 to-sky2/10 px-4 py-7 text-center">
+                  <CalendarClock className="h-8 w-8 text-brand" />
+                  <p className="mt-2 font-extrabold text-navy-700">Tidak ada jadwal besok sampai 7 hari ke depan.</p>
+                  <p className="mt-1 text-sm text-slate-500">Tambahkan jadwal pelanggan agar agenda minggu ini terlihat profesional.</p>
+                  <Link href="/jadwal?baru=1" className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-dark">
+                    <Plus className="h-4 w-4" /> Tambah Jadwal
+                  </Link>
+                </div>
+              )}
+            </>
+          )}
+        </CardBody>
+      </Card>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card>

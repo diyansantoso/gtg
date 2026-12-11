@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  BarChart3, Briefcase, FileText, Home, LogOut, Menu, Package, Settings, ShieldCheck, Users, Wrench, X,
+  BarChart3, Briefcase, CalendarDays, FileText, Home, LogOut, Menu, Package, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { cx } from "../lib/utils";
@@ -12,6 +12,7 @@ import { cx } from "../lib/utils";
 const MENUS = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/pekerjaan", label: "Catatan Pekerjaan", icon: Briefcase },
+  { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
   { href: "/nota", label: "Nota", icon: FileText },
   { href: "/produk", label: "Produk", icon: Package },
   { href: "/jasa", label: "Jasa", icon: Wrench },

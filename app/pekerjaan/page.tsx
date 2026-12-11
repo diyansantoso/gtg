@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -11,8 +11,19 @@ import { useStore } from "../../lib/store";
 import { JOB_TYPES, PAYMENT_METHODS, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { addDaysISO, formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
 
+function jobTypeFromSchedule(title: string): string {
+  const t = title.toLowerCase();
+  if (t.includes("instal ulang")) return "Instal Ulang";
+  if (t.includes("printer")) return "Servis Printer";
+  if (t.includes("cctv")) return "CCTV";
+  if (t.includes("jaringan")) return "Jaringan";
+  if (t.includes("home service")) return "Home Service";
+  if (t.includes("laptop") || t.includes("pc") || t.includes("komputer")) return "Servis Laptop/PC";
+  return "Lainnya";
+}
+
 function PekerjaanInner() {
-  const { db, saveWork, deleteWork } = useStore();
+  const { db, schedulesError, saveWork, deleteWork, completeSchedule } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
@@ -20,10 +31,47 @@ function PekerjaanInner() {
   const [editing, setEditing] = useState<Partial<WorkRecord> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scheduleId, setScheduleId] = useState<string | null>(null);
+  const [scheduleTitle, setScheduleTitle] = useState("");
+  const [completed, setCompleted] = useState<{ workId: string; title: string } | null>(null);
+  const handledSchedule = useRef<string | null>(null);
 
   useEffect(() => {
     if (params.get("baru") === "1") setEditing({ work_date: todayISO(), status: "selesai", job_type: JOB_TYPES[0] });
   }, [params]);
+
+  useEffect(() => {
+    const id = params.get("schedule");
+    if (!id || handledSchedule.current === id) return;
+    handledSchedule.current = id;
+    const schedule = db.schedules.find((s) => s.id === id);
+    if (!schedule) {
+      setError(schedulesError || "Jadwal tidak ditemukan. Muat ulang halaman Jadwal lalu coba lagi.");
+      return;
+    }
+    if (schedule.status === "batal") {
+      setError("Jadwal ini sudah dibatalkan. Jadwalkan ulang dulu dari halaman Jadwal.");
+      return;
+    }
+    setScheduleId(schedule.id);
+    setScheduleTitle(schedule.title);
+    setCompleted(null);
+    const existingWork = schedule.work_record_id
+      ? db.work.find((w) => w.id === schedule.work_record_id)
+      : undefined;
+    if (existingWork) {
+      setEditing(existingWork);
+      return;
+    }
+    setEditing({
+      work_date: schedule.scheduled_date,
+      client_id: schedule.client_id,
+      job_type: jobTypeFromSchedule(schedule.title),
+      description: schedule.description ? `${schedule.title} — ${schedule.description}` : schedule.title,
+      status: "selesai",
+      notes: schedule.location ? `Lokasi: ${schedule.location}` : null,
+    });
+  }, [params, db.schedules, db.work, schedulesError]);
 
   const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
   const filtered = useMemo(() => db.work.filter((w) => {
@@ -50,15 +98,61 @@ function PekerjaanInner() {
     if (!editing) return;
     setBusy(true); setError("");
     const res = await saveWork(editing);
-    setBusy(false);
-    if (res.ok) { setEditing(null); router.replace("/pekerjaan"); }
-    else setError(res.error || "Gagal menyimpan.");
+    if (!res.ok || !res.id) {
+      setBusy(false);
+      setError(res.error || "Gagal menyimpan.");
+      return;
+    }
+    if (scheduleId) {
+      const done = await completeSchedule(scheduleId, res.id);
+      setBusy(false);
+      if (!done.ok) {
+        // Catatan sudah tersimpan; simpan id-nya agar percobaan ulang
+        // memperbarui catatan yang sama, bukan membuat duplikat.
+        setEditing({ ...editing, id: res.id });
+        setError(`Catatan pekerjaan tersimpan, tetapi jadwal belum berhasil ditandai selesai: ${done.error || "kesalahan tidak dikenal"}. Klik Simpan lagi untuk mencoba menandai jadwal.`);
+        return;
+      }
+      setCompleted({ workId: res.id, title: scheduleTitle });
+      setScheduleId(null);
+      setScheduleTitle("");
+    } else {
+      setBusy(false);
+    }
+    setEditing(null);
+    router.replace("/pekerjaan");
+  }
+
+  function closeEditing() {
+    setEditing(null);
+    setScheduleId(null);
+    setScheduleTitle("");
+    setError("");
+    if (params.get("schedule") || params.get("baru")) router.replace("/pekerjaan");
   }
 
   return (
     <Shell>
       <PageTitle title="Catatan Pekerjaan" subtitle="Pekerjaan harian GTG Computer, dikelompokkan per hari."
         action={<Btn onClick={() => setEditing({ work_date: todayISO(), status: "selesai", job_type: JOB_TYPES[0] })}><Plus className="h-4 w-4" /> Catat Pekerjaan</Btn>} />
+      {completed && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+          <p className="text-sm font-semibold text-emerald-800">
+            Jadwal “{completed.title}” selesai dan catatan pekerjaan sudah tersimpan.
+          </p>
+          <span className="flex flex-wrap gap-2">
+            <Link href={`/nota/baru?work=${completed.workId}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+              <FileText className="h-3.5 w-3.5" /> Buat Nota
+            </Link>
+            <Link href="/jadwal"
+              className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
+              Lihat Jadwal
+            </Link>
+          </span>
+        </div>
+      )}
+      {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <label className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -116,8 +210,13 @@ function PekerjaanInner() {
       </div>
 
       {editing && (
-        <Modal title={editing.id ? "Edit Pekerjaan" : "Catat Pekerjaan"} onClose={() => setEditing(null)}>
+        <Modal title={scheduleId ? "Selesaikan Jadwal" : editing.id ? "Edit Pekerjaan" : "Catat Pekerjaan"} onClose={closeEditing}>
           <form onSubmit={submit} className="space-y-4">
+            {scheduleId && (
+              <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800">
+                Formulir terisi dari jadwal “{scheduleTitle}”. Setelah catatan disimpan, jadwal otomatis berstatus selesai dan terhubung ke catatan ini.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Tanggal">
                 <input type="date" required value={editing.work_date || todayISO()} onChange={(e) => setEditing({ ...editing, work_date: e.target.value })} className={inputCls} />
@@ -165,8 +264,8 @@ function PekerjaanInner() {
             </div>
             <ErrorBox text={error} />
             <div className="flex gap-2">
-              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan"}</Btn>
-              <Btn variant="outline" onClick={() => setEditing(null)}>Batal</Btn>
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : scheduleId ? "Simpan & Selesaikan Jadwal" : "Simpan"}</Btn>
+              <Btn variant="outline" onClick={closeEditing}>Batal</Btn>
             </div>
           </form>
         </Modal>
