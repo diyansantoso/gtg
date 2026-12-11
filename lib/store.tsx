@@ -301,7 +301,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const existing = p.id ? dbRef.current.products.find((x) => x.id === p.id) : undefined;
     const row: Product = {
       id: p.id || uid(), name: p.name.trim(), sku: p.sku ?? existing?.sku ?? null,
-      category: p.category ?? existing?.category ?? "Sparepart",
+      category: (p.category ?? existing?.category ?? "Sparepart").trim() || "Lainnya",
       sell_price: p.sell_price ?? existing?.sell_price ?? 0,
       cost_price: p.cost_price !== undefined ? p.cost_price : existing?.cost_price ?? null,
       unit: p.unit ?? existing?.unit ?? "pcs",

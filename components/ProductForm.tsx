@@ -1,21 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Btn, ErrorBox, Field, inputCls } from "./ui";
 import { useStore } from "../lib/store";
 import { PRODUCT_CATEGORIES, type Product } from "../lib/types";
 import { parseNum } from "../lib/utils";
 
 export function ProductForm({ initial, onClose }: { initial: Partial<Product>; onClose: () => void }) {
-  const { saveProduct } = useStore();
+  const { db, saveProduct } = useStore();
   const [form, setForm] = useState<Partial<Product>>({ category: "Sparepart", unit: "pcs", track_stock: true, is_active: true, ...initial });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Saran kategori: bawaan + kategori yang sudah dipakai produk lain
+  // (termasuk buatan pemilik), tanpa duplikat beda huruf besar/kecil.
+  const categorySuggestions = useMemo(() => {
+    const existing = Array.from(new Set(db.products.map((p) => p.category.trim()).filter(Boolean)));
+    const custom = existing
+      .filter((c) => !PRODUCT_CATEGORIES.some((d) => d.toLowerCase() === c.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b, "id"));
+    return [...PRODUCT_CATEGORIES, ...custom];
+  }, [db.products]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name) return;
     setBusy(true); setError("");
-    const res = await saveProduct(form as Partial<Product> & { name: string });
+    const category = (form.category || "").trim() || "Lainnya";
+    const res = await saveProduct({ ...form, category } as Partial<Product> & { name: string });
     setBusy(false);
     if (res.ok) onClose();
     else setError(res.error || "Gagal menyimpan.");
@@ -26,9 +36,13 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
       <div className="grid grid-cols-2 gap-3">
         <Field label="Kode / SKU"><input value={form.sku || ""} onChange={(e) => setForm({ ...form, sku: e.target.value || null })} className={inputCls} /></Field>
         <Field label="Kategori">
-          <select value={form.category || "Sparepart"} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
-            {PRODUCT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
+          <input value={form.category || ""} list="produk-kategori"
+            onChange={(e) => setForm({ ...form, category: e.target.value })}
+            className={inputCls} placeholder="cth. CCTV" />
+          <datalist id="produk-kategori">
+            {categorySuggestions.map((c) => <option key={c} value={c} />)}
+          </datalist>
+          <span className="mt-1 block text-xs font-normal text-slate-400">Pilih saran atau ketik kategori baru.</span>
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">

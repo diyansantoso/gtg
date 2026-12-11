@@ -7,7 +7,7 @@ import { Shell } from "../../components/Shell";
 import { ProductForm } from "../../components/ProductForm";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
-import { PRODUCT_CATEGORIES, type Product } from "../../lib/types";
+import type { Product } from "../../lib/types";
 import { cx, formatRp, parseNum } from "../../lib/utils";
 
 export default function ProdukPage() {
@@ -17,9 +17,16 @@ export default function ProdukPage() {
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
 
+  // Filter mengikuti kategori yang benar-benar dipakai produk
+  // (termasuk kategori buatan pemilik), urut abjad.
+  const categories = useMemo(
+    () => Array.from(new Set(db.products.map((p) => p.category.trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "id")),
+    [db.products]);
+
   const rows = useMemo(() => db.products
     .filter((p) => showInactive || p.is_active)
-    .filter((p) => !category || p.category === category)
+    .filter((p) => !category || p.category.trim() === category)
     .filter((p) => {
       const q = search.trim().toLowerCase();
       return !q || [p.name, p.sku || "", p.category].join(" ").toLowerCase().includes(q);
@@ -32,11 +39,11 @@ export default function ProdukPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / kode produk…" className={`${inputCls} pl-9`} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / kode / kategori produk…" className={`${inputCls} pl-9`} />
         </label>
         <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} sm:w-44`} aria-label="Filter kategori">
-          <option value="">Semua kategori</option>
-          {PRODUCT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+          <option value="">Semua Kategori</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-600">
           <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4" />

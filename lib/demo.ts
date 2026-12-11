@@ -40,10 +40,10 @@ export function seedDB(): DB {
     prod("p-ssd128", "SSD 128GB SATA", "SSD-128", "Sparepart", 300000, 220000, "pcs", true, 1, 2, "SSD SATA 2.5 inci 128GB. Garansi distributor 1 tahun."),
     prod("p-mouse", "Mouse Wireless", "ACC-MOUSE", "Aksesori", 120000, 75000, "pcs", true, 10, 3, "Mouse wireless 2.4GHz, baterai AA."),
     prod("p-kb", "Keyboard USB", "ACC-KB", "Aksesori", 150000, 95000, "pcs", true, 5, 2, "Keyboard USB kabel, layout US."),
-    prod("p-adaptor", "Adaptor Laptop Universal", "ACC-ADP", "Aksesori", 185000, 120000, "pcs", true, 3, 2, "Adaptor universal multi-connector 65W."),
-    prod("p-tinta", "Tinta Epson 003", "TNT-E003", "Aksesori", 95000, 68000, "pcs", true, 8, 3, "Tinta original Epson 003, pilih warna saat transaksi."),
-    prod("p-cat6", "Kabel UTP CAT6", "KBL-CAT6", "Sparepart", 8000, 4500, "meter", true, 120, 20, "Kabel jaringan CAT6 per meter, belum termasuk konektor RJ45."),
-    prod("p-fd", "Flashdisk 32GB", "ACC-FD32", "Aksesori", 85000, 55000, "pcs", true, 0, 3, "Flashdisk USB 3.0 32GB."),
+    prod("p-adaptor", "Adaptor Laptop Universal", "ACC-ADP", "Sparepart", 185000, 120000, "pcs", true, 3, 2, "Adaptor universal multi-connector 65W."),
+    prod("p-tinta", "Tinta Epson 003", "TNT-E003", "Tinta & Toner", 95000, 68000, "pcs", true, 8, 3, "Tinta original Epson 003, pilih warna saat transaksi."),
+    prod("p-cat6", "Kabel UTP CAT6", "KBL-CAT6", "Jaringan", 8000, 4500, "meter", true, 120, 20, "Kabel jaringan CAT6 per meter, belum termasuk konektor RJ45."),
+    prod("p-fd", "Flashdisk 32GB", "ACC-FD32", "Penyimpanan", 85000, 55000, "pcs", true, 0, 3, "Flashdisk USB 3.0 32GB."),
   ];
   const services: Service[] = [
     { id: "s1", name: "Instal Ulang Basic", price: 50000, description: "Instal Windows + driver.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 1 },

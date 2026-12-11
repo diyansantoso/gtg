@@ -22,7 +22,7 @@ export type Settings = Record<string, string>;
 
 export const JOB_TYPES = ["Instal Ulang", "Servis Laptop/PC", "Servis Printer", "CCTV", "Jaringan", "Home Service", "Lainnya"];
 export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Tempo"];
-export const PRODUCT_CATEGORIES = ["Sparepart", "Aksesori", "Jasa", "Lainnya"];
+export const PRODUCT_CATEGORIES = ["Sparepart", "Aksesori", "Laptop", "Printer", "CCTV", "Jaringan", "Tinta & Toner", "Lainnya"];
 export const SERVICE_CATEGORIES = ["Instalasi", "Service", "CCTV", "Jaringan", "Lainnya"];
 export const SERVICE_UNITS = ["paket", "kunjungan", "unit", "titik", "jam"];
 export const SCHEDULE_TITLE_SUGGESTIONS = [
