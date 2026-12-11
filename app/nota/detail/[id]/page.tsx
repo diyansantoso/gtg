@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { Ban, Check, Copy, Download, Link2, Link2Off, MessageCircle, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { Shell } from "../../../../components/Shell";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle, StatusBadge } from "../../../../components/ui";
+import { InvoicePreview, PaperToggle, toViewData } from "../../../../components/InvoicePreview";
+import { invoiceSummary, useStore } from "../../../../lib/store";
+import { PAYMENT_METHODS, type Paper } from "../../../../lib/types";
+import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO, waNumber } from "../../../../lib/utils";
+
+export default function NotaDetailPage() {
+  const { db, user, addPayment, deletePayment, setInvoiceStatus, deleteInvoice, setShare } = useStore();
+  const params = useParams();
+  const router = useRouter();
+  const id = String(params.id || "");
+  const inv = db.invoices.find((i) => i.id === id);
+  const [paper, setPaper] = useState<Paper>("A5");
+  const [amount, setAmount] = useState(0);
+  const [method, setMethod] = useState("Tunai");
+  const [paidAt, setPaidAt] = useState(todayISO());
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("gtg-kerja-paper");
+    if (saved === "A4" || saved === "A5") setPaper(saved);
+    else if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
+  }, [db.settings.default_paper]);
+
+  if (!inv) {
+    return <Shell><PageTitle title="Nota tidak ditemukan" /><Card><Empty text="Nota ini tidak ada atau sudah dihapus." /></Card></Shell>;
+  }
+  const sum = invoiceSummary(db, inv);
+  const client = db.clients.find((c) => c.id === inv.client_id) || null;
+  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/nota/${inv.share_token}` : `/nota/${inv.share_token}`;
+  const waText = encodeURIComponent(`Halo ${client?.name || ""}, berikut nota ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} (status: ${sum.status === "lunas" ? "Lunas" : sum.status === "dp" ? `DP, sisa ${formatRp(sum.remaining)}` : "Belum Lunas"}). Lihat nota: ${shareUrl}`);
+  const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
+
+  async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
+    setBusy(true); setError("");
+    const res = await fn();
+    setBusy(false);
+    if (!res.ok) setError(res.error || "Gagal.");
+    return res.ok;
+  }
+
+  return (
+    <Shell>
+      <PageTitle title={`Nota ${invoiceNoLabel(inv.no)}`} subtitle={`${client?.name || "-"} · ${formatDateId(inv.issue_date)}`}
+        action={<StatusBadge status={sum.status} />} />
+      <div className="grid items-start gap-5 xl:grid-cols-[1fr_380px]">
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
+            <div className="flex gap-2">
+              <Btn variant="navy" onClick={() => window.print()}><Printer className="h-4 w-4" /> Cetak {paper}</Btn>
+              <Btn variant="outline" onClick={() => window.print()}><Download className="h-4 w-4" /> Unduh PDF</Btn>
+            </div>
+          </div>
+          <InvoicePreview paper={paper} settings={db.settings}
+            data={toViewData(inv, sum.items, sum.total, sum.paid, sum.remaining, sum.status, client)} />
+          <p className="mt-2 text-center text-xs text-slate-400 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF" dan ukuran kertas {paper}.</p>
+        </div>
+
+        <div className="space-y-5 print:hidden">
+          <Card>
+            <CardHeader title="Bagikan ke Pelanggan" subtitle={inv.share_enabled ? "Tautan aktif — pelanggan bisa membuka tanpa login." : "Tautan nonaktif."} />
+            <CardBody className="space-y-3">
+              <div className="flex gap-2">
+                <input readOnly value={shareUrl} className={`${inputCls} font-mono text-xs`} aria-label="Tautan nota" />
+                <Btn variant="outline" disabled={!inv.share_enabled} onClick={() => {
+                  void navigator.clipboard?.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+                }}>{copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copied ? "Tersalin" : "Salin"}</Btn>
+              </div>
+              <a href={waHref} target="_blank" rel="noreferrer"
+                className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!inv.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
+                <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
+              </a>
+              <div className="flex flex-wrap gap-2">
+                {inv.share_enabled ? (
+                  <Btn variant="outline" disabled={busy} onClick={() => void act(() => setShare(inv.id, false))}><Link2Off className="h-4 w-4" /> Nonaktifkan Tautan</Btn>
+                ) : (
+                  <Btn variant="outline" disabled={busy} onClick={() => void act(() => setShare(inv.id, true))}><Link2 className="h-4 w-4" /> Aktifkan Tautan</Btn>
+                )}
+                <Btn variant="outline" disabled={busy} onClick={() => { if (confirm("Ganti tautan? Tautan lama berhenti berfungsi.")) void act(() => setShare(inv.id, true, true)); }}>
+                  <RefreshCw className="h-4 w-4" /> Ganti Tautan
+                </Btn>
+              </div>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Pembayaran" subtitle={`Total ${formatRp(sum.total)} · dibayar ${formatRp(sum.paid)} · sisa ${formatRp(sum.remaining)}`} />
+            <CardBody className="space-y-3">
+              {sum.payments.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-3 border-b border-slate-50 pb-2 text-sm last:border-0">
+                  <div>
+                    <p className="font-bold text-navy-700">{formatRp(p.amount)}</p>
+                    <p className="text-xs text-slate-500">{formatDateId(p.paid_at)} · {p.method}{p.note ? ` · ${p.note}` : ""}</p>
+                  </div>
+                  <button type="button" aria-label="Hapus pembayaran" onClick={() => { if (confirm("Hapus catatan pembayaran ini?")) void act(() => deletePayment(p.id)); }}
+                    className="rounded-lg border border-red-200 px-2 py-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              ))}
+              {sum.payments.length === 0 && <p className="text-sm text-slate-400">Belum ada pembayaran.</p>}
+              {sum.status !== "batal" && sum.remaining > 0 && (
+                <div className="space-y-3 border-t border-slate-100 pt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Jumlah (Rp)"><input inputMode="numeric" value={amount || ""} onChange={(e) => setAmount(parseNum(e.target.value))} className={inputCls} placeholder={String(sum.remaining)} /></Field>
+                    <Field label="Tanggal"><input type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} className={inputCls} /></Field>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Metode">
+                      <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
+                        {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="Catatan"><input value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} placeholder="cth. Pelunasan" /></Field>
+                  </div>
+                  <div className="flex gap-2">
+                    <Btn variant="navy" disabled={busy} className="flex-1"
+                      onClick={() => void act(async () => { const r = await addPayment(inv.id, amount, method, paidAt, note); if (r.ok) { setAmount(0); setNote(""); } return r; })}>
+                      Catat Pembayaran
+                    </Btn>
+                    <Btn variant="outline" disabled={busy} onClick={() => setAmount(sum.remaining)}>Lunasi {formatRp(sum.remaining)}</Btn>
+                  </div>
+                </div>
+              )}
+              <ErrorBox text={error} />
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Tindakan Nota" />
+            <CardBody className="flex flex-wrap gap-2">
+              {sum.status !== "batal" ? (
+                <Btn variant="outline" disabled={busy} onClick={() => { if (confirm("Batalkan nota ini? Stok produk terlacak akan dikembalikan.")) void act(() => setInvoiceStatus(inv.id, "batal")); }}>
+                  <Ban className="h-4 w-4" /> Batalkan Nota
+                </Btn>
+              ) : (
+                <Btn variant="outline" disabled={busy} onClick={() => void act(() => setInvoiceStatus(inv.id, "belum_lunas"))}>
+                  <RefreshCw className="h-4 w-4" /> Aktifkan Lagi
+                </Btn>
+              )}
+              {user?.role === "admin" && (
+                <Btn variant="danger" disabled={busy} onClick={() => {
+                  if (confirm("Hapus nota ini permanen beserta item dan pembayarannya?")) {
+                    void act(async () => { const r = await deleteInvoice(inv.id); if (r.ok) router.push("/nota"); return r; });
+                  }
+                }}><Trash2 className="h-4 w-4" /> Hapus Nota</Btn>
+              )}
+              <Link href="/nota" className="inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100">Kembali ke daftar</Link>
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+    </Shell>
+  );
+}

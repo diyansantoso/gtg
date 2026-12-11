@@ -1,0 +1,102 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { Pencil, Plus, Search, UserX, UserCheck } from "lucide-react";
+import { Shell } from "../../components/Shell";
+import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle } from "../../components/ui";
+import { invoiceSummary, useStore } from "../../lib/store";
+import type { Client } from "../../lib/types";
+import { formatRp } from "../../lib/utils";
+
+export default function PelangganPage() {
+  const { db, saveClient } = useStore();
+  const [search, setSearch] = useState("");
+  const [showInactive, setShowInactive] = useState(false);
+  const [editing, setEditing] = useState<Partial<Client> | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const rows = useMemo(() => db.clients
+    .filter((c) => showInactive || c.is_active)
+    .filter((c) => {
+      const q = search.trim().toLowerCase();
+      return !q || [c.name, c.whatsapp || "", c.address || ""].join(" ").toLowerCase().includes(q);
+    })
+    .map((c) => {
+      const invoices = db.invoices.filter((i) => i.client_id === c.id);
+      const remaining = invoices.reduce((s, inv) => {
+        const sum = invoiceSummary(db, inv);
+        return s + (sum.status === "batal" ? 0 : sum.remaining);
+      }, 0);
+      return { c, workCount: db.work.filter((w) => w.client_id === c.id).length, invoiceCount: invoices.length, remaining };
+    }), [db, search, showInactive]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing?.name) return;
+    setBusy(true); setError("");
+    const res = await saveClient(editing as Partial<Client> & { name: string });
+    setBusy(false);
+    if (res.ok) setEditing(null);
+    else setError(res.error || "Gagal menyimpan.");
+  }
+
+  return (
+    <Shell>
+      <PageTitle title="Pelanggan" subtitle="Data pelanggan GTG Computer beserta riwayat dan sisa tagihannya."
+        action={<Btn onClick={() => setEditing({ is_active: true })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>} />
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / WhatsApp / alamat…" className={`${inputCls} pl-9`} />
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+          <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4" />
+          Tampilkan nonaktif
+        </label>
+      </div>
+      <Card>
+        <CardBody className="space-y-3">
+          {rows.map(({ c, workCount, invoiceCount, remaining }) => (
+            <div key={c.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+              <div className="min-w-0">
+                <Link href={`/pelanggan/${c.id}`} className="font-bold text-navy-700 hover:underline">{c.name}</Link>
+                {!c.is_active && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500">Nonaktif</span>}
+                <p className="truncate text-xs text-slate-500">{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
+                <p className="text-xs text-slate-400">{workCount} pekerjaan · {invoiceCount} nota</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {remaining > 0 && <span className="text-sm font-bold text-red-600">sisa {formatRp(remaining)}</span>}
+                <button type="button" onClick={() => setEditing(c)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                  <Pencil className="h-3.5 w-3.5" /> Edit
+                </button>
+                <button type="button" onClick={() => void saveClient({ ...c, is_active: !c.is_active })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                  {c.is_active ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
+                </button>
+              </div>
+            </div>
+          ))}
+          {rows.length === 0 && <Empty text="Tidak ada pelanggan yang cocok." />}
+        </CardBody>
+      </Card>
+
+      {editing && (
+        <Modal title={editing.id ? "Edit Pelanggan" : "Tambah Pelanggan"} onClose={() => setEditing(null)}>
+          <form onSubmit={submit} className="space-y-4">
+            <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
+            <Field label="WhatsApp"><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
+            <Field label="Alamat"><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
+            <Field label="Catatan"><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
+            <ErrorBox text={error} />
+            <div className="flex gap-2">
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan"}</Btn>
+              <Btn variant="outline" onClick={() => setEditing(null)}>Batal</Btn>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </Shell>
+  );
+}

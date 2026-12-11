@@ -1,0 +1,153 @@
+"use client";
+
+import { useState } from "react";
+import { KeyRound, Pencil, Plus, ShieldCheck, UserCheck, UserX } from "lucide-react";
+import { Shell } from "../../components/Shell";
+import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle } from "../../components/ui";
+import { useStore } from "../../lib/store";
+import { getSupabase } from "../../lib/supabase";
+import type { Profile, Role } from "../../lib/types";
+
+async function callUsersApi(method: "POST" | "PATCH", payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  const sb = getSupabase();
+  const { data } = sb ? await sb.auth.getSession() : { data: { session: null } };
+  const token = data.session?.access_token;
+  if (!token) return { ok: false, error: "Sesi login tidak ditemukan. Masuk ulang sebagai admin." };
+  try {
+    const res = await fetch("/api/admin/users", {
+      method,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (!res.ok || !json?.ok) return { ok: false, error: json?.error || "Gagal menghubungi server." };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Gagal menghubungi server. Periksa koneksi." };
+  }
+}
+
+export default function PenggunaPage() {
+  const { db, user, isDemo, demoCreateUser, demoUpdateUser, refreshProfiles } = useStore();
+  const [editing, setEditing] = useState<Partial<Profile> & { password?: string } | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (user && user.role !== "admin") {
+    return (
+      <Shell>
+        <PageTitle title="Pengguna" />
+        <Card><Empty text="Menu ini khusus Admin. Akun Teknisi tidak dapat mengelola pengguna." /></Card>
+      </Shell>
+    );
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setBusy(true); setError("");
+    let res: { ok: boolean; error?: string };
+    if (!editing.id) {
+      res = isDemo
+        ? await demoCreateUser(editing.name || "", editing.email || "", editing.password || "", (editing.role || "teknisi") as Role)
+        : await callUsersApi("POST", { name: editing.name, email: editing.email, password: editing.password, role: editing.role || "teknisi" });
+    } else if (isDemo) {
+      res = await demoUpdateUser(editing.id, { name: editing.name, role: editing.role, is_active: editing.is_active, password: editing.password || undefined });
+    } else {
+      res = await callUsersApi("PATCH", {
+        userId: editing.id, name: editing.name, role: editing.role,
+        is_active: editing.is_active, password: editing.password || undefined,
+      });
+    }
+    if (res.ok && !isDemo) await refreshProfiles();
+    setBusy(false);
+    if (res.ok) setEditing(null);
+    else setError(res.error || "Gagal menyimpan.");
+  }
+
+  async function toggleActive(p: Profile) {
+    if (p.id === user?.id) { alert("Tidak bisa menonaktifkan akun sendiri."); return; }
+    const res = isDemo
+      ? await demoUpdateUser(p.id, { is_active: !p.is_active })
+      : await callUsersApi("PATCH", { userId: p.id, is_active: !p.is_active });
+    if (res.ok && !isDemo) await refreshProfiles();
+    else if (!res.ok) alert(res.error || "Gagal mengubah status pengguna.");
+  }
+
+  async function resetPassword(p: Profile) {
+    const password = prompt(`Kata sandi baru untuk ${p.name} (minimal 6 karakter):`);
+    if (!password) return;
+    const res = isDemo
+      ? await demoUpdateUser(p.id, { password })
+      : await callUsersApi("PATCH", { userId: p.id, password });
+    alert(res.ok ? `Kata sandi ${p.name} berhasil direset. Sampaikan kata sandi barunya secara langsung.` : res.error || "Gagal mereset kata sandi.");
+  }
+
+  return (
+    <Shell>
+      <PageTitle title="Pengguna" subtitle="Akun Admin dan Teknisi yang bisa masuk ke GTG Kerja."
+        action={<Btn onClick={() => setEditing({ role: "teknisi", is_active: true })}><Plus className="h-4 w-4" /> Tambah Pengguna</Btn>} />
+      <Card>
+        <CardBody className="space-y-3">
+          {db.profiles.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+              <div className="min-w-0">
+                <p className="font-bold text-navy-700">
+                  {p.name}
+                  <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${p.role === "admin" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                    {p.role === "admin" ? "Admin" : "Teknisi"}
+                  </span>
+                  {!p.is_active && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500">Nonaktif</span>}
+                </p>
+                <p className="truncate text-xs text-slate-500">{p.email}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setEditing({ ...p, password: "" })} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                  <Pencil className="h-3.5 w-3.5" /> Edit
+                </button>
+                <button type="button" onClick={() => void resetPassword(p)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                  <KeyRound className="h-3.5 w-3.5" /> Reset Kata Sandi
+                </button>
+                <button type="button" onClick={() => void toggleActive(p)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
+                  {p.is_active ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
+                </button>
+              </div>
+            </div>
+          ))}
+          {db.profiles.length === 0 && <Empty text="Belum ada pengguna." />}
+        </CardBody>
+      </Card>
+      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+        Pengguna nonaktif tidak bisa masuk, tetapi riwayat pekerjaan dan notanya tetap tersimpan.
+        {isDemo ? " Mode demo: pengguna tersimpan di browser ini." : " Pembuatan dan reset kata sandi pengguna diproses server dengan kunci rahasia Supabase."}
+      </p>
+
+      {editing && (
+        <Modal title={editing.id ? "Edit Pengguna" : "Tambah Pengguna"} onClose={() => setEditing(null)}>
+          <form onSubmit={submit} className="space-y-4">
+            <Field label="Nama lengkap"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
+            <Field label="Email">
+              <input type="email" required disabled={Boolean(editing.id)} value={editing.email || ""}
+                onChange={(e) => setEditing({ ...editing, email: e.target.value })} className={`${inputCls} disabled:bg-slate-50 disabled:text-slate-400`} />
+            </Field>
+            <Field label={editing.id ? "Kata sandi baru (kosongkan bila tidak diganti)" : "Kata sandi awal"}>
+              <input type="password" required={!editing.id} value={editing.password || ""} onChange={(e) => setEditing({ ...editing, password: e.target.value })} className={inputCls} placeholder="Minimal 6 karakter" />
+            </Field>
+            <Field label="Peran">
+              <select value={editing.role || "teknisi"} onChange={(e) => setEditing({ ...editing, role: e.target.value as Role })} className={inputCls}>
+                <option value="teknisi">Teknisi</option>
+                <option value="admin">Admin</option>
+              </select>
+            </Field>
+            <ErrorBox text={error} />
+            <div className="flex gap-2">
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan Pengguna"}</Btn>
+              <Btn variant="outline" onClick={() => setEditing(null)}>Batal</Btn>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </Shell>
+  );
+}

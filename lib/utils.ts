@@ -1,0 +1,76 @@
+import type { Invoice, InvoiceItem, InvoiceStatus, Payment } from "./types";
+
+export function cx(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter(Boolean).join(" ");
+}
+export function uid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+export function randomToken(): string {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+export function todayISO(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function addDaysISO(iso: string, days: number): string {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + days);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+export function formatDateId(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso.length <= 10 ? iso + "T00:00:00" : iso);
+  if (isNaN(d.getTime())) return iso;
+  return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+}
+export function formatRp(n: number): string {
+  return "Rp" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+export function parseNum(v: string): number {
+  const n = Number(String(v).replace(/[^\d.-]/g, ""));
+  return isNaN(n) ? 0 : n;
+}
+export function invoiceNoLabel(no: number): string {
+  return "INV/" + String(no).padStart(5, "0");
+}
+export function itemsTotal(items: InvoiceItem[]): number {
+  return items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0);
+}
+export function invoiceTotal(inv: Invoice, items: InvoiceItem[]): number {
+  return Math.max(itemsTotal(items) - (inv.discount || 0), 0);
+}
+export function paidTotal(payments: Payment[]): number {
+  return payments.reduce((s, p) => s + p.amount, 0);
+}
+export function deriveStatus(inv: Invoice, items: InvoiceItem[], payments: Payment[]): InvoiceStatus {
+  if (inv.status === "batal") return "batal";
+  const total = invoiceTotal(inv, items);
+  const paid = paidTotal(payments);
+  if (total > 0 && paid >= total) return "lunas";
+  if (paid > 0) return "dp";
+  return "belum_lunas";
+}
+export const STATUS_LABEL: Record<string, string> = {
+  selesai: "Selesai", proses: "Proses", menunggu: "Menunggu",
+  lunas: "Lunas", dp: "DP", belum_lunas: "Belum Lunas", batal: "Batal",
+};
+export function waNumber(raw: string | null | undefined): string {
+  let n = String(raw || "").replace(/[^\d]/g, "");
+  if (n.startsWith("0")) n = "62" + n.slice(1);
+  return n;
+}
+export function downloadCsv(filename: string, rows: string[][]): void {
+  const esc = (c: string) => `"${String(c).replace(/"/g, '""')}"`;
+  const blob = new Blob(["\ufeff" + rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}

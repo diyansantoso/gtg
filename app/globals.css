@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+::selection { background: #2563eb; color: #fff; }
+
+/* Proporsi pratinjau nota di layar */
+.invoice-sheet { width: 100%; padding: 28px; border-radius: 16px; }
+.invoice-a4 { max-width: 794px; min-height: 1000px; }
+.invoice-a5 { max-width: 559px; min-height: 760px; }
+@media (max-width: 640px) {
+  .invoice-sheet { padding: 18px; }
+  .invoice-a4, .invoice-a5 { min-height: 0; }
+}
+
+/* Cetak: hanya nota yang tercetak */
+@media print {
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .invoice-sheet, .invoice-sheet * { visibility: visible; }
+  .invoice-sheet {
+    position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none;
+    min-height: 0; padding: 0; border-radius: 0; box-shadow: none !important;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+}

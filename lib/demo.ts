@@ -1,0 +1,81 @@
+import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Service, Settings, WorkRecord } from "./types";
+import { addDaysISO, todayISO } from "./utils";
+
+export interface DemoUser extends Profile { password: string; }
+export interface DB {
+  profiles: Profile[]; clients: Client[]; products: Product[]; work: WorkRecord[];
+  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; settings: Settings;
+}
+
+export const DEMO_USERS: DemoUser[] = [
+  { id: "demo-admin", name: "Diyan Santoso", email: "admin@gtgcomputer.my.id", role: "admin", is_active: true, created_at: "2026-12-01T00:00:00Z", password: "admin123" },
+  { id: "demo-teknisi", name: "Teknisi Contoh", email: "teknisi@gtgcomputer.my.id", role: "teknisi", is_active: true, created_at: "2026-12-01T00:00:00Z", password: "teknisi123" },
+];
+
+export const DEFAULT_SETTINGS: Settings = {
+  business_name: "GTG COMPUTER",
+  address: "Jl. Bima Sena, Badung, Bali",
+  whatsapp: "0856-1630-990",
+  phone: "085738127969",
+  email: "admin@gtgcomputer.my.id",
+  invoice_footer: "Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal nota.",
+  bank_info: "",
+  default_paper: "A5",
+};
+
+export function seedDB(): DB {
+  const t = todayISO();
+  const now = new Date().toISOString();
+  const clients: Client[] = [
+    { id: "c-oxo", name: "Office & Facility OXO", whatsapp: "081200000001", address: "Beraban, Kediri, Tabanan, Bali 82121", notes: "Pelanggan kantor (data contoh)", is_active: true, created_at: now },
+    { id: "c-budi", name: "Budi Santoso (contoh)", whatsapp: "081200000002", address: "Denpasar", notes: null, is_active: true, created_at: now },
+    { id: "c-villa", name: "Villa Contoh Canggu", whatsapp: "081200000003", address: "Canggu, Badung", notes: "Pengecekan CCTV berkala", is_active: true, created_at: now },
+    { id: "c-ayu", name: "Ayu Lestari (contoh)", whatsapp: "081200000004", address: "Kerobokan, Badung", notes: null, is_active: true, created_at: now },
+  ];
+  const prod = (id: string, name: string, sku: string, category: string, sell: number, cost: number, unit: string, track: boolean, stock: number, min: number, desc: string): Product =>
+    ({ id, name, sku, category, sell_price: sell, cost_price: cost, unit, track_stock: track, stock, min_stock: min, description: desc, is_active: true, created_at: now });
+  const products: Product[] = [
+    prod("p-ram", "RAM Kingston 8GB DDR3L SODIMM", "RAM-K8-D3L", "Sparepart", 350000, 260000, "pcs", true, 4, 2, "SODIMM DDR3L 1600MHz untuk laptop. Garansi toko 30 hari."),
+    prod("p-ssd256", "SSD 256GB SATA", "SSD-256", "Sparepart", 450000, 340000, "pcs", true, 6, 2, "SSD SATA 2.5 inci 256GB. Garansi distributor 1 tahun."),
+    prod("p-ssd128", "SSD 128GB SATA", "SSD-128", "Sparepart", 300000, 220000, "pcs", true, 1, 2, "SSD SATA 2.5 inci 128GB. Garansi distributor 1 tahun."),
+    prod("p-mouse", "Mouse Wireless", "ACC-MOUSE", "Aksesori", 120000, 75000, "pcs", true, 10, 3, "Mouse wireless 2.4GHz, baterai AA."),
+    prod("p-kb", "Keyboard USB", "ACC-KB", "Aksesori", 150000, 95000, "pcs", true, 5, 2, "Keyboard USB kabel, layout US."),
+    prod("p-adaptor", "Adaptor Laptop Universal", "ACC-ADP", "Aksesori", 185000, 120000, "pcs", true, 3, 2, "Adaptor universal multi-connector 65W."),
+    prod("p-tinta", "Tinta Epson 003", "TNT-E003", "Aksesori", 95000, 68000, "pcs", true, 8, 3, "Tinta original Epson 003, pilih warna saat transaksi."),
+    prod("p-cat6", "Kabel UTP CAT6", "KBL-CAT6", "Sparepart", 8000, 4500, "meter", true, 120, 20, "Kabel jaringan CAT6 per meter, belum termasuk konektor RJ45."),
+    prod("p-fd", "Flashdisk 32GB", "ACC-FD32", "Aksesori", 85000, 55000, "pcs", true, 0, 3, "Flashdisk USB 3.0 32GB."),
+  ];
+  const services: Service[] = [
+    { id: "s1", name: "Instal Ulang Basic", price: 50000, is_active: true, sort_order: 1 },
+    { id: "s2", name: "Instal Ulang Standar", price: 100000, is_active: true, sort_order: 2 },
+    { id: "s3", name: "Instal Ulang Lengkap", price: 150000, is_active: true, sort_order: 3 },
+    { id: "s4", name: "Add-on Software Design", price: 50000, is_active: true, sort_order: 4 },
+    { id: "s5", name: "Home Service (> 6 km)", price: 25000, is_active: true, sort_order: 5 },
+  ];
+  const work: WorkRecord[] = [
+    { id: "w1", work_date: t, client_id: "c-budi", job_type: "Instal Ulang", description: "Instal ulang Windows 11 paket Standar + Office", device: "Laptop ASUS (contoh)", status: "selesai", service_fee: 100000, parts_cost: 0, total: 100000, payment_method: "Tunai", notes: null, created_by: "demo-admin", created_at: now },
+    { id: "w2", work_date: t, client_id: "c-villa", job_type: "CCTV", description: "Pengecekan CCTV berkala 8 kamera", device: "DVR 8 channel", status: "proses", service_fee: 250000, parts_cost: 0, total: 250000, payment_method: null, notes: "1 kamera perlu ganti kabel", created_by: "demo-admin", created_at: now },
+    { id: "w3", work_date: addDaysISO(t, -1), client_id: "c-ayu", job_type: "Servis Laptop/PC", description: "Ganti SSD 256GB + migrasi data", device: "Laptop Lenovo (contoh)", status: "selesai", service_fee: 100000, parts_cost: 450000, total: 550000, payment_method: "Transfer", notes: null, created_by: "demo-admin", created_at: now },
+    { id: "w4", work_date: addDaysISO(t, -4), client_id: "c-oxo", job_type: "Servis Printer", description: "Service printhead Epson L14150", device: "Epson L14150", status: "selesai", service_fee: 512820, parts_cost: 0, total: 512820, payment_method: "Transfer", notes: null, created_by: "demo-admin", created_at: now },
+  ];
+  const invoices: Invoice[] = [
+    { id: "inv-90", no: 90, client_id: "c-oxo", work_record_id: "w4", issue_date: addDaysISO(t, -4), due_date: addDaysISO(t, -3), discount: 0, status: "lunas", share_token: "contoh-token", share_enabled: true, notes: null, created_by: "demo-admin", created_at: now },
+    { id: "inv-91", no: 91, client_id: "c-ayu", work_record_id: "w3", issue_date: addDaysISO(t, -1), due_date: addDaysISO(t, 6), discount: 0, status: "dp", share_token: "demo91token000000000000000000000000", share_enabled: true, notes: null, created_by: "demo-admin", created_at: now },
+    { id: "inv-92", no: 92, client_id: "c-budi", work_record_id: "w1", issue_date: t, due_date: addDaysISO(t, 7), discount: 0, status: "belum_lunas", share_token: "demo92token000000000000000000000000", share_enabled: true, notes: null, created_by: "demo-admin", created_at: now },
+  ];
+  const items: InvoiceItem[] = [
+    { id: "i1", invoice_id: "inv-90", product_id: null, description: "Service printhead Epson L14150", detail: "Deep cleaning + kalibrasi hasil cetak", qty: 1, unit_price: 512820, subtotal: 512820 },
+    { id: "i2", invoice_id: "inv-91", product_id: "p-ssd256", description: "SSD 256GB SATA", detail: "SSD SATA 2.5 inci 256GB. Garansi distributor 1 tahun.", qty: 1, unit_price: 450000, subtotal: 450000 },
+    { id: "i3", invoice_id: "inv-91", product_id: null, description: "Jasa pasang SSD + migrasi data", detail: null, qty: 1, unit_price: 100000, subtotal: 100000 },
+    { id: "i4", invoice_id: "inv-92", product_id: null, description: "Instal Ulang Standar", detail: "Windows + Office + aplikasi harian", qty: 1, unit_price: 100000, subtotal: 100000 },
+  ];
+  const payments: Payment[] = [
+    { id: "pay1", invoice_id: "inv-90", amount: 512820, method: "Transfer", paid_at: addDaysISO(t, -3), note: null, created_by: "demo-admin", created_at: now },
+    { id: "pay2", invoice_id: "inv-91", amount: 300000, method: "Tunai", paid_at: addDaysISO(t, -1), note: "DP", created_by: "demo-admin", created_at: now },
+  ];
+  return {
+    profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
+    clients, products, work, invoices, items, payments, services,
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}

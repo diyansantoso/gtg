@@ -1,0 +1,428 @@
+-- ============================================================
+-- GTG Kerja — skema tambahan di project Supabase GTG Admin
+-- ------------------------------------------------------------
+-- ADITIF & IDEMPOTEN: aman dijalankan berulang. File ini TIDAK
+-- mengubah/menghapus tabel atau policy existing panel admin
+-- (clients, devices, tickets, work_logs, runbooks, reminders).
+-- Satu-satunya sentuhan ke tabel existing: menambah kolom
+-- clients.is_active bila belum ada.
+--
+-- Cara pakai: Supabase Dashboard → SQL Editor → New query →
+-- tempel SELURUH file ini → Run.
+-- ============================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------- Pelanggan: pakai ulang tabel clients ----------
+alter table public.clients
+  add column if not exists is_active boolean not null default true;
+
+-- ---------- Nomor nota berurutan (lanjut dari INV/00090) ----------
+create sequence if not exists public.invoice_no_seq start with 91;
+
+-- ---------- Pengguna aplikasi ----------
+create table if not exists public.profiles (
+  id uuid primary key,
+  name text not null default '',
+  email text not null default '',
+  role text not null default 'teknisi' check (role in ('admin', 'teknisi')),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Katalog produk & jasa ----------
+create table if not exists public.products (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  sku text,
+  category text not null default 'Sparepart',
+  sell_price numeric(14,0) not null default 0,
+  cost_price numeric(14,0),
+  unit text not null default 'pcs',
+  track_stock boolean not null default false,
+  stock integer not null default 0,
+  min_stock integer not null default 0,
+  description text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------- Catatan pekerjaan harian ----------
+-- (work_logs existing adalah log waktu per tiket — tidak dipakai ulang)
+create table if not exists public.work_records (
+  id uuid primary key default gen_random_uuid(),
+  work_date date not null default current_date,
+  client_id uuid references public.clients(id) on delete set null,
+  job_type text not null default 'Lainnya',
+  description text not null default '',
+  device text,
+  status text not null default 'selesai' check (status in ('selesai', 'proses', 'menunggu')),
+  service_fee numeric(14,0) not null default 0,
+  parts_cost numeric(14,0) not null default 0,
+  total numeric(14,0) generated always as (service_fee + parts_cost) stored,
+  payment_method text,
+  notes text,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------- Nota ----------
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  no integer not null default nextval('public.invoice_no_seq'),
+  client_id uuid references public.clients(id) on delete set null,
+  work_record_id uuid references public.work_records(id) on delete set null,
+  issue_date date not null default current_date,
+  due_date date,
+  discount numeric(14,0) not null default 0,
+  status text not null default 'belum_lunas'
+    check (status in ('belum_lunas', 'dp', 'lunas', 'batal')),
+  share_token text not null unique default encode(gen_random_bytes(18), 'hex'),
+  share_enabled boolean not null default true,
+  notes text,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists invoices_no_unique on public.invoices(no);
+
+create table if not exists public.invoice_items (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  product_id uuid references public.products(id) on delete set null,
+  description text not null default '',
+  detail text,
+  qty numeric(12,2) not null default 1,
+  unit_price numeric(14,0) not null default 0,
+  subtotal numeric(14,0) generated always as (round(qty * unit_price)) stored,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  amount numeric(14,0) not null default 0,
+  method text not null default 'Tunai',
+  paid_at date not null default current_date,
+  note text,
+  created_by uuid,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Daftar harga layanan & pengaturan ----------
+create table if not exists public.services (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  price numeric(14,0) not null default 0,
+  is_active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.app_settings (
+  key text primary key,
+  value text not null default ''
+);
+
+-- ---------- updated_at otomatis ----------
+-- Memakai fungsi set_updated_at() yang sudah ada dari skema admin;
+-- dibuat ulang dengan create or replace agar file ini mandiri.
+create or replace function public.set_updated_at()
+returns trigger as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists trg_products_updated on public.products;
+create trigger trg_products_updated before update on public.products
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_work_records_updated on public.work_records;
+create trigger trg_work_records_updated before update on public.work_records
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_invoices_updated on public.invoices;
+create trigger trg_invoices_updated before update on public.invoices
+  for each row execute function public.set_updated_at();
+
+-- ---------- Helper: apakah pemanggil admin aktif ----------
+-- WAJIB PL/pgSQL: body tidak divalidasi terhadap tabel saat fungsi
+-- dibuat, jadi aman walau urutan pembuatan berubah.
+create or replace function public.is_admin()
+returns boolean as $$
+begin
+  return exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin' and is_active
+  );
+end;
+$$ language plpgsql security definer set search_path = public;
+
+-- ---------- Profil otomatis untuk pengguna baru ----------
+create or replace function public.handle_new_user()
+returns trigger as $$
+begin
+  insert into public.profiles (id, name, email, role)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'name', split_part(coalesce(new.email, ''), '@', 1)),
+    coalesce(new.email, ''),
+    'teknisi'
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+drop trigger if exists on_auth_user_created_gtg_kerja on auth.users;
+create trigger on_auth_user_created_gtg_kerja
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------- Stok produk ----------
+-- Aturan: stok produk terlacak berkurang saat item masuk nota yang
+-- TIDAK batal, kembali saat item dihapus / nota dibatalkan, dan
+-- berkurang lagi bila nota batal diaktifkan kembali.
+create or replace function public.adjust_product_stock(p_product_id uuid, p_delta integer)
+returns void as $$
+begin
+  if p_product_id is null or p_delta = 0 then
+    return;
+  end if;
+  update public.products
+     set stock = stock + p_delta
+   where id = p_product_id and track_stock;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+create or replace function public.invoice_item_stock()
+returns trigger as $$
+declare
+  v_status text;
+begin
+  if tg_op = 'INSERT' then
+    select status into v_status from public.invoices where id = new.invoice_id;
+    if coalesce(v_status, '') <> 'batal' then
+      perform public.adjust_product_stock(new.product_id, -round(new.qty)::integer);
+    end if;
+    return new;
+  elsif tg_op = 'DELETE' then
+    select status into v_status from public.invoices where id = old.invoice_id;
+    -- Bila nota sedang dihapus (cascade), baris invoice mungkin sudah
+    -- tidak ada; stok tetap dikembalikan agar tidak hilang.
+    if coalesce(v_status, '') <> 'batal' then
+      perform public.adjust_product_stock(old.product_id, round(old.qty)::integer);
+    end if;
+    return old;
+  elsif tg_op = 'UPDATE' then
+    select status into v_status from public.invoices where id = new.invoice_id;
+    if coalesce(v_status, '') <> 'batal' then
+      if old.product_id is distinct from new.product_id then
+        perform public.adjust_product_stock(old.product_id, round(old.qty)::integer);
+        perform public.adjust_product_stock(new.product_id, -round(new.qty)::integer);
+      elsif old.qty is distinct from new.qty then
+        perform public.adjust_product_stock(new.product_id, round(old.qty - new.qty)::integer);
+      end if;
+    end if;
+    return new;
+  end if;
+  return null;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+drop trigger if exists trg_invoice_item_stock on public.invoice_items;
+create trigger trg_invoice_item_stock
+  after insert or update or delete on public.invoice_items
+  for each row execute function public.invoice_item_stock();
+
+create or replace function public.invoice_status_stock()
+returns trigger as $$
+declare
+  r record;
+begin
+  if old.status is distinct from new.status then
+    if new.status = 'batal' and old.status <> 'batal' then
+      -- Nota dibatalkan: kembalikan stok semua item.
+      for r in select product_id, qty from public.invoice_items where invoice_id = new.id loop
+        perform public.adjust_product_stock(r.product_id, round(r.qty)::integer);
+      end loop;
+    elsif old.status = 'batal' and new.status <> 'batal' then
+      -- Nota batal diaktifkan lagi: kurangi stok kembali.
+      for r in select product_id, qty from public.invoice_items where invoice_id = new.id loop
+        perform public.adjust_product_stock(r.product_id, -round(r.qty)::integer);
+      end loop;
+    end if;
+  end if;
+  return new;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+drop trigger if exists trg_invoice_status_stock on public.invoices;
+create trigger trg_invoice_status_stock
+  after update of status on public.invoices
+  for each row execute function public.invoice_status_stock();
+
+-- ---------- Nota publik (satu-satunya akses anon) ----------
+-- Mengembalikan JSON satu nota berdasarkan token acak, hanya bila
+-- share_enabled. Tidak ada policy publik pada tabel mana pun dan
+-- tidak ada cara menelusuri daftar nota dari fungsi ini.
+create or replace function public.get_public_invoice(p_token text)
+returns jsonb as $$
+declare
+  v_invoice public.invoices%rowtype;
+  v_items jsonb;
+  v_total numeric;
+  v_paid numeric;
+  v_client_name text;
+  v_settings jsonb;
+begin
+  if p_token is null or length(p_token) < 16 then
+    return null;
+  end if;
+
+  select * into v_invoice
+    from public.invoices
+   where share_token = p_token and share_enabled = true;
+  if not found then
+    return null;
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'description', description,
+           'detail', detail,
+           'qty', qty,
+           'unit_price', unit_price,
+           'subtotal', subtotal
+         ) order by created_at), '[]'::jsonb),
+         coalesce(sum(subtotal), 0)
+    into v_items, v_total
+    from public.invoice_items
+   where invoice_id = v_invoice.id;
+
+  select coalesce(sum(amount), 0) into v_paid
+    from public.payments where invoice_id = v_invoice.id;
+
+  select name into v_client_name from public.clients where id = v_invoice.client_id;
+
+  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v_settings
+    from public.app_settings
+   where key in ('business_name','address','whatsapp','phone','email',
+                 'invoice_footer','bank_info','default_paper');
+
+  return jsonb_build_object(
+    'no', v_invoice.no,
+    'issue_date', v_invoice.issue_date,
+    'due_date', v_invoice.due_date,
+    'discount', v_invoice.discount,
+    'status', v_invoice.status,
+    'notes', v_invoice.notes,
+    'client_name', coalesce(v_client_name, ''),
+    'items', v_items,
+    'items_total', v_total,
+    'total', greatest(v_total - v_invoice.discount, 0),
+    'paid', v_paid,
+    'remaining', greatest(v_total - v_invoice.discount - v_paid, 0),
+    'settings', v_settings
+  );
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.get_public_invoice(text) from public;
+grant execute on function public.get_public_invoice(text) to anon, authenticated;
+
+-- ============================================================
+-- KEAMANAN (RLS) — tabel baru saja; policy existing tidak disentuh
+-- ============================================================
+alter table public.profiles      enable row level security;
+alter table public.products      enable row level security;
+alter table public.work_records  enable row level security;
+alter table public.invoices      enable row level security;
+alter table public.invoice_items enable row level security;
+alter table public.payments      enable row level security;
+alter table public.services      enable row level security;
+alter table public.app_settings  enable row level security;
+
+-- Operasional: pengguna login boleh baca/tulis.
+drop policy if exists "gtg_kerja_login" on public.products;
+create policy "gtg_kerja_login" on public.products
+  for all to authenticated using (true) with check (true);
+
+drop policy if exists "gtg_kerja_login" on public.work_records;
+create policy "gtg_kerja_login" on public.work_records
+  for all to authenticated using (true) with check (true);
+
+drop policy if exists "gtg_kerja_login" on public.invoices;
+create policy "gtg_kerja_login" on public.invoices
+  for all to authenticated using (true) with check (true);
+
+drop policy if exists "gtg_kerja_login" on public.invoice_items;
+create policy "gtg_kerja_login" on public.invoice_items
+  for all to authenticated using (true) with check (true);
+
+drop policy if exists "gtg_kerja_login" on public.payments;
+create policy "gtg_kerja_login" on public.payments
+  for all to authenticated using (true) with check (true);
+
+drop policy if exists "gtg_kerja_login" on public.services;
+create policy "gtg_kerja_login" on public.services
+  for all to authenticated using (true) with check (true);
+
+-- Profil: semua pengguna login boleh membaca; hanya admin mengubah.
+drop policy if exists "gtg_kerja_profiles_baca" on public.profiles;
+create policy "gtg_kerja_profiles_baca" on public.profiles
+  for select to authenticated using (true);
+
+drop policy if exists "gtg_kerja_profiles_admin" on public.profiles;
+create policy "gtg_kerja_profiles_admin" on public.profiles
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "gtg_kerja_profiles_admin_insert" on public.profiles;
+create policy "gtg_kerja_profiles_admin_insert" on public.profiles
+  for insert to authenticated with check (public.is_admin());
+
+drop policy if exists "gtg_kerja_profiles_admin_delete" on public.profiles;
+create policy "gtg_kerja_profiles_admin_delete" on public.profiles
+  for delete to authenticated using (public.is_admin());
+
+-- Pengaturan: pengguna login boleh membaca; hanya admin mengubah.
+drop policy if exists "gtg_kerja_settings_baca" on public.app_settings;
+create policy "gtg_kerja_settings_baca" on public.app_settings
+  for select to authenticated using (true);
+
+drop policy if exists "gtg_kerja_settings_admin" on public.app_settings;
+create policy "gtg_kerja_settings_admin" on public.app_settings
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- ---------- Seed: daftar harga layanan (idempotent) ----------
+insert into public.services (name, price, sort_order)
+select v.name, v.price, v.sort_order
+from (values
+  ('Instal Ulang Basic', 50000, 1),
+  ('Instal Ulang Standar', 100000, 2),
+  ('Instal Ulang Lengkap', 150000, 3),
+  ('Add-on Software Design', 50000, 4),
+  ('Home Service (> 6 km)', 25000, 5)
+) as v(name, price, sort_order)
+where not exists (select 1 from public.services s where s.name = v.name);
+
+-- ---------- Seed: pengaturan usaha (idempotent) ----------
+insert into public.app_settings (key, value) values
+  ('business_name', 'GTG COMPUTER'),
+  ('address', 'Jl. Bima Sena, Badung, Bali'),
+  ('whatsapp', '0856-1630-990'),
+  ('phone', '085738127969'),
+  ('email', 'admin@gtgcomputer.my.id'),
+  ('invoice_footer', 'Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal nota.'),
+  ('bank_info', ''),
+  ('default_paper', 'A5')
+on conflict (key) do nothing;
+
+-- ============================================================
+-- Setelah SQL ini: daftar akun di aplikasi, lalu jadikan admin:
+--   update public.profiles set role = 'admin'
+--   where email = 'email-anda@contoh.com';
+-- ============================================================
