@@ -33,6 +33,16 @@ export function formatDateId(iso: string | null | undefined): string {
 export function formatRp(n: number): string {
   return "Rp" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
+/** Format ringkas untuk sumbu grafik: Rp500 rb, Rp1,2 jt, Rp3,4 M. */
+export function formatRpSingkat(n: number): string {
+  const v = Math.abs(n || 0);
+  const trim = (x: number) => x.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+  if (v >= 1e9) return `Rp${trim(n / 1e9)} M`;
+  if (v >= 1e6) return `Rp${trim(n / 1e6)} jt`;
+  if (v >= 1e3) return `Rp${trim(n / 1e3)} rb`;
+  return formatRp(n);
+}
+export const BULAN_SINGKAT = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 export function parseNum(v: string): number {
   const n = Number(String(v).replace(/[^\d.-]/g, ""));
   return isNaN(n) ? 0 : n;
