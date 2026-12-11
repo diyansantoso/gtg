@@ -42,7 +42,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (ready && !user) router.replace("/login");
   }, [ready, user, router]);
 
-  if (!ready) return <div className="flex min-h-screen items-center justify-center text-slate-500">Memuat GTG Kerja…</div>;
+  if (!ready) return <div className="flex min-h-screen items-center justify-center text-slate-500">Memuat GTG COMPUTER…</div>;
   if (!user) return <div className="flex min-h-screen items-center justify-center text-slate-500">Mengarahkan ke halaman masuk…</div>;
 
   const menus = MENUS.filter((m) => !m.admin || user.role === "admin");
@@ -57,7 +57,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Wrench className="h-6 w-6 text-sky2" />
           </span>
           <span className="leading-tight">
-            <span className="block text-lg font-extrabold">GTG Kerja</span>
+            <span className="block text-lg font-extrabold">GTG COMPUTER</span>
             <span className="block text-[11px] font-semibold tracking-wide text-slate-300">CATATAN KERJA &amp; NOTA</span>
           </span>
         </div>
@@ -87,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy-700 text-white">
               <Wrench className="h-5 w-5" />
             </span>
-            <span className="font-extrabold text-navy-700">GTG Kerja</span>
+            <span className="font-extrabold text-navy-700">GTG COMPUTER</span>
           </span>
           <span className="max-w-[45%] truncate text-xs font-semibold text-slate-500">{user.name} · {user.role === "admin" ? "Admin" : "Teknisi"}</span>
         </div>

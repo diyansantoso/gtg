@@ -3,7 +3,7 @@ import "./globals.css";
 import { StoreProvider } from "../lib/store";
 
 export const metadata: Metadata = {
-  title: "GTG Kerja — Catatan Pekerjaan & Nota GTG Computer",
+  title: "GTG COMPUTER — Catatan Pekerjaan & Nota",
   description: "Aplikasi catatan pekerjaan harian dan nota digital GTG Computer.",
 };
 

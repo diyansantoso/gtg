@@ -195,7 +195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const fresh = await loadSupabase();
       if (!fresh) return { ok: false, error: "Gagal memuat data." };
       const profile = fresh.profiles.find((p) => p.id === data.user!.id);
-      if (!profile) { await sb.auth.signOut(); return { ok: false, error: "Profil pengguna belum ada. Jalankan SQL skema GTG Kerja, lalu coba lagi." }; }
+      if (!profile) { await sb.auth.signOut(); return { ok: false, error: "Profil pengguna belum ada. Jalankan SQL skema GTG COMPUTER, lalu coba lagi." }; }
       if (!profile.is_active) { await sb.auth.signOut(); return { ok: false, error: "Akun ini nonaktif. Hubungi admin." }; }
       setDb(fresh);
       setUser(profile);

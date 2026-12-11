@@ -1,4 +1,4 @@
-# PRD — GTG Kerja: Website Catatan Pekerjaan Harian & Nota Digital
+# PRD — GTG COMPUTER: Website Catatan Pekerjaan Harian & Nota Digital
 
 **Product Requirements Document**
 Versi: 1.0 (Draft untuk persetujuan)
@@ -10,7 +10,7 @@ Status: Disetujui Diyan 11 Desember 2026 — pembangunan Fase 1 dimulai (keputus
 
 ## 1. Ringkasan Eksekutif
 
-**GTG Kerja** adalah aplikasi web untuk mencatat pekerjaan harian GTG Computer dan membuat nota (invoice) profesional yang dapat dicetak ukuran **A4 atau A5**, diunduh sebagai PDF, dan **dibagikan ke pelanggan melalui tautan online** (termasuk kirim via WhatsApp). Aplikasi dilengkapi pengelolaan data **pelanggan** dan **pengguna** (tambah, edit, nonaktifkan), dashboard ringkasan harian, dan laporan pendapatan sederhana.
+**GTG COMPUTER** adalah aplikasi web untuk mencatat pekerjaan harian GTG Computer dan membuat nota (invoice) profesional yang dapat dicetak ukuran **A4 atau A5**, diunduh sebagai PDF, dan **dibagikan ke pelanggan melalui tautan online** (termasuk kirim via WhatsApp). Aplikasi dilengkapi pengelolaan data **pelanggan** dan **pengguna** (tambah, edit, nonaktifkan), dashboard ringkasan harian, dan laporan pendapatan sederhana.
 
 Aplikasi dirancang **mobile-first** (nyaman dipakai dari HP di lokasi kerja), responsif untuk tablet dan desktop, berbahasa Indonesia, dan memakai identitas visual GTG Computer yang sudah ada.
 
@@ -30,8 +30,8 @@ Aplikasi ini menyelesaikan kelima masalah tersebut dalam satu tempat yang bisa d
 
 ### Hubungan dengan sistem yang sudah ada
 
-- **Admin GTG Computer** (gtgcomputer.github.io/admin) sudah memiliki data klien, perangkat, tiket, dan log kerja di Supabase. GTG Kerja dirancang agar dapat **memakai project Supabase yang sama** sehingga data pelanggan menyatu dan tidak dobel (lihat rekomendasi di Bab 10).
-- **Rencana POS/Kasir** (RPD 11 Oktober 2026, sudah disetujui) adalah sistem yang lebih besar (kasir, stok, pembelian). GTG Kerja adalah **subset yang paling dibutuhkan sekarang** (catatan kerja + nota) dan dibangun dengan model data yang selaras, sehingga menjadi fondasi — bukan pekerjaan yang terbuang — bila POS dibangun kemudian.
+- **Admin GTG Computer** (gtgcomputer.github.io/admin) sudah memiliki data klien, perangkat, tiket, dan log kerja di Supabase. GTG COMPUTER dirancang agar dapat **memakai project Supabase yang sama** sehingga data pelanggan menyatu dan tidak dobel (lihat rekomendasi di Bab 10).
+- **Rencana POS/Kasir** (RPD 11 Oktober 2026, sudah disetujui) adalah sistem yang lebih besar (kasir, stok, pembelian). GTG COMPUTER adalah **subset yang paling dibutuhkan sekarang** (catatan kerja + nota) dan dibangun dengan model data yang selaras, sehingga menjadi fondasi — bukan pekerjaan yang terbuang — bila POS dibangun kemudian.
 
 ## 3. Tujuan & Indikator Keberhasilan
 
@@ -246,7 +246,7 @@ Catatan jadwal: Tahap 1–2 dapat selesai pada hari yang sama bila persetujuan T
 
 ## 14. Keputusan yang Membutuhkan Persetujuan
 
-1. **Nama aplikasi**: ✅ diputuskan **GTG Kerja** (11 Desember 2026).
+1. **Nama aplikasi**: awalnya GTG Kerja, diganti Diyan menjadi **GTG COMPUTER** (11 Desember 2026).
 2. **Basis data**: ✅ diputuskan Supabase (project GTG Admin yang sudah ada) + ping anti-pause otomatis (11 Desember 2026).
 3. **Domain**: ✅ diputuskan `it.gtg.my.id` (11 Desember 2026).
 4. **Pengguna awal**: ✅ Diyan sendiri sebagai Admin; teknisi ditambah kemudian lewat menu Pengguna.

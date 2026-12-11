@@ -1,4 +1,4 @@
-# GTG Kerja
+# GTG COMPUTER
 
 Aplikasi web **catatan pekerjaan harian + nota digital** untuk GTG Computer:
 catat pekerjaan, kelola pelanggan & katalog produk, buat nota bernomor otomatis
@@ -35,7 +35,7 @@ kredensial Supabase.
    SQL Editor → New query → tempel seluruh isi
    [`supabase/schema.sql`](supabase/schema.sql) → Run.
    Skema ini aditif & idempoten: tidak mengubah tabel/panel admin existing,
-   hanya menambah tabel GTG Kerja dan kolom `clients.is_active`.
+   hanya menambah tabel GTG COMPUTER dan kolom `clients.is_active`.
 2. **Deploy Vercel** — import repo `diyansantoso/gtg` di Vercel
    (framework Next.js terdeteksi otomatis).
 3. **Isi 3 Environment Variable** di Vercel sebelum/sesudah deploy pertama
@@ -67,7 +67,7 @@ kredensial Supabase.
 
 ## Keamanan
 
-- Row Level Security aktif di semua tabel GTG Kerja; hanya pengguna login
+- Row Level Security aktif di semua tabel GTG COMPUTER; hanya pengguna login
   yang dapat mengakses data operasional. Profil & pengaturan hanya dapat
   diubah Admin.
 - Nota publik hanya dapat dibaca lewat fungsi RPC `get_public_invoice`

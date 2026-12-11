@@ -1,5 +1,5 @@
 -- ============================================================
--- GTG Kerja — skema tambahan di project Supabase GTG Admin
+-- GTG COMPUTER — skema tambahan di project Supabase GTG Admin
 -- ------------------------------------------------------------
 -- ADITIF & IDEMPOTEN: aman dijalankan berulang. File ini TIDAK
 -- mengubah/menghapus tabel atau policy existing panel admin

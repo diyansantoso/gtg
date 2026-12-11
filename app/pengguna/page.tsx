@@ -85,7 +85,7 @@ export default function PenggunaPage() {
 
   return (
     <Shell>
-      <PageTitle title="Pengguna" subtitle="Akun Admin dan Teknisi yang bisa masuk ke GTG Kerja."
+      <PageTitle title="Pengguna" subtitle="Akun Admin dan Teknisi yang bisa masuk ke GTG COMPUTER."
         action={<Btn onClick={() => setEditing({ role: "teknisi", is_active: true })}><Plus className="h-4 w-4" /> Tambah Pengguna</Btn>} />
       <Card>
         <CardBody className="space-y-3">

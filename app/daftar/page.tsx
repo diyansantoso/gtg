@@ -33,7 +33,7 @@ export default function DaftarPage() {
         <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-navy-700 text-white">
           <Wrench className="h-7 w-7" />
         </span>
-        <h1 className="mt-4 text-2xl font-extrabold text-navy-700">Daftar Akun GTG Kerja</h1>
+        <h1 className="mt-4 text-2xl font-extrabold text-navy-700">Daftar Akun GTG COMPUTER</h1>
         <p className="mt-1 text-sm text-slate-500">Akun baru berperan Teknisi. Admin dapat mengubah peran di menu Pengguna.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
