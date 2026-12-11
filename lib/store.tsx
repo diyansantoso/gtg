@@ -22,7 +22,7 @@ interface Store {
   register: (name: string, email: string, password: string) => Promise<Result>;
   logout: () => Promise<void>;
   reload: () => Promise<void>;
-  saveClient: (c: Partial<Client> & { name: string }) => Promise<Result>;
+  saveClient: (c: Partial<Client> & { name: string }) => Promise<Result & { id?: string }>;
   saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
@@ -239,7 +239,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     if (!row.name) return { ok: false, error: "Nama pelanggan wajib diisi." };
     const { created_at: _c, ...payload } = row;
-    return upsertRow("clients", isDemo ? row : (payload as Client), (d) => ({ ...d, clients: replaceById(d.clients, row) }));
+    const res = await upsertRow("clients", isDemo ? row : (payload as Client), (d) => ({ ...d, clients: replaceById(d.clients, row) }));
+    return { ...res, id: row.id };
   };
 
   const saveProduct: Store["saveProduct"] = async (p) => {

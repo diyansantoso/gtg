@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Package, Plus, Trash2, Wrench } from "lucide-react";
 import { Shell } from "../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls, PageTitle } from "../../../components/ui";
+import { ClientPicker } from "../../../components/ClientPicker";
 import { InvoicePreview, PaperToggle } from "../../../components/InvoicePreview";
 import { useStore } from "../../../lib/store";
 import { PAYMENT_METHODS, type Paper } from "../../../lib/types";
@@ -83,12 +84,7 @@ function NotaBaruInner() {
           <Card>
             <CardHeader title="Data Nota" />
             <CardBody className="space-y-4">
-              <Field label="Pelanggan">
-                <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputCls}>
-                  <option value="">— Tanpa pelanggan —</option>
-                  {db.clients.filter((c) => c.is_active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </Field>
+              <ClientPicker value={clientId} onChange={setClientId} />
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Tanggal terbit"><input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} /></Field>
                 <Field label="Jatuh tempo"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} /></Field>

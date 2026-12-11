@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+import { UserPlus } from "lucide-react";
+import { Btn, ErrorBox, Field, inputCls, Modal } from "./ui";
+import { useStore } from "../lib/store";
+
+/**
+ * Pemilih pelanggan bersama untuk formulir nota & catatan pekerjaan.
+ * Dropdown pelanggan aktif + tombol "+ Pelanggan Baru" yang membuka
+ * modal formulir kecil; pelanggan baru tersimpan lewat store dan
+ * langsung terpilih tanpa pindah halaman.
+ */
+export function ClientPicker({ value, onChange }: { value: string; onChange: (clientId: string) => void }) {
+  const { db, saveClient } = useStore();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [address, setAddress] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Pelanggan lama dengan nama sama persis (peringatan duplikat).
+  const [duplicateId, setDuplicateId] = useState<string | null>(null);
+
+  // Pelanggan aktif + yang sedang terpilih (mis. pelanggan nonaktif
+  // pada catatan lama yang sedang diedit tetap tampil).
+  const options = db.clients.filter((c) => c.is_active || c.id === value);
+  const duplicate = duplicateId ? db.clients.find((c) => c.id === duplicateId) : undefined;
+
+  function openForm() {
+    setName(""); setWhatsapp(""); setAddress(""); setNotes("");
+    setError(""); setDuplicateId(null);
+    setOpen(true);
+  }
+
+  async function save(force = false) {
+    const cleanName = name.trim();
+    if (!cleanName) { setError("Nama pelanggan wajib diisi."); return; }
+    if (!force) {
+      const existing = db.clients.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
+      if (existing) { setDuplicateId(existing.id); setError(""); return; }
+    }
+    setBusy(true); setError("");
+    const res = await saveClient({
+      name: cleanName,
+      whatsapp: whatsapp.trim() || null,
+      address: address.trim() || null,
+      notes: notes.trim() || null,
+    });
+    setBusy(false);
+    if (!res.ok || !res.id) { setError(res.error || "Gagal menyimpan pelanggan."); return; }
+    onChange(res.id);
+    setOpen(false);
+  }
+
+  function useExisting() {
+    if (!duplicate) return;
+    onChange(duplicate.id);
+    setOpen(false);
+  }
+
+  return (
+    <Field label="Pelanggan">
+      <div className="flex gap-2">
+        <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} min-w-0 flex-1`} aria-label="Pilih pelanggan">
+          <option value="">— Tanpa pelanggan —</option>
+          {options.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : " (nonaktif)"}</option>)}
+        </select>
+        <Btn variant="outline" onClick={openForm} className="shrink-0 whitespace-nowrap px-3">
+          <UserPlus className="h-4 w-4 text-brand" /> Pelanggan Baru
+        </Btn>
+      </div>
+
+      {open && (
+        <Modal title="Tambah Pelanggan Baru" onClose={() => setOpen(false)}>
+          <div className="space-y-4" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") { e.preventDefault(); void save(); } }}>
+            <Field label="Nama pelanggan *">
+              <input autoFocus value={name} onChange={(e) => { setName(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. Pak Made Wirawan" />
+            </Field>
+            <Field label="WhatsApp (opsional)">
+              <input inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={inputCls} placeholder="cth. 081234567890" />
+            </Field>
+            <Field label="Alamat (opsional)">
+              <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} placeholder="Alamat pelanggan" />
+            </Field>
+            <Field label="Catatan (opsional)">
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan tentang pelanggan ini" />
+            </Field>
+
+            {duplicate && (
+              <div className="space-y-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <p>Pelanggan bernama <b>“{duplicate.name}”</b> sudah ada{duplicate.is_active ? "" : " (status nonaktif)"}. Pakai yang sudah ada, atau tetap simpan sebagai pelanggan baru?</p>
+                <div className="flex flex-wrap gap-2">
+                  <Btn variant="navy" onClick={useExisting} className="px-3 py-2">Pakai yang Sudah Ada</Btn>
+                  <Btn variant="outline" disabled={busy} onClick={() => void save(true)} className="px-3 py-2">{busy ? "Menyimpan…" : "Tetap Simpan Baru"}</Btn>
+                </div>
+              </div>
+            )}
+
+            <ErrorBox text={error} />
+            <div className="flex gap-2">
+              <Btn variant="navy" disabled={busy} onClick={() => void save()} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>
+              <Btn variant="outline" onClick={() => setOpen(false)}>Batal</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </Field>
+  );
+}

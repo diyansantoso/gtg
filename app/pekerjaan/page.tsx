@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle, StatusBadge } from "../../components/ui";
+import { ClientPicker } from "../../components/ClientPicker";
 import { useStore } from "../../lib/store";
 import { JOB_TYPES, PAYMENT_METHODS, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { addDaysISO, formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
@@ -127,12 +128,8 @@ function PekerjaanInner() {
                 </select>
               </Field>
             </div>
-            <Field label="Pelanggan">
-              <select value={editing.client_id || ""} onChange={(e) => setEditing({ ...editing, client_id: e.target.value || null })} className={inputCls}>
-                <option value="">— Tanpa pelanggan —</option>
-                {db.clients.filter((c) => c.is_active || c.id === editing.client_id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </Field>
+            <ClientPicker value={editing.client_id || ""}
+              onChange={(id) => setEditing((prev) => (prev ? { ...prev, client_id: id || null } : prev))} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="Jenis pekerjaan">
                 <select value={editing.job_type || JOB_TYPES[0]} onChange={(e) => setEditing({ ...editing, job_type: e.target.value })} className={inputCls}>
