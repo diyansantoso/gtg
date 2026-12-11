@@ -237,7 +237,7 @@ function JadwalInner() {
       )}>
         <div className="flex gap-3">
           <div className={cx(
-            "flex w-[4.5rem] shrink-0 flex-col items-center justify-center rounded-2xl px-2 py-3 text-center text-white",
+            "flex w-16 shrink-0 flex-col items-center justify-center rounded-2xl px-1.5 py-3 text-center text-white sm:w-[4.5rem] sm:px-2",
             isOverdue ? "bg-gradient-to-br from-red-600 to-orange-500"
               : s.status === "selesai" ? "bg-gradient-to-br from-emerald-600 to-teal-500"
               : s.status === "batal" ? "bg-gradient-to-br from-slate-400 to-slate-500"
@@ -252,7 +252,7 @@ function JadwalInner() {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="min-w-0 font-extrabold leading-snug text-navy-700 dark:text-slate-50">{s.title}</h3>
+              <h3 className="min-w-0 flex-1 break-words font-extrabold leading-snug text-navy-700 dark:text-slate-50">{s.title}</h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
                 {isOverdue && <span className="inline-flex rounded-full bg-red-100 dark:bg-red-950/60 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-300">Terlewat</span>}
                 <StatusBadge status={s.status} />
@@ -260,10 +260,10 @@ function JadwalInner() {
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatDateLongId(s.scheduled_date)}</span>
-              <span className="inline-flex items-center gap-1"><User className="h-3.5 w-3.5" />{client?.name || "Tanpa pelanggan"}</span>
-              {s.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{s.location}</span>}
+              <span className="inline-flex min-w-0 items-center gap-1"><User className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{client?.name || "Tanpa pelanggan"}</span></span>
+              {s.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{s.location}</span></span>}
             </p>
-            {s.description && <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}
+            {s.description && <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}
 
             <div className="mt-3 flex flex-wrap gap-2">
               {s.status === "terjadwal" && (
@@ -360,13 +360,13 @@ function JadwalInner() {
               <Copy className="h-4 w-4" /> {copied ? "SQL Tersalin" : "Salin SQL Jadwal"}
             </Btn>
           </div>
-          <pre className="mt-3 max-h-56 overflow-auto rounded-2xl bg-navy-900 p-4 text-[11px] leading-relaxed text-slate-100">{SQL_JADWAL}</pre>
+          <pre className="mt-3 max-h-56 max-w-full overflow-auto rounded-2xl bg-navy-900 p-4 text-[11px] leading-relaxed text-slate-100">{SQL_JADWAL}</pre>
         </div>
       )}
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         {summary.map((k) => (
-          <div key={k.label} className="rise-in rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
+          <div key={k.label} className="rise-in min-w-0 rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
             <span className={cx("flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft", k.grad)}>
               <k.icon className="h-5 w-5" />
             </span>
@@ -393,9 +393,9 @@ function JadwalInner() {
 
       <ErrorBox text={actionError} />
 
-      <div className="mt-4 grid items-start gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="mt-4 grid items-start gap-5 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* Agenda (pertama di HP) */}
-        <div className="order-1 space-y-6 lg:order-2">
+        <div className="order-1 min-w-0 space-y-6 md:order-2">
           {agendaEmpty && !schedulesError && (
             <div className="flex flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-navy-50 to-sky2/10 dark:from-navy-800/60 dark:to-sky2/5 px-5 py-10 text-center">
               <CalendarClock className="h-10 w-10 text-brand" />
@@ -439,7 +439,7 @@ function JadwalInner() {
         </div>
 
         {/* Kalender mini */}
-        <aside className="order-2 lg:order-1 lg:sticky lg:top-5">
+        <aside className="order-2 mx-auto w-full max-w-md min-w-0 md:order-1 md:max-w-none md:sticky md:top-24">
           <div className="rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
             <div className="mb-3 flex items-center justify-between gap-2">
               <button type="button" aria-label="Bulan sebelumnya" onClick={() => moveMonth(-1)}

@@ -41,7 +41,7 @@ export default function JasaPage() {
       <PageTitle title="Jasa" subtitle="Katalog jasa & daftar harga untuk dipilih saat membuat invoice."
         action={<Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Jasa</Btn>} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
-        <label className="relative flex-1">
+        <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / kategori jasa…" className={`${inputCls} pl-9`} />
         </label>
@@ -55,16 +55,16 @@ export default function JasaPage() {
         </label>
       </div>
       <ErrorBox text={error} />
-      <div className={cx("grid gap-3 sm:grid-cols-2 xl:grid-cols-3", error && "mt-4")}>
+      <div className={cx("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", error && "mt-4")}>
         {rows.map((s) => (
           <Card key={s.id} className="transition duration-300 hover:-translate-y-0.5 hover:shadow-lift dark:hover:shadow-card-dark">
             <CardBody>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-bold text-navy-700 dark:text-slate-50">{s.name}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{s.category}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-bold text-navy-700 dark:text-slate-50">{s.name}</p>
+                  <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">{s.category}</p>
                 </div>
-                <span className={cx("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold",
+                <span className={cx("shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold",
                   s.is_active ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400")}>
                   {s.is_active ? "Aktif" : "Nonaktif"}
                 </span>

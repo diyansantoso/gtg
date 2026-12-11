@@ -98,7 +98,7 @@ function ItemsTable({ data, variant }: { data: InvoiceViewData; variant: Invoice
     "border-b border-slate-100 align-top";
   const cellPad = variant === "minimalis" ? "px-2 py-3.5" : "px-3 py-2.5";
   return (
-    <table className="w-full text-sm">
+    <table className="invoice-items w-full text-sm">
       <thead>
         <tr className={headCls} style={variant === "premium" ? { borderBottom: `2px solid ${GOLD}` } : undefined}>
           <th className={`${variant === "klasik" ? "rounded-l-lg " : ""}${headCell}`}>Deskripsi</th>
@@ -130,7 +130,7 @@ function TotalsBlock({ ctx, variant }: { ctx: Ctx; variant: InvoiceTemplate }) {
   if (variant === "modern") {
     return (
       <div
-        className="w-60 shrink-0 rounded-2xl p-4 text-white shadow-card"
+        className="invoice-totals w-60 shrink-0 rounded-2xl p-4 text-white shadow-card"
         style={{ background: "linear-gradient(135deg,#142B4A 0%,#2563EB 62%,#38BDF8 130%)", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
       >
         <div className="flex justify-between text-sm text-white/80"><span>Subtotal</span><span>{formatRp(itemsTotal)}</span></div>
@@ -148,7 +148,7 @@ function TotalsBlock({ ctx, variant }: { ctx: Ctx; variant: InvoiceTemplate }) {
   }
   if (variant === "minimalis") {
     return (
-      <div className="w-56 shrink-0 text-sm">
+      <div className="invoice-totals w-56 shrink-0 text-sm">
         <div className="flex justify-between py-1 text-slate-500"><span className="text-[11px] font-bold uppercase tracking-[0.18em]">Subtotal</span><span>{formatRp(itemsTotal)}</span></div>
         {data.discount > 0 && (
           <div className="flex justify-between py-1 text-slate-500"><span className="text-[11px] font-bold uppercase tracking-[0.18em]">Diskon</span><span>-{formatRp(data.discount)}</span></div>
@@ -164,7 +164,7 @@ function TotalsBlock({ ctx, variant }: { ctx: Ctx; variant: InvoiceTemplate }) {
   }
   const premium = variant === "premium";
   return (
-    <table className={`${premium ? "w-44" : "w-56"} shrink-0 text-sm`}>
+    <table className={`${premium ? "invoice-totals-premium w-44" : "invoice-totals w-56"} shrink-0 text-sm`}>
       <tbody>
         <tr><td className="py-1 text-slate-500">Subtotal</td><td className="py-1 text-right">{formatRp(itemsTotal)}</td></tr>
         {data.discount > 0 && <tr><td className="py-1 text-slate-500">Diskon</td><td className="py-1 text-right">-{formatRp(data.discount)}</td></tr>}
@@ -195,10 +195,10 @@ function InvoiceFooter({ ctx, variant, includeBank = true }: { ctx: Ctx; variant
   const { data, settings, stamp, paper } = ctx;
   return (
     <div
-      className="relative mt-4 flex items-end justify-between gap-4"
+      className="invoice-footer relative mt-4 flex items-end justify-between gap-4"
       style={stamp.enabled && stamp.layer === "depan" ? { minHeight: Math.max(118, Math.round(stampRenderSize(stamp, paper) * 0.95)) } : undefined}
     >
-      <div className="min-h-[118px] min-w-0 flex-1 text-xs leading-relaxed text-slate-500">
+      <div className="min-h-[118px] min-w-0 flex-1 break-words text-xs leading-relaxed text-slate-500">
         {data.notes && <p className="mb-2 whitespace-pre-line">{data.notes}</p>}
         <p className="whitespace-pre-line">{settings.invoice_footer}</p>
         {includeBank && settings.bank_info && (
@@ -324,7 +324,7 @@ function PremiumTemplate({ ctx }: { ctx: Ctx }) {
   return (
     <div className="flex flex-1 overflow-hidden rounded-[20px] border border-slate-200">
       <aside
-        className="flex w-[32%] shrink-0 flex-col p-5 text-white"
+        className="invoice-premium-side flex w-[32%] shrink-0 flex-col p-5 text-white"
         style={{ background: "linear-gradient(165deg,#0A1829 0%,#142B4A 55%,#1E4A73 130%)", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
       >
         <p className="break-words text-lg font-extrabold leading-tight tracking-tight">{ctx.businessName}</p>
@@ -344,7 +344,7 @@ function PremiumTemplate({ ctx }: { ctx: Ctx }) {
         )}
         <p className="mt-auto pt-8 text-[10px] uppercase tracking-[0.22em] text-white/40">Terima kasih</p>
       </aside>
-      <div className="min-w-0 flex-1 bg-white p-5">
+      <div className="invoice-premium-main min-w-0 flex-1 bg-white p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className={`${ctx.docTitleSize} font-extrabold tracking-[0.14em] text-navy-700`}>{ctx.docTitle}</p>

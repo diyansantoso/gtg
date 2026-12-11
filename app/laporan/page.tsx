@@ -44,7 +44,7 @@ const tglSingkat = (iso: string) => {
 function GlassCard({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <section className={cx(
-      "rise-in rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl",
+      "rise-in min-w-0 rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl",
       className
     )}>
       {children}
@@ -255,7 +255,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
           <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Cek Pemasukan</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">Pemasukan (pembayaran masuk) pada hari, minggu, atau bulan tertentu.</p>
         </div>
-        <div className="inline-flex rounded-full border border-white/70 bg-white/70 dark:bg-slate-800/60 p-1 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl" role="tablist" aria-label="Mode cek pemasukan">
+        <div className="inline-flex max-w-full rounded-full border border-white/70 bg-white/70 dark:bg-slate-800/60 p-1 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl" role="tablist" aria-label="Mode cek pemasukan">
           {(Object.keys(CEK_MODE_LABEL) as CekMode[]).map((m) => (
             <button
               key={m}
@@ -263,7 +263,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
               aria-selected={mode === m}
               onClick={() => setMode(m)}
               className={cx(
-                "rounded-full px-4 py-2 text-sm font-bold transition",
+                "rounded-full px-3.5 py-2 text-sm font-bold transition sm:px-4",
                 mode === m
                   ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
                   : "text-slate-500 dark:text-slate-400 hover:text-navy-700"
@@ -328,7 +328,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
       </div>
 
       {/* Kartu hasil */}
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         {kartuHasil.map((k) => (
           <div key={k.label} className="rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
             <div className="flex items-start justify-between gap-2">
@@ -367,7 +367,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                 const jam = jamDari(p.created_at);
                 const isi = (
                   <>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate font-bold text-navy-700 dark:text-slate-50">{inv ? clientName(inv.client_id) : "Tanpa nama"}</p>
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                         {inv && <span className="font-mono font-bold text-brand">{invoiceNoLabel(inv.no)}</span>}
@@ -376,7 +376,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                         {p.note ? <span className="italic">“{p.note}”</span> : null}
                       </p>
                     </div>
-                    <p className="shrink-0 font-extrabold text-emerald-600 dark:text-emerald-400">+{formatRp(p.amount)}</p>
+                    <p className="shrink-0 whitespace-nowrap font-extrabold text-emerald-600 dark:text-emerald-400">+{formatRp(p.amount)}</p>
                   </>
                 );
                 const rowCls = "flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-3 last:border-0";
@@ -636,9 +636,9 @@ export default function LaporanPage() {
         <div className="relative">
           <PageTitle title="Laporan" subtitle="Pendapatan, invoice, pekerjaan, dan piutang GTG COMPUTER."
             action={
-              <div className="flex gap-2">
-                <Btn variant="outline" onClick={exportWork}><Download className="h-4 w-4" /> CSV Pekerjaan</Btn>
-                <Btn variant="outline" onClick={exportInvoices}><Download className="h-4 w-4" /> CSV Invoice</Btn>
+              <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
+                <Btn variant="outline" onClick={exportWork} className="whitespace-nowrap px-2 text-xs sm:px-4 sm:text-sm"><Download className="h-4 w-4 shrink-0" /> CSV Pekerjaan</Btn>
+                <Btn variant="outline" onClick={exportInvoices} className="whitespace-nowrap px-2 text-xs sm:px-4 sm:text-sm"><Download className="h-4 w-4 shrink-0" /> CSV Invoice</Btn>
               </div>
             } />
 
@@ -646,7 +646,7 @@ export default function LaporanPage() {
 
           {/* Tab periode */}
           <div className="mb-2 flex flex-wrap items-center gap-3">
-            <div className="inline-flex max-w-full rounded-full border border-white/70 bg-white/70 dark:bg-slate-800/60 p-1 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl" role="tablist" aria-label="Periode laporan">
+            <div className="grid w-full max-w-full grid-cols-4 rounded-full border border-white/70 bg-white/70 dark:bg-slate-800/60 p-1 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl sm:inline-flex sm:w-auto" role="tablist" aria-label="Periode laporan">
               {(Object.keys(PERIODE_LABEL) as Periode[]).map((p) => (
                 <button
                   key={p}
@@ -654,7 +654,7 @@ export default function LaporanPage() {
                   aria-selected={periode === p}
                   onClick={() => setPeriode(p)}
                   className={cx(
-                    "rounded-full px-3.5 py-2 text-sm font-bold transition sm:px-5",
+                    "min-w-0 rounded-full px-1 py-2 text-[13px] font-bold transition sm:px-5 sm:text-sm",
                     periode === p
                       ? "bg-gradient-to-r from-navy-700 via-brand to-sky2 text-white shadow-soft"
                       : "text-slate-500 dark:text-slate-400 hover:text-navy-700"
@@ -673,7 +673,7 @@ export default function LaporanPage() {
           </p>
 
           {/* Kartu ringkasan */}
-          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
             {kartu.map((k) => (
               <GlassCard key={k.label} className="p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
@@ -700,14 +700,14 @@ export default function LaporanPage() {
                   {" "}Sentuh grafik untuk rincian.
                 </p>
               </div>
-              <div className="inline-flex rounded-full bg-navy-50 dark:bg-navy-800/60 p-1" role="group" aria-label="Metrik grafik">
+              <div className="grid w-full grid-cols-3 rounded-full bg-navy-50 dark:bg-navy-800/60 p-1 sm:inline-flex sm:w-auto" role="group" aria-label="Metrik grafik">
                 {(Object.keys(METRIK_LABEL) as Metrik[]).map((m) => (
                   <button
                     key={m}
                     onClick={() => setMetrik(m)}
                     aria-pressed={metrik === m}
                     className={cx(
-                      "rounded-full px-3 py-1.5 text-xs font-bold transition sm:text-sm",
+                      "min-w-0 rounded-full px-1.5 py-1.5 text-xs font-bold transition sm:px-3 sm:text-sm",
                       metrik === m ? "bg-white dark:bg-slate-900 text-navy-700 dark:text-slate-50 shadow-card" : "text-slate-500 dark:text-slate-400 hover:text-navy-700"
                     )}
                   >
@@ -783,20 +783,20 @@ export default function LaporanPage() {
                 <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Piutang (Invoice Belum Lunas)</h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">Invoice DP dan belum lunas, terlama di atas.</p>
               </div>
-              <span className="rounded-full bg-red-100 dark:bg-red-950/60 px-3 py-1 text-sm font-extrabold text-red-700 dark:text-red-300">
+              <span className="whitespace-nowrap rounded-full bg-red-100 dark:bg-red-950/60 px-3 py-1 text-sm font-extrabold text-red-700 dark:text-red-300">
                 Total sisa {formatRp(piutang.reduce((s, x) => s + x.sum.remaining, 0))}
               </span>
             </div>
             <div className="space-y-3">
               {piutang.map(({ inv, sum }) => (
-                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3 last:border-0 last:pb-0 hover:opacity-80">
-                  <div className="min-w-0">
+                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="block min-w-0 border-b border-slate-100 dark:border-slate-800 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+                  <div className="flex items-baseline justify-between gap-3">
                     <p className="font-mono font-bold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · terbit {formatDateId(inv.issue_date)} · umur {ageDays(inv.issue_date)} hari{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
+                    <p className="shrink-0 whitespace-nowrap font-extrabold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <p className="min-w-0 break-words text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · terbit {formatDateId(inv.issue_date)} · umur {ageDays(inv.issue_date)} hari{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
                     <StatusBadge status={sum.status} />
-                    <p className="mt-1 font-extrabold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</p>
                   </div>
                 </Link>
               ))}

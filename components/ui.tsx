@@ -5,7 +5,7 @@ import { Inbox, TriangleAlert, X } from "lucide-react";
 import { cx, STATUS_LABEL } from "../lib/utils";
 
 export const inputCls =
-  "min-h-[44px] w-full rounded-2xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-[inset_0_1px_2px_rgba(20,43,74,0.04)] outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-brand/25";
+  "min-h-[44px] w-full min-w-0 rounded-2xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-[inset_0_1px_2px_rgba(20,43,74,0.04)] outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-brand/25";
 export const labelCls = "mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200";
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
@@ -18,22 +18,22 @@ export function Card({ children, className }: { children: ReactNode; className?:
 }
 export function CardHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 dark:border-slate-800 sm:px-5">
+      <div className="min-w-0 flex-1">
         <h2 className="text-base font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{title}</h2>
         {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
 export function CardBody({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("px-5 py-4", className)}>{children}</div>;
+  return <div className={cx("min-w-0 px-4 py-4 sm:px-5", className)}>{children}</div>;
 }
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
     <div className="mb-5 flex min-w-0 flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 basis-56">
         <h1 className="text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
       </div>
@@ -86,7 +86,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden" role="dialog" aria-modal="true" onClick={onClose}>
       <div
-        className="max-h-[92dvh] w-full max-w-lg animate-sheet-up overflow-y-auto rounded-t-[28px] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift dark:bg-slate-900 dark:shadow-card-dark sm:animate-pop-in sm:rounded-[28px] sm:pb-5"
+        className="max-h-[92dvh] w-full min-w-0 max-w-lg animate-sheet-up overflow-y-auto rounded-t-[28px] bg-white p-4 sm:max-w-xl sm:p-6 md:max-w-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift dark:bg-slate-900 dark:shadow-card-dark sm:animate-pop-in sm:rounded-[28px] sm:pb-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700 sm:hidden" aria-hidden />
@@ -104,7 +104,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 export function Empty({ text }: { text: string }) {
   return (
-    <div className="flex flex-col items-center px-4 py-10 text-center">
+    <div className="col-span-full flex flex-col items-center px-4 py-10 text-center">
       <span className="flex h-14 w-14 items-center justify-center rounded-full bg-aurora-soft text-brand dark:text-sky2">
         <Inbox className="h-7 w-7" />
       </span>
@@ -122,7 +122,7 @@ export function ErrorBox({ text }: { text: string }) {
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label className={labelCls}>{label}</label>
       {children}
     </div>

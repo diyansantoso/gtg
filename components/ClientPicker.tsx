@@ -62,7 +62,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
 
   return (
     <Field label="Pelanggan">
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
         <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} min-w-0 flex-1`} aria-label="Pilih pelanggan">
           <option value="">— Tanpa pelanggan —</option>
           {options.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : " (nonaktif)"}</option>)}

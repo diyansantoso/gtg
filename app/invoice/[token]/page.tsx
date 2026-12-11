@@ -83,9 +83,9 @@ export default function NotaPublikPage() {
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
             <PaperToggle paper={paper} setPaper={setPaper} />
-            <div className="flex gap-2">
-              <Btn variant="navy" onClick={() => window.print()}><Printer className="h-4 w-4" /> Cetak {paper}</Btn>
-              <Btn variant="outline" onClick={() => window.print()}><Download className="h-4 w-4" /> Unduh PDF</Btn>
+            <div className="flex flex-1 gap-2 sm:flex-none">
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak {paper}</Btn>
+              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
             </div>
           </div>
           <InvoicePreview data={data} settings={settings} paper={paper} />

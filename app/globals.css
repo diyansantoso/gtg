@@ -61,6 +61,19 @@ body {
   .invoice-sheet { padding: 18px; }
   .invoice-a4, .invoice-a5 { min-height: 0; }
 }
+/* Layar HP saja (bukan cetak): blok total & panel Premium diperkecil
+   agar pratinjau muat tanpa terpotong; hasil cetak tidak berubah. */
+@media screen and (max-width: 640px) {
+  .invoice-sheet .invoice-totals { width: 168px; }
+  .invoice-sheet .invoice-totals-premium { width: 118px; }
+  .invoice-sheet .invoice-footer { gap: 12px; }
+  .invoice-sheet .invoice-premium-side { width: 28%; padding: 12px; }
+  .invoice-sheet .invoice-premium-main { padding: 12px; }
+  /* Jangkar cap "kiri" berbasis lebar total keluar lembar di HP sempit;
+     di layar HP cap ditempel ke tepi kiri area kaki agar utuh terlihat. */
+  .invoice-sheet .invoice-stamp-front[data-position="kiri"] { left: 0; right: auto !important; }
+  .invoice-sheet .invoice-items th, .invoice-sheet .invoice-items td { padding-left: 6px; padding-right: 6px; }
+}
 
 /* Cetak: hanya invoice yang tercetak */
 @media print {

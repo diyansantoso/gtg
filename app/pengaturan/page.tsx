@@ -264,7 +264,7 @@ export default function PengaturanPage() {
   return (
     <Shell>
       <PageTitle title="Pengaturan" subtitle="Profil usaha dan invoice." />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-5 md:grid-cols-2">
         <Card>
           <CardHeader title="Profil Usaha & Invoice" />
           <CardBody>
@@ -352,11 +352,11 @@ export default function PengaturanPage() {
                 )}
                 <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
                   <div className="flex items-start justify-between gap-4 border-b-4 border-navy-700 pb-3">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-base font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{form.business_name || "GTG COMPUTER"}</p>
                       <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{form.address || "Jl. Bima Sena, Badung, Bali"}</p>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 text-right">
                       <p className={`${docTitle.length <= 8 ? "text-lg" : docTitle.length <= 12 ? "text-base" : "text-sm"} font-extrabold tracking-wide text-brand`}>{docTitle}</p>
                       <p className="font-mono text-xs font-bold text-navy-700 dark:text-slate-50">{invoiceNoLabel(nextNo)}</p>
                     </div>
@@ -378,7 +378,7 @@ export default function PengaturanPage() {
         <CardHeader title="Template Invoice" subtitle="Tampilan invoice di editor, detail, tautan publik, cetak, dan PDF. Data yang tampil sama, hanya gayanya yang berbeda." />
         <CardBody>
           <form onSubmit={submitTemplate} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" role="group" aria-label="Pilihan template invoice">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="group" aria-label="Pilihan template invoice">
               {INVOICE_TEMPLATE_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
@@ -401,7 +401,7 @@ export default function PengaturanPage() {
               ))}
             </div>
 
-            <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 sm:p-4">
+            <div className="overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 sm:p-4">
               <div className="mx-auto w-fit max-w-full" style={{ zoom: 0.72 } as CSSProperties}>
                 <InvoicePreview
                   data={TEMPLATE_SAMPLE}
@@ -427,7 +427,7 @@ export default function PengaturanPage() {
       <Card className="mt-5">
         <CardHeader title="Cap Stempel Invoice" subtitle="Cap tampil di invoice, tautan publik, cetak, dan PDF. Pratinjau berubah langsung saat diubah." />
         <CardBody>
-          <form onSubmit={submitStamp} className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
+          <form onSubmit={submitStamp} className="grid min-w-0 items-start gap-6 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
             <div>
               <StampInvoiceMock stamp={stamp} />
               <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">

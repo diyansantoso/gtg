@@ -162,7 +162,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className={cx("w-full min-w-0 transition-[padding] duration-300", collapsed ? "lg:pl-20" : "lg:pl-64")}>
         {/* Header lengket (HP + desktop) */}
         <header className="glass sticky top-0 z-40 border-b border-slate-200/70 dark:border-slate-800 print:hidden">
-          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6 md:px-8">
             <span className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-aurora text-white shadow-glow sm:h-10 sm:w-10">
                 <Wrench className="h-5 w-5" />
@@ -189,7 +189,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <ChevronDown className={cx("hidden h-4 w-4 shrink-0 text-slate-400 transition sm:block", userOpen && "rotate-180")} />
                 </button>
                 {userOpen && (
-                  <div role="menu" className="absolute right-0 top-[calc(100%+8px)] w-64 animate-pop-in rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lift dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark">
+                  <div role="menu" className="absolute right-0 top-[calc(100%+8px)] w-64 max-w-[calc(100vw-1.5rem)] animate-pop-in rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lift dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark">
                     <div className="px-3 py-2.5">
                       <p className="truncate text-sm font-extrabold text-navy-700 dark:text-slate-50">{user.name}</p>
                       <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
@@ -217,7 +217,7 @@ export function Shell({ children }: { children: ReactNode }) {
             Mode Demo — data contoh tersimpan di browser ini saja. Isi environment Supabase untuk mode penuh (lihat README).
           </div>
         )}
-        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-7">
+        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-5 sm:px-6 md:px-8 lg:pb-12 lg:pt-7">
           <div key={pathname} className="min-w-0 animate-fade-up">{children}</div>
         </main>
       </div>
@@ -225,15 +225,15 @@ export function Shell({ children }: { children: ReactNode }) {
       {/* Sheet Menu (HP) */}
       {moreOpen && (
         <div className="fixed inset-0 z-50 bg-navy-950/55 backdrop-blur-[2px] lg:hidden print:hidden" onClick={() => setMoreOpen(false)}>
-          <div className="absolute inset-x-0 bottom-0 animate-sheet-up rounded-t-[28px] bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift dark:bg-slate-900"
+          <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-2xl animate-sheet-up rounded-t-[28px] bg-white p-4 sm:p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Menu lainnya">
             <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" aria-hidden />
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-aurora text-sm font-extrabold text-white">{initials(user.name)}</span>
-                <span className="leading-tight">
-                  <span className="block font-extrabold text-navy-700 dark:text-slate-50">{user.name}</span>
-                  <span className="block text-xs text-slate-500 dark:text-slate-400">{roleLabel} · {user.email}</span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate font-extrabold text-navy-700 dark:text-slate-50">{user.name}</span>
+                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{roleLabel} · {user.email}</span>
                 </span>
               </div>
               <button type="button" aria-label="Tutup" onClick={() => setMoreOpen(false)}
@@ -241,7 +241,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {moreMenus.map((m) => {
                 const active = isActive(pathname, m.href);
                 return (
@@ -267,7 +267,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* Navigasi bawah HP */}
       <nav className="glass fixed inset-x-0 bottom-0 z-40 w-full border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] dark:border-slate-800 lg:hidden print:hidden" aria-label="Navigasi bawah">
-        <div className="mx-auto grid w-full max-w-lg grid-cols-5 px-1">
+        <div className="mx-auto grid w-full max-w-lg grid-cols-5 px-1 md:max-w-xl">
           {BOTTOM.map((m) => {
             const active = isActive(pathname, m.href);
             return (

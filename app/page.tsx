@@ -45,7 +45,7 @@ export default function DashboardPage() {
           <Plus className="h-5 w-5 shrink-0" /> <span className="min-w-0">Buat Invoice</span>
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map((s, i) => (
           <Card key={s.label} className="group min-w-0 overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:shadow-lift dark:hover:shadow-card-dark">
             <CardBody className="relative">
@@ -86,7 +86,7 @@ export default function DashboardPage() {
               {upcomingSchedules.map((s) => (
                 <Link key={s.id} href={`/jadwal?tanggal=${s.scheduled_date}`}
                   className="flex items-center gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white/70 dark:bg-slate-800/60 px-3 py-3 transition hover:border-brand/30 hover:shadow-soft">
-                  <span className="flex w-16 shrink-0 flex-col items-center rounded-2xl bg-gradient-to-br from-navy-700 via-brand to-sky2 px-2 py-2.5 text-center text-white">
+                  <span className="flex w-14 shrink-0 flex-col items-center sm:w-16 rounded-2xl bg-gradient-to-br from-navy-700 via-brand to-sky2 px-2 py-2.5 text-center text-white">
                     <span className="text-[10px] font-extrabold uppercase tracking-wide text-white/85">
                       {s.scheduled_date === tomorrow ? "Besok" : dayNameId(s.scheduled_date)}
                     </span>
@@ -105,7 +105,7 @@ export default function DashboardPage() {
                       {s.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{s.location}</span></span>}
                     </span>
                   </span>
-                  <StatusBadge status={s.status} />
+                  <span className="shrink-0"><StatusBadge status={s.status} /></span>
                 </Link>
               ))}
               {upcomingSchedules.length === 0 && (
@@ -123,19 +123,19 @@ export default function DashboardPage() {
         </CardBody>
       </Card>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
         <Card>
           <CardHeader title="Pekerjaan Terbaru" action={<Link href="/pekerjaan" className="text-sm font-bold text-brand hover:underline">Lihat semua</Link>} />
           <CardBody className="space-y-3">
             {db.work.slice(0, 5).map((w) => (
-              <div key={w.id} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
+              <div key={w.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-800 dark:text-slate-100">{w.description}</p>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientName(w.client_id)} · {w.job_type} · {formatDateId(w.work_date)}</p>
+                  <p className="line-clamp-2 break-words font-semibold text-slate-800 dark:text-slate-100">{w.description}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{clientName(w.client_id)} · {w.job_type} · {formatDateId(w.work_date)}</p>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
                   <StatusBadge status={w.status} />
-                  <p className="mt-1 text-sm font-bold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
+                  <p className="shrink-0 whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
                 </div>
               </div>
             ))}
@@ -148,14 +148,14 @@ export default function DashboardPage() {
             {db.invoices.slice(0, 5).map((inv) => {
               const sum = invoiceSummary(db, inv);
               return (
-                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
+                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="block min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
                   <div className="min-w-0">
                     <p className="font-mono font-bold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · {formatDateId(inv.issue_date)}</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · {formatDateId(inv.issue_date)}</p>
                   </div>
-                  <div className="shrink-0 text-right">
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
                     <StatusBadge status={sum.status} />
-                    <p className="mt-1 text-sm font-bold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</p>
+                    <p className="shrink-0 whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</p>
                   </div>
                 </Link>
               );

@@ -88,20 +88,20 @@ export default function PenggunaPage() {
       <PageTitle title="Pengguna" subtitle="Akun Admin dan Teknisi yang bisa masuk ke GTG COMPUTER."
         action={<Btn onClick={() => setEditing({ role: "teknisi", is_active: true })}><Plus className="h-4 w-4" /> Tambah Pengguna</Btn>} />
       <Card>
-        <CardBody className="grid gap-3 lg:grid-cols-2">
+        <CardBody className="grid gap-3 md:grid-cols-2">
           {db.profiles.map((p) => (
-            <div key={p.id} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
+            <div key={p.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
               <div className="min-w-0">
-                <p className="font-bold text-navy-700 dark:text-slate-50">
-                  {p.name}
-                  <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${p.role === "admin" ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300" : "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"}`}>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-navy-700 dark:text-slate-50">
+                  <span className="min-w-0 break-words">{p.name}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${p.role === "admin" ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300" : "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"}`}>
                     {p.role === "admin" ? "Admin" : "Teknisi"}
                   </span>
-                  {!p.is_active && <span className="ml-2 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">Nonaktif</span>}
+                  {!p.is_active && <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">Nonaktif</span>}
                 </p>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400">{p.email}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{p.email}</p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
                 <button type="button" onClick={() => setEditing({ ...p, password: "" })} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                   <Pencil className="h-3.5 w-3.5" /> Edit
                 </button>

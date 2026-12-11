@@ -90,7 +90,7 @@ export function StampOnInvoice({ config, paper, scale = 1, totalWidth = 224 }: {
         ? { right: 0, top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` }
         : { right: Math.round((totalWidth + 16) * scale), top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` };
   return (
-    <div className="pointer-events-none absolute z-10" style={style} aria-hidden="true">
+    <div className="invoice-stamp-front pointer-events-none absolute z-10" data-position={config.position} style={style} aria-hidden="true">
       <Stamp config={config} size={size} />
     </div>
   );

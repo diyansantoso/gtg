@@ -134,8 +134,8 @@ export function InvoiceEditor({
   }
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-2">
-      <div className="space-y-5">
+    <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+      <div className="min-w-0 space-y-5">
         <Card>
           <CardHeader title="Data Invoice" />
           <CardBody className="space-y-4">
@@ -184,15 +184,15 @@ export function InvoiceEditor({
                 <input value={item.detail || ""} aria-label="Detail item"
                   onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
                   className={`${inputCls} mt-2`} placeholder="Detail (spesifikasi/garansi, opsional)" />
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
+                <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
                     <input inputMode="decimal" value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, qty: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
                   </label>
-                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Harga (Rp)
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga (Rp)
                     <input inputMode="numeric" value={item.unit_price} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit_price: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
                   </label>
-                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Subtotal
-                    <p className="mt-1 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(Math.round(item.qty * item.unit_price))}</p>
+                  <div className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Subtotal
+                    <p className="mt-1 truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50" title={formatRp(Math.round(item.qty * item.unit_price))}>{formatRp(Math.round(item.qty * item.unit_price))}</p>
                   </div>
                 </div>
               </div>
@@ -217,7 +217,7 @@ export function InvoiceEditor({
             <div className="space-y-1 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-sm">
               <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Subtotal</span><b>{formatRp(itemsTotal)}</b></p>
               {discount > 0 && <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Diskon</span><b>-{formatRp(discount)}</b></p>}
-              <p className="flex justify-between text-base font-extrabold text-navy-700 dark:text-slate-50"><span>Total</span><span>{formatRp(total)}</span></p>
+              <p className="flex justify-between gap-3 text-base font-extrabold text-navy-700 dark:text-slate-50"><span>Total</span><span className="whitespace-nowrap">{formatRp(total)}</span></p>
               {isEdit ? (
                 <>
                   <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Sudah dibayar</span><b>{formatRp(paidAmount)}</b></p>
@@ -247,8 +247,8 @@ export function InvoiceEditor({
         </Card>
       </div>
 
-      <div>
-        <div className="mb-3 flex items-center justify-between">
+      <div className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau Invoice</h2>
           <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
         </div>

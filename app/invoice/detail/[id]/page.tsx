@@ -69,13 +69,13 @@ export default function NotaDetailPage() {
           <Check className="h-4 w-4 shrink-0" /> Perubahan invoice berhasil disimpan. Nomor invoice dan tautan publik tetap sama.
         </p>
       )}
-      <div className="grid items-start gap-5 xl:grid-cols-[1fr_380px]">
-        <div>
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
             <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
-            <div className="flex gap-2">
-              <Btn variant="navy" onClick={() => window.print()}><Printer className="h-4 w-4" /> Cetak {paper}</Btn>
-              <Btn variant="outline" onClick={() => window.print()}><Download className="h-4 w-4" /> Unduh PDF</Btn>
+            <div className="flex flex-1 gap-2 sm:flex-none">
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak {paper}</Btn>
+              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
             </div>
           </div>
           <InvoicePreview paper={paper} settings={db.settings}
@@ -83,12 +83,12 @@ export default function NotaDetailPage() {
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", ukuran kertas {paper}, matikan "Headers and footers" dan nyalakan "Background graphics" agar hanya invoice yang tampil.</p>
         </div>
 
-        <div className="space-y-5 print:hidden">
+        <div className="grid min-w-0 items-start gap-5 print:hidden md:grid-cols-2 xl:grid-cols-1">
           <Card>
             <CardHeader title="Bagikan ke Pelanggan" subtitle={inv.share_enabled ? "Tautan aktif — pelanggan bisa membuka tanpa login." : "Tautan nonaktif."} />
             <CardBody className="space-y-3">
               <div className="flex gap-2">
-                <input readOnly value={shareUrl} className={`${inputCls} font-mono text-xs`} aria-label="Tautan invoice" />
+                <input readOnly value={shareUrl} className={`${inputCls} min-w-0 flex-1 font-mono text-xs`} aria-label="Tautan invoice" />
                 <Btn variant="outline" disabled={!inv.share_enabled} onClick={() => {
                   void navigator.clipboard?.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
                 }}>{copied ? <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-4 w-4" />} {copied ? "Tersalin" : "Salin"}</Btn>
@@ -115,13 +115,13 @@ export default function NotaDetailPage() {
             <CardBody className="space-y-3">
               {sum.payments.map((p) => (
                 <div key={p.id} className="flex items-start justify-between gap-3 border-b border-slate-50 dark:border-slate-800/70 pb-2 text-sm last:border-0">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-bold text-navy-700 dark:text-slate-50">{formatRp(p.amount)}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">{formatDateId(p.paid_at)} · {p.method}{p.note ? ` · ${p.note}` : ""}</p>
                     <PaymentProofCell payment={p} busy={busy} act={act} />
                   </div>
                   <button type="button" aria-label="Hapus pembayaran" onClick={() => { if (confirm("Hapus catatan pembayaran ini? Bukti terlampir ikut terhapus.")) void act(() => deletePayment(p.id)); }}
-                    className="rounded-lg border border-red-200 dark:border-red-900 px-2 py-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-3.5 w-3.5" /></button>
+                    className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg border border-red-200 dark:border-red-900 px-2 py-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
               {sum.payments.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500">Belum ada pembayaran.</p>}
@@ -146,7 +146,7 @@ export default function NotaDetailPage() {
                       onClick={() => void act(async () => { const r = await addPayment(inv.id, amount, method, paidAt, note, proofFile); if (r.ok) { setAmount(0); setNote(""); setProofFile(null); } return r; })}>
                       Catat Pembayaran
                     </Btn>
-                    <Btn variant="outline" disabled={busy} onClick={() => setAmount(sum.remaining)}>Lunasi {formatRp(sum.remaining)}</Btn>
+                    <Btn variant="outline" disabled={busy} onClick={() => setAmount(sum.remaining)} className="whitespace-nowrap px-2.5">Lunasi {formatRp(sum.remaining)}</Btn>
                   </div>
                 </div>
               )}

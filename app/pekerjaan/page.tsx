@@ -154,7 +154,7 @@ function PekerjaanInner() {
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row">
-        <label className="relative flex-1">
+        <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari pekerjaan, pelanggan, perangkat…" className={`${inputCls} pl-9`} />
         </label>
@@ -170,35 +170,37 @@ function PekerjaanInner() {
       <div className="space-y-5">
         {groups.map(([date, rows]) => (
           <Card key={date}>
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-5 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-slate-100 dark:border-slate-800 px-4 py-3 sm:px-5">
               <h2 className="font-extrabold text-navy-700 dark:text-slate-50">{groupLabel(date)}</h2>
               <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">{formatDateId(date)} · {rows.length} pekerjaan · {formatRp(rows.reduce((s, w) => s + w.total, 0))}</span>
             </div>
-            <CardBody className="space-y-3">
+            <CardBody className="grid gap-3 md:grid-cols-2">
               {rows.map((w) => (
-                <div key={w.id} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-800 dark:text-slate-100">{w.description}</p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <div key={w.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold leading-snug text-slate-800 dark:text-slate-100">{w.description}</p>
+                    <p className="mt-1 break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
                       {w.payment_method ? ` · ${w.payment_method}` : ""}
                     </p>
-                    {w.notes && <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
+                    {w.notes && <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
                   </div>
-                  <div className="text-right">
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
                     <StatusBadge status={w.status} />
-                    <p className="mt-1 font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
+                    <div className="shrink-0 text-right">
+                      <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
+                      <p className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
+                    </div>
                   </div>
-                  <div className="flex w-full gap-2 sm:w-auto">
-                    <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+                  <div className="mt-3 flex gap-2">
+                    <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600 sm:flex-none sm:px-4">
                       <FileText className="h-3.5 w-3.5" /> Buat Invoice
                     </Link>
-                    <button type="button" onClick={() => setEditing(w)} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <button type="button" onClick={() => setEditing(w)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </button>
                     <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-                      className="inline-flex items-center rounded-lg border border-red-200 dark:border-red-900 px-2.5 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 dark:border-red-900 px-2.5 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>

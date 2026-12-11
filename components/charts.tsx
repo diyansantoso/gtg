@@ -105,7 +105,7 @@ export function AreaChart({
   const tipLeft = activePt ? Math.min(Math.max(activePt.x - tipW / 2, 4), Math.max(4, width - tipW - 4)) : 0;
 
   return (
-    <div ref={ref} className="relative w-full select-none">
+    <div ref={ref} className="relative w-full min-w-0 select-none overflow-hidden">
       {width > 0 && (
         <svg
           width={width}
@@ -275,8 +275,8 @@ export function DonutChart({
           <li key={a.label} className="flex items-center gap-2.5 text-sm">
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: a.color }} />
             <span className="min-w-0 flex-1 truncate font-semibold text-slate-700 dark:text-slate-200">{a.label}</span>
-            <span className="font-extrabold text-navy-700 dark:text-slate-50">{a.display}</span>
-            <span className="w-12 text-right text-xs font-bold text-slate-400 dark:text-slate-500">
+            <span className="shrink-0 whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{a.display}</span>
+            <span className="w-12 shrink-0 text-right text-xs font-bold text-slate-400 dark:text-slate-500">
               {total > 0 ? `${(a.frac * 100).toFixed(1).replace(".", ",")}%` : "—"}
             </span>
           </li>

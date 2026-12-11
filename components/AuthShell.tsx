@@ -21,9 +21,9 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
       <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>
-      <div className="relative mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:py-16">
+      <div className="relative mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1fr_1fr] lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:py-16">
         {/* Panel merek — desktop */}
-        <section className="relative hidden overflow-hidden rounded-[32px] bg-navy-900 p-10 text-white shadow-lift lg:block">
+        <section className="relative hidden overflow-hidden rounded-[32px] bg-navy-900 p-8 text-white shadow-lift md:block lg:p-10">
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <div className="absolute -left-24 -top-24 h-72 w-72 animate-aurora-drift rounded-full bg-brand/45 blur-3xl" />
             <div className="absolute -bottom-32 -right-16 h-80 w-80 rounded-full bg-sky2/30 blur-3xl" />
@@ -33,7 +33,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
             <span className="flex h-14 w-14 items-center justify-center rounded-3xl bg-aurora shadow-glow ring-1 ring-white/25">
               <Wrench className="h-8 w-8" />
             </span>
-            <h2 className="mt-6 text-4xl font-extrabold leading-tight tracking-tight">
+            <h2 className="mt-6 text-3xl font-extrabold leading-tight tracking-tight lg:text-4xl">
               GTG COMPUTER
             </h2>
             <p className="mt-2 max-w-md text-[15px] leading-relaxed text-slate-300">
@@ -57,10 +57,10 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 
         {/* Kartu formulir */}
         <section className="glass mx-auto w-full max-w-md animate-fade-up rounded-[32px] border border-white/60 p-6 shadow-lift dark:border-slate-800 sm:p-8">
-          <span className="flex h-14 w-14 items-center justify-center rounded-3xl bg-aurora text-white shadow-glow lg:hidden">
+          <span className="flex h-14 w-14 items-center justify-center rounded-3xl bg-aurora text-white shadow-glow md:hidden">
             <Wrench className="h-8 w-8" />
           </span>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 lg:mt-0">{title}</h1>
+          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 md:mt-0">{title}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{subtitle}</p>
           {children}
         </section>
