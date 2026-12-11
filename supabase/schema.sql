@@ -14,6 +14,31 @@
 create extension if not exists pgcrypto;
 
 -- ---------- Pelanggan: pakai ulang tabel clients ----------
+-- Bila tabel clients belum ada (skema admin belum pernah dijalankan
+-- di project ini), buat dengan definisi yang sama persis seperti
+-- skema admin GTG. Bila sudah ada, blok ini tidak mengubah apa pun.
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  whatsapp text,
+  address text,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.clients enable row level security;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'clients' and policyname = 'hanya_login'
+  ) then
+    create policy "hanya_login" on public.clients
+      for all using (auth.uid() is not null) with check (auth.uid() is not null);
+  end if;
+end $$;
+
 alter table public.clients
   add column if not exists is_active boolean not null default true;
 
