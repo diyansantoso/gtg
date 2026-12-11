@@ -37,7 +37,7 @@ export interface InvoiceEditorInitial {
   items: InvoiceDraftItem[];
 }
 
-/** Item nota dari katalog jasa: nama + deskripsi (detail kecil di nota) + harga. */
+/** Item invoice dari katalog jasa: nama + deskripsi (detail kecil di invoice) + harga. */
 export function serviceDraft(s: Service): InvoiceDraftItem {
   const parts = [s.description?.trim() || null, s.unit && s.unit !== "paket" ? `Harga per ${s.unit}` : null].filter(Boolean);
   return { product_id: null, description: s.name, detail: parts.length ? parts.join(" · ") : null, qty: 1, unit_price: s.price };
@@ -55,7 +55,7 @@ export function InvoiceEditor({
 }: {
   mode: "create" | "edit";
   initial: InvoiceEditorInitial;
-  /** Prefill async untuk nota baru (dari catatan pekerjaan / katalog jasa), diterapkan sekali. */
+  /** Prefill async untuk invoice baru (dari catatan pekerjaan / katalog jasa), diterapkan sekali. */
   prefill?: { clientId?: string; items: InvoiceDraftItem[] } | null;
   previewNo: number;
   /** Pembayaran yang sudah tercatat (mode edit); tidak diubah oleh editor. */
@@ -113,7 +113,7 @@ export function InvoiceEditor({
   async function submit() {
     if (overpaid > 0) {
       const ok = confirm(
-        `Total nota baru ${formatRp(total)} lebih kecil dari jumlah yang sudah dibayar ${formatRp(paidAmount)}. ` +
+        `Total invoice baru ${formatRp(total)} lebih kecil dari jumlah yang sudah dibayar ${formatRp(paidAmount)}. ` +
         `Terjadi kelebihan bayar sebesar ${formatRp(overpaid)}. Pembayaran yang sudah tercatat tidak diubah, sisa akan tampil Rp0 dan status menjadi Lunas. Tetap simpan perubahan?`
       );
       if (!ok) return;
@@ -130,28 +130,28 @@ export function InvoiceEditor({
       paymentMethod: method,
     });
     setBusy(false);
-    if (!res.ok) setError(res.error || "Gagal menyimpan nota.");
+    if (!res.ok) setError(res.error || "Gagal menyimpan invoice.");
   }
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
       <div className="space-y-5">
         <Card>
-          <CardHeader title="Data Nota" />
+          <CardHeader title="Data Invoice" />
           <CardBody className="space-y-4">
             <ClientPicker value={clientId} onChange={setClientId} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="Tanggal terbit"><input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} /></Field>
               <Field label="Jatuh tempo"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} /></Field>
             </div>
-            <Field label="Catatan nota (opsional)">
-              <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan khusus untuk nota ini" />
+            <Field label="Catatan invoice (opsional)">
+              <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan khusus untuk invoice ini" />
             </Field>
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader title="Item Nota" subtitle="Pilih dari katalog produk / jasa, atau tambah manual." />
+          <CardHeader title="Item Invoice" subtitle="Pilih dari katalog produk / jasa, atau tambah manual." />
           <CardBody className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
@@ -243,7 +243,7 @@ export function InvoiceEditor({
 
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-extrabold text-navy-700">Pratinjau Nota</h2>
+          <h2 className="font-extrabold text-navy-700">Pratinjau Invoice</h2>
           <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
         </div>
         <InvoicePreview paper={paper} settings={db.settings} data={{

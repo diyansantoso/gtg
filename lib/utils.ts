@@ -81,7 +81,7 @@ export function deriveStatus(inv: Invoice, items: InvoiceItem[], payments: Payme
   if (inv.status === "batal") return "batal";
   const total = invoiceTotal(inv, items);
   const paid = paidTotal(payments);
-  // paid >= total juga mencakup kelebihan bayar setelah nota diedit
+  // paid >= total juga mencakup kelebihan bayar setelah invoice diedit
   // (total baru lebih kecil dari yang sudah dibayar, termasuk total Rp0).
   if (paid > 0 && paid >= total) return "lunas";
   if (paid > 0) return "dp";

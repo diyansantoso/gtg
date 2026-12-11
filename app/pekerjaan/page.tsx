@@ -141,9 +141,9 @@ function PekerjaanInner() {
             Jadwal “{completed.title}” selesai dan catatan pekerjaan sudah tersimpan.
           </p>
           <span className="flex flex-wrap gap-2">
-            <Link href={`/nota/baru?work=${completed.workId}`}
+            <Link href={`/invoice/baru?work=${completed.workId}`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-              <FileText className="h-3.5 w-3.5" /> Buat Nota
+              <FileText className="h-3.5 w-3.5" /> Buat Invoice
             </Link>
             <Link href="/jadwal"
               className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
@@ -191,8 +191,8 @@ function PekerjaanInner() {
                     <p className="text-[11px] text-slate-400">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
                   </div>
                   <div className="flex w-full gap-2 sm:w-auto">
-                    <Link href={`/nota/baru?work=${w.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-                      <FileText className="h-3.5 w-3.5" /> Buat Nota
+                    <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+                      <FileText className="h-3.5 w-3.5" /> Buat Invoice
                     </Link>
                     <button type="button" onClick={() => setEditing(w)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
                       <Pencil className="h-3.5 w-3.5" /> Edit

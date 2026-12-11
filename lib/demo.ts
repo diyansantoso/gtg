@@ -18,9 +18,10 @@ export const DEFAULT_SETTINGS: Settings = {
   whatsapp: "0856-1630-990",
   phone: "085738127969",
   email: "admin@gtgcomputer.my.id",
-  invoice_footer: "Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal nota.",
+  invoice_footer: "Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal invoice.",
   bank_info: "",
   default_paper: "A5",
+  document_title: "INVOICE",
   ...STAMP_DEFAULTS,
 };
 
@@ -73,8 +74,8 @@ export function seedDB(): DB {
     { id: "i4", invoice_id: "inv-92", product_id: null, description: "Instal Ulang Standar", detail: "Windows + Office + aplikasi harian", qty: 1, unit_price: 100000, subtotal: 100000 },
   ];
   const payments: Payment[] = [
-    { id: "pay1", invoice_id: "inv-90", amount: 512820, method: "Transfer", paid_at: addDaysISO(t, -3), note: null, created_by: "demo-admin", created_at: now },
-    { id: "pay2", invoice_id: "inv-91", amount: 300000, method: "Tunai", paid_at: addDaysISO(t, -1), note: "DP", created_by: "demo-admin", created_at: now },
+    { id: "pay1", invoice_id: "inv-90", amount: 512820, method: "Transfer", paid_at: addDaysISO(t, -3), note: null, proof_path: null, proof_name: null, created_by: "demo-admin", created_at: now },
+    { id: "pay2", invoice_id: "inv-91", amount: 300000, method: "Tunai", paid_at: addDaysISO(t, -1), note: "DP", proof_path: null, proof_name: null, created_by: "demo-admin", created_at: now },
   ];
   const schedules: Schedule[] = [
     { id: "sch-terlewat", client_id: "c-oxo", title: "Service Printer", description: "Cek hasil cetak bergaris dan lakukan cleaning.", scheduled_date: addDaysISO(t, -1), start_time: "10:00", duration_minutes: 60, location: "Beraban, Kediri, Tabanan, Bali 82121", status: "terjadwal", work_record_id: null, created_by: "demo-admin", created_at: now },

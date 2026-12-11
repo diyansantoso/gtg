@@ -13,7 +13,7 @@ const MENUS = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/pekerjaan", label: "Catatan Pekerjaan", icon: Briefcase },
   { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
-  { href: "/nota", label: "Nota", icon: FileText },
+  { href: "/invoice", label: "Invoice", icon: FileText },
   { href: "/produk", label: "Produk", icon: Package },
   { href: "/jasa", label: "Jasa", icon: Wrench },
   { href: "/pelanggan", label: "Pelanggan", icon: Users },
@@ -24,7 +24,7 @@ const MENUS = [
 const BOTTOM = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/pekerjaan", label: "Pekerjaan", icon: Briefcase },
-  { href: "/nota", label: "Nota", icon: FileText },
+  { href: "/invoice", label: "Invoice", icon: FileText },
   { href: "/pelanggan", label: "Pelanggan", icon: Users },
 ];
 
@@ -59,7 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </span>
           <span className="leading-tight">
             <span className="block text-lg font-extrabold">GTG COMPUTER</span>
-            <span className="block text-[11px] font-semibold tracking-wide text-slate-300">CATATAN KERJA &amp; NOTA</span>
+            <span className="block text-[11px] font-semibold tracking-wide text-slate-300">CATATAN KERJA &amp; INVOICE</span>
           </span>
         </div>
         <nav className="flex-1 space-y-1 px-3">

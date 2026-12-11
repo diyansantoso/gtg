@@ -41,10 +41,10 @@ export default function ProdukDetailPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Riwayat Penjualan" subtitle={`${sales.length} kali masuk nota`} />
+          <CardHeader title="Riwayat Penjualan" subtitle={`${sales.length} kali masuk invoice`} />
           <CardBody className="space-y-3">
             {sales.map(({ item, inv }) => inv && (
-              <Link key={item.id} href={`/nota/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+              <Link key={item.id} href={`/invoice/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
                 <div>
                   <p className="font-mono font-bold text-navy-700">{invoiceNoLabel(inv.no)}</p>
                   <p className="text-xs text-slate-500">{formatDateId(inv.issue_date)} · qty {item.qty} × {formatRp(item.unit_price)}</p>

@@ -33,7 +33,7 @@ export default function LoginPage() {
           <Wrench className="h-7 w-7" />
         </span>
         <h1 className="mt-4 text-2xl font-extrabold text-navy-700">Masuk ke GTG COMPUTER</h1>
-        <p className="mt-1 text-sm text-slate-500">Catatan pekerjaan harian &amp; nota digital.</p>
+        <p className="mt-1 text-sm text-slate-500">Catatan pekerjaan harian &amp; invoice digital.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
             <label className={labelCls} htmlFor="email">Email</label>

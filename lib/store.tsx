@@ -38,7 +38,11 @@ interface Store {
     discount: number; notes: string | null;
     items: Array<{ product_id: string | null; description: string; detail: string | null; qty: number; unit_price: number }>;
   }) => Promise<Result & { id?: string }>;
-  addPayment: (invoiceId: string, amount: number, method: string, paidAt: string, note: string) => Promise<Result>;
+  addPayment: (invoiceId: string, amount: number, method: string, paidAt: string, note: string, proofFile?: File | null) => Promise<Result>;
+  /** Lampirkan/ganti (file) atau hapus (null) bukti pembayaran. */
+  setPaymentProof: (paymentId: string, file: File | null) => Promise<Result>;
+  /** URL sementara untuk membuka bukti (signed URL; demo: data URL). */
+  getPaymentProofUrl: (payment: Payment) => Promise<Result & { url?: string }>;
   deletePayment: (paymentId: string) => Promise<Result>;
   setInvoiceStatus: (invoiceId: string, status: "batal" | "belum_lunas") => Promise<Result>;
   deleteInvoice: (invoiceId: string) => Promise<Result>;
@@ -65,6 +69,7 @@ function loadDemoDB(): DB {
       const merged = { ...seed, ...parsed };
       // Data demo lama mungkin belum punya kolom jasa/jadwal baru.
       merged.services = (merged.services || []).map(normalizeService);
+      merged.payments = (merged.payments || []).map(normalizePayment);
       merged.schedules = Array.isArray(parsed.schedules) ? parsed.schedules.map(normalizeSchedule) : seed.schedules;
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
@@ -111,6 +116,52 @@ function normalizeSchedule(s: Schedule): Schedule {
     status: s.status || "terjadwal",
     work_record_id: s.work_record_id ?? null,
   };
+}
+
+/** Kolom bukti pembayaran mungkin belum ada di database lama. */
+function normalizePayment(p: Payment): Payment {
+  return { ...p, amount: num(p.amount), proof_path: p.proof_path ?? null, proof_name: p.proof_name ?? null };
+}
+
+export const PROOF_BUCKET = "payment-proofs";
+export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+export const PROOF_DEMO_MAX_BYTES = 1 * 1024 * 1024;
+const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+/** Validasi berkas bukti; mengembalikan pesan error atau null bila aman. */
+export function paymentProofFileError(file: File, isDemo: boolean): string | null {
+  if (!PROOF_TYPES.includes(file.type)) return "Bukti harus berupa gambar JPG, PNG, WebP, atau PDF.";
+  const max = isDemo ? PROOF_DEMO_MAX_BYTES : PROOF_MAX_BYTES;
+  if (file.size > max) return `Ukuran bukti maksimal ${isDemo ? "1 MB di mode demo" : "5 MB"}. Berkas ini ${(file.size / 1024 / 1024).toFixed(1)} MB.`;
+  return null;
+}
+
+function proofColumnError(message: string): string | null {
+  if (/proof_path|proof_name|column|schema cache|PGRST204|42703/i.test(message)) {
+    return "Kolom bukti pembayaran (proof_path/proof_name) belum ada di database. Jalankan SQL bukti pembayaran di Supabase SQL Editor (lihat supabase/schema.sql), lalu coba lagi.";
+  }
+  return null;
+}
+
+function proofStorageError(message: string): string {
+  if (/bucket|not found|404|does not exist/i.test(message)) {
+    return `Bucket penyimpanan "${PROOF_BUCKET}" belum ada. Jalankan SQL bukti pembayaran (bucket + policy) di Supabase SQL Editor (lihat supabase/schema.sql), lalu coba lagi.`;
+  }
+  return `Gagal mengunggah bukti pembayaran: ${message}`;
+}
+
+function safeProofName(name: string): string {
+  const clean = name.normalize("NFKD").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80);
+  return clean || "bukti";
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Berkas bukti gagal dibaca."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function scheduleTableError(message: string): string {
@@ -164,7 +215,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map((i) => ({ ...i, discount: num(i.discount) })),
       items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
-      payments: ((payments.data || []) as Payment[]).map((p) => ({ ...p, amount: num(p.amount) })),
+      payments: ((payments.data || []) as Payment[]).map(normalizePayment),
       services: ((services.data || []) as Service[]).map(normalizeService),
       schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
       settings: settingsObj,
@@ -349,7 +400,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
 
   const createInvoice: Store["createInvoice"] = async (input) => {
-    if (input.items.length === 0) return { ok: false, error: "Nota harus punya minimal satu item." };
+    if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
     const total = Math.max(input.items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0) - input.discount, 0);
     const paid = Math.min(input.initialPayment || 0, total);
     const status = total > 0 && paid >= total ? "lunas" : paid > 0 ? "dp" : "belum_lunas";
@@ -363,7 +414,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         created_by: user?.id || null, created_at: new Date().toISOString(),
       };
       const items: InvoiceItem[] = input.items.map((i) => ({ id: uid(), invoice_id: inv.id, ...i, subtotal: Math.round(i.qty * i.unit_price) }));
-      const payments: Payment[] = paid > 0 ? [{ id: uid(), invoice_id: inv.id, amount: paid, method: input.paymentMethod, paid_at: input.issue_date, note: paid >= total ? "Lunas" : "DP", created_by: user?.id || null, created_at: new Date().toISOString() }] : [];
+      const payments: Payment[] = paid > 0 ? [{ id: uid(), invoice_id: inv.id, amount: paid, method: input.paymentMethod, paid_at: input.issue_date, note: paid >= total ? "Lunas" : "DP", proof_path: null, proof_name: null, created_by: user?.id || null, created_at: new Date().toISOString() }] : [];
       const products = d.products.map((p) => {
         if (!p.track_stock) return p;
         const used = items.filter((i) => i.product_id === p.id).reduce((s, i) => s + Math.round(i.qty), 0);
@@ -378,7 +429,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       client_id: input.client_id, work_record_id: input.work_record_id, issue_date: input.issue_date,
       due_date: input.due_date, discount: input.discount, status, notes: input.notes, created_by: user?.id || null,
     }).select().single();
-    if (error || !inv) return { ok: false, error: error?.message || "Gagal membuat nota." };
+    if (error || !inv) return { ok: false, error: error?.message || "Gagal membuat invoice." };
     const { error: itemError } = await sb.from("invoice_items").insert(
       input.items.map((i) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, qty: i.qty, unit_price: i.unit_price }))
     );
@@ -391,7 +442,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         invoice_id: inv.id, amount: paid, method: input.paymentMethod, paid_at: input.issue_date,
         note: paid >= total ? "Lunas" : "DP", created_by: user?.id || null,
       });
-      if (payError) return { ok: false, error: `Nota terbuat, tetapi pembayaran awal gagal: ${payError.message}` };
+      if (payError) return { ok: false, error: `Invoice terbuat, tetapi pembayaran awal gagal: ${payError.message}` };
     }
     await reload();
     return { ok: true, id: inv.id as string };
@@ -400,9 +451,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const updateInvoice: Store["updateInvoice"] = async (invoiceId, input) => {
     const d0 = dbRef.current;
     const existing = d0.invoices.find((i) => i.id === invoiceId);
-    if (!existing) return { ok: false, error: "Nota tidak ditemukan." };
-    if (existing.status === "batal") return { ok: false, error: "Nota batal tidak dapat diedit. Aktifkan nota dulu untuk mengedit." };
-    if (input.items.length === 0) return { ok: false, error: "Nota harus punya minimal satu item." };
+    if (!existing) return { ok: false, error: "Invoice tidak ditemukan." };
+    if (existing.status === "batal") return { ok: false, error: "Invoice batal tidak dapat diedit. Aktifkan invoice dulu untuk mengedit." };
+    if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.issue_date)) return { ok: false, error: "Tanggal terbit wajib diisi." };
 
     const oldItems = d0.items.filter((i) => i.invoice_id === invoiceId);
@@ -414,7 +465,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       input.items.map((i) => ({ ...i, id: "", invoice_id: invoiceId, subtotal: Math.round(i.qty * i.unit_price) })),
       payments
     );
-    // Nomor nota, token tautan publik, dan kaitan catatan pekerjaan tidak berubah.
+    // Nomor invoice, token tautan publik, dan kaitan catatan pekerjaan tidak berubah.
     const header = {
       client_id: input.client_id, issue_date: input.issue_date, due_date: input.due_date,
       discount: input.discount, notes: input.notes, status,
@@ -479,8 +530,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return {
         ok: false,
         error: rollbackError
-          ? `Gagal menyimpan item nota: ${insertError.message}. Pemulihan item lama juga gagal: ${rollbackError}. Periksa nota ini sebelum mencoba lagi.`
-          : `Gagal menyimpan item nota: ${insertError.message}. Item lama sudah dipulihkan.`,
+          ? `Gagal menyimpan item invoice: ${insertError.message}. Pemulihan item lama juga gagal: ${rollbackError}. Periksa invoice ini sebelum mencoba lagi.`
+          : `Gagal menyimpan item invoice: ${insertError.message}. Item lama sudah dipulihkan.`,
       };
     }
     const { error: headerError } = await sb.from("invoices").update(header).eq("id", invoiceId);
@@ -490,8 +541,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return {
         ok: false,
         error: rollbackError
-          ? `Gagal menyimpan perubahan nota: ${headerError.message}. Pemulihan item lama juga gagal: ${rollbackError}. Periksa nota ini sebelum mencoba lagi.`
-          : `Gagal menyimpan perubahan nota: ${headerError.message}. Item lama sudah dipulihkan.`,
+          ? `Gagal menyimpan perubahan invoice: ${headerError.message}. Pemulihan item lama juga gagal: ${rollbackError}. Periksa invoice ini sebelum mencoba lagi.`
+          : `Gagal menyimpan perubahan invoice: ${headerError.message}. Item lama sudah dipulihkan.`,
       };
     }
     await reload();
@@ -508,10 +559,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const addPayment: Store["addPayment"] = async (invoiceId, amount, method, paidAt, note) => {
+  // --- Bukti pembayaran (bucket privat; demo: data URL lokal) ---
+  async function uploadProofFile(invoiceId: string, file: File): Promise<{ path: string } | { error: string }> {
+    const sb = getSupabase();
+    if (!sb) return { error: "Supabase belum dikonfigurasi." };
+    const path = `${invoiceId}/${uid()}-${safeProofName(file.name)}`;
+    const { error } = await sb.storage.from(PROOF_BUCKET).upload(path, file, {
+      contentType: file.type, upsert: false,
+    });
+    if (error) return { error: proofStorageError(error.message) };
+    return { path };
+  }
+
+  /** Hapus berkas bukti di storage; best effort, tidak pernah melempar. */
+  async function removeProofFile(path: string | null | undefined): Promise<void> {
+    if (!path || path.startsWith("data:")) return;
+    try {
+      const sb = getSupabase();
+      if (sb) await sb.storage.from(PROOF_BUCKET).remove([path]);
+    } catch { /* best effort */ }
+  }
+
+  const addPayment: Store["addPayment"] = async (invoiceId, amount, method, paidAt, note, proofFile) => {
     if (amount <= 0) return { ok: false, error: "Jumlah pembayaran harus lebih dari 0." };
-    const row: Payment = { id: uid(), invoice_id: invoiceId, amount, method, paid_at: paidAt, note: note || null, created_by: user?.id || null, created_at: new Date().toISOString() };
+    if (proofFile) {
+      const fileError = paymentProofFileError(proofFile, isDemo);
+      if (fileError) return { ok: false, error: fileError };
+    }
+    const row: Payment = {
+      id: uid(), invoice_id: invoiceId, amount, method, paid_at: paidAt, note: note || null,
+      proof_path: null, proof_name: null,
+      created_by: user?.id || null, created_at: new Date().toISOString(),
+    };
     if (isDemo) {
+      if (proofFile) {
+        try { row.proof_path = await readFileAsDataUrl(proofFile); }
+        catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Berkas bukti gagal dibaca." }; }
+        row.proof_name = proofFile.name;
+      }
       const d = dbRef.current;
       const payments = [row, ...d.payments];
       const invoices = d.invoices.map((inv) => inv.id === invoiceId
@@ -522,12 +607,77 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    if (proofFile) {
+      const uploaded = await uploadProofFile(invoiceId, proofFile);
+      if ("error" in uploaded) return { ok: false, error: uploaded.error };
+      row.proof_path = uploaded.path;
+      row.proof_name = proofFile.name;
+    }
     const { created_at: _c, ...payload } = row;
+    // Tanpa bukti, jangan kirim kolom proof_* agar pembayaran tetap bisa
+    // dicatat di database lama yang belum menjalankan SQL bukti.
+    if (!proofFile) { delete payload.proof_path; delete payload.proof_name; }
     const { error } = await sb.from("payments").insert(payload);
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+      await removeProofFile(row.proof_path);
+      return { ok: false, error: proofColumnError(error.message) || error.message };
+    }
     const fresh = await loadSupabase();
     if (fresh) { await syncInvoiceStatus(invoiceId, fresh); await reload(); }
     return { ok: true };
+  };
+
+  const setPaymentProof: Store["setPaymentProof"] = async (paymentId, file) => {
+    const payment = dbRef.current.payments.find((p) => p.id === paymentId);
+    if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    if (file) {
+      const fileError = paymentProofFileError(file, isDemo);
+      if (fileError) return { ok: false, error: fileError };
+    }
+    if (isDemo) {
+      let proofPath: string | null = null;
+      if (file) {
+        try { proofPath = await readFileAsDataUrl(file); }
+        catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Berkas bukti gagal dibaca." }; }
+      }
+      const d = dbRef.current;
+      persistDemo({
+        ...d,
+        payments: d.payments.map((p) => (p.id === paymentId
+          ? { ...p, proof_path: proofPath, proof_name: file ? file.name : null }
+          : p)),
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    let newPath: string | null = null;
+    if (file) {
+      const uploaded = await uploadProofFile(payment.invoice_id, file);
+      if ("error" in uploaded) return { ok: false, error: uploaded.error };
+      newPath = uploaded.path;
+    }
+    const { error } = await sb.from("payments")
+      .update({ proof_path: newPath, proof_name: file ? file.name : null })
+      .eq("id", paymentId);
+    if (error) {
+      await removeProofFile(newPath);
+      return { ok: false, error: proofColumnError(error.message) || error.message };
+    }
+    // Berkas lama dibersihkan setelah baris berhasil menunjuk berkas baru.
+    if (payment.proof_path && payment.proof_path !== newPath) await removeProofFile(payment.proof_path);
+    await reload();
+    return { ok: true };
+  };
+
+  const getPaymentProofUrl: Store["getPaymentProofUrl"] = async (payment) => {
+    if (!payment.proof_path) return { ok: false, error: "Pembayaran ini belum punya bukti." };
+    if (isDemo || payment.proof_path.startsWith("data:")) return { ok: true, url: payment.proof_path };
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.storage.from(PROOF_BUCKET).createSignedUrl(payment.proof_path, 300);
+    if (error || !data?.signedUrl) return { ok: false, error: proofStorageError(error?.message || "Tautan bukti gagal dibuat.") };
+    return { ok: true, url: data.signedUrl };
   };
 
   const deletePayment: Store["deletePayment"] = async (paymentId) => {
@@ -544,6 +694,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const { error } = await sb.from("payments").delete().eq("id", paymentId);
     if (error) return { ok: false, error: error.message };
+    await removeProofFile(payment?.proof_path);
     const fresh = await loadSupabase();
     if (fresh && payment) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
     return { ok: true };
@@ -553,7 +704,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (isDemo) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
-      if (!inv) return { ok: false, error: "Nota tidak ditemukan." };
+      if (!inv) return { ok: false, error: "Invoice tidak ditemukan." };
       const wasBatal = inv.status === "batal";
       const willBatal = status === "batal";
       let products = d.products;
@@ -598,7 +749,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       persistDemo({ ...d, products, invoices: d.invoices.filter((i) => i.id !== invoiceId), items: d.items.filter((i) => i.invoice_id !== invoiceId), payments: d.payments.filter((p) => p.invoice_id !== invoiceId) });
       return { ok: true };
     }
-    return deleteRow("invoices", invoiceId, (d) => d);
+    const proofPaths = dbRef.current.payments
+      .filter((x) => x.invoice_id === invoiceId)
+      .map((x) => x.proof_path);
+    const res = await deleteRow("invoices", invoiceId, (d) => d);
+    if (res.ok) {
+      // Baris pembayaran ikut terhapus cascade; berkas buktinya dibersihkan.
+      for (const path of proofPaths) await removeProofFile(path);
+    }
+    return res;
   };
 
   const setShare: Store["setShare"] = async (invoiceId, enabled, regenerate) => {
@@ -730,7 +889,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => ({
     ready, isDemo, user, db, schedulesError, login, register, logout, reload,
-    saveClient, saveProduct, saveWork, deleteWork, createInvoice, updateInvoice, addPayment, deletePayment,
+    saveClient, saveProduct, saveWork, deleteWork, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps

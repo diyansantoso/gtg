@@ -56,7 +56,7 @@ export interface AreaPoint {
   label: string;
   fullLabel: string;
   value: number;
-  /** Baris tambahan di tooltip, mis. ["Pendapatan Rp500.000", "3 nota"]. */
+  /** Baris tambahan di tooltip, mis. ["Pendapatan Rp500.000", "3 invoice"]. */
   tooltipLines: string[];
 }
 

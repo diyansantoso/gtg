@@ -82,7 +82,7 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
           </select>
         </Field>
       </div>
-      <Field label="Deskripsi / detail (tampil di nota)">
+      <Field label="Deskripsi / detail (tampil di invoice)">
         <textarea rows={3} value={form.description || ""}
           onChange={(e) => setForm({ ...form, description: e.target.value || null })}
           className={inputCls} placeholder="cth. Pengecekan DVR, kamera, dan kabel. Garansi servis 7 hari." />

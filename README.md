@@ -1,7 +1,7 @@
 # GTG COMPUTER
 
-Aplikasi web **catatan pekerjaan harian + nota digital** untuk GTG Computer:
-catat pekerjaan, kelola pelanggan & katalog produk, buat nota bernomor otomatis
+Aplikasi web **catatan pekerjaan harian + invoice digital** untuk GTG Computer:
+catat pekerjaan, kelola pelanggan & katalog produk, buat invoice bernomor otomatis
 yang bisa dicetak **A4/A5**, diunduh PDF, dan **dibagikan ke pelanggan via
 tautan online + WhatsApp**. Dilengkapi pengelolaan pengguna (Admin/Teknisi),
 dashboard, dan laporan pendapatan/piutang.
@@ -24,7 +24,7 @@ Akun contoh:
 - Admin: `admin@gtgcomputer.my.id` / `admin123`
 - Teknisi: `teknisi@gtgcomputer.my.id` / `teknisi123`
 
-Nota contoh publik (mode demo): `/nota/contoh-token` (INV/00090).
+Invoice contoh publik (mode demo): `/invoice/contoh-token` (INV/00090).
 
 Untuk mode penuh lokal, salin `.env.example` menjadi `.env.local` dan isi
 kredensial Supabase.
@@ -70,24 +70,24 @@ kredensial Supabase.
 - Row Level Security aktif di semua tabel GTG COMPUTER; hanya pengguna login
   yang dapat mengakses data operasional. Profil & pengaturan hanya dapat
   diubah Admin.
-- Nota publik hanya dapat dibaca lewat fungsi RPC `get_public_invoice`
+- Invoice publik hanya dapat dibaca lewat fungsi RPC `get_public_invoice`
   dengan token acak 36 karakter hex dan hanya bila tautan diaktifkan.
-  Tidak ada policy publik pada tabel mana pun dan daftar nota tidak dapat
-  ditelusuri dari luar. Tautan dapat dinonaktifkan/diganti dari halaman nota.
+  Tidak ada policy publik pada tabel mana pun dan daftar invoice tidak dapat
+  ditelusuri dari luar. Tautan dapat dinonaktifkan/diganti dari halaman invoice.
 - `SUPABASE_SERVICE_ROLE_KEY` hanya dibaca di server (API route
   `app/api/admin/users`), tidak pernah dikirim ke browser. Jangan diberi
   awalan `NEXT_PUBLIC_`, jangan dibagikan, jangan di-commit.
 - Pengguna nonaktif ditolak saat login; riwayat datanya tetap tersimpan.
-- Status nota dihitung dari riwayat pembayaran, bukan diketik manual.
-- Stok produk terlacak diatur trigger database: berkurang saat nota terbit,
-  kembali saat nota dibatalkan/dihapus.
+- Status invoice dihitung dari riwayat pembayaran, bukan diketik manual.
+- Stok produk terlacak diatur trigger database: berkurang saat invoice terbit,
+  kembali saat invoice dibatalkan/dihapus.
 
 ## Struktur
 
 ```
-app/            halaman (dashboard, pekerjaan, nota, produk, pelanggan,
+app/            halaman (dashboard, pekerjaan, invoice, produk, pelanggan,
                 pengguna, laporan, pengaturan, login, daftar, API admin)
-components/     Shell (sidebar + navigasi bawah), UI dasar, pratinjau nota
+components/     Shell (sidebar + navigasi bawah), UI dasar, pratinjau invoice
 lib/            tipe, utilitas, klien Supabase, data contoh, store data
 supabase/       schema.sql (aditif & idempoten untuk project GTG Admin)
 docs/PRD.md     Product Requirements Document

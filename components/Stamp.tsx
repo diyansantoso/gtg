@@ -1,7 +1,7 @@
 "use client";
 
-import { useId } from "react";
-import { STAMP_DEFAULTS, type Settings, type StampStyle } from "../lib/types";
+import { useId, type CSSProperties } from "react";
+import { STAMP_DEFAULTS, type Paper, type Settings, type StampPosition, type StampStyle } from "../lib/types";
 
 export interface StampConfig {
   enabled: boolean;
@@ -10,14 +10,28 @@ export interface StampConfig {
   top: string;
   bottom: string;
   center: string;
+  position: StampPosition;
+  /** Geser horizontal dari posisi dasar, px (-60..60). */
+  offsetX: number;
+  /** Geser vertikal dari posisi dasar, px (-60..60). */
+  offsetY: number;
+  /** Ukuran dasar cap pada A5, px (80..180); A4 diskalakan proporsional. */
+  size: number;
 }
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
+function clampNum(raw: string | undefined, fallback: number, min: number, max: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
 /** Baca konfigurasi cap dari settings, dengan fallback bawaan bila
- * kunci stamp_* belum ada (database lama / nota publik sebelum SQL). */
+ * kunci stamp_* belum ada (database lama / invoice publik sebelum SQL). */
 export function stampFromSettings(settings: Settings): StampConfig {
   const style = settings.stamp_style;
+  const position = settings.stamp_position;
   return {
     enabled: settings.stamp_enabled !== "false",
     style: style === "modern" || style === "segel" ? style : "klasik",
@@ -25,7 +39,47 @@ export function stampFromSettings(settings: Settings): StampConfig {
     top: (settings.stamp_top || settings.business_name || STAMP_DEFAULTS.stamp_top).trim(),
     bottom: (settings.stamp_bottom || STAMP_DEFAULTS.stamp_bottom).trim(),
     center: (settings.stamp_center || STAMP_DEFAULTS.stamp_center).trim(),
+    position: position === "tengah" || position === "kanan" ? position : "kiri",
+    offsetX: clampNum(settings.stamp_offset_x, 0, -60, 60),
+    offsetY: clampNum(settings.stamp_offset_y, 0, -60, 60),
+    size: clampNum(settings.stamp_size, 112, 80, 180),
   };
+}
+
+/** Ukuran cap ter-render: nilai dasar untuk A5, A4 lebih besar proporsional
+ * (112 -> 128 pada bawaan, sama seperti sebelumnya). */
+export function stampRenderSize(config: StampConfig, paper: Paper, scale = 1): number {
+  return Math.round(config.size * (paper === "A4" ? 128 / 112 : 1) * scale);
+}
+
+/**
+ * Cap terpasang absolut di atas area kaki invoice (kontainer induk harus
+ * `relative` dan selebar invoice). Posisi dasar:
+ * - kiri: sisi kiri invoice, di tepi kanan kolom catatan — posisi bawaan
+ *   seperti sebelumnya, tidak menutupi tabel total di kanan.
+ * - tengah: tengah invoice. kanan: sisi kanan (dapat menimpa total;
+ *   tanggung jawab pemilik, dapat digeser dengan offset).
+ * `scale` dipakai pratinjau Pengaturan yang lebih kecil dari invoice asli.
+ */
+export function StampOnInvoice({ config, paper, scale = 1 }: { config: StampConfig; paper: Paper; scale?: number }) {
+  if (!config.enabled) return null;
+  const size = stampRenderSize(config, paper, scale);
+  const ox = Math.round(config.offsetX * scale);
+  const oy = Math.round(config.offsetY * scale);
+  // Kiri berjangkar pada tepi kanan kolom catatan (lebar tabel total
+  // 224px + jarak 16px dari kanan), persis posisi bawaan sebelumnya
+  // pada A4 maupun A5.
+  const style: CSSProperties =
+    config.position === "tengah"
+      ? { left: "50%", top: Math.round(-12 * scale), transform: `translate(calc(-50% + ${ox}px), ${oy}px)` }
+      : config.position === "kanan"
+        ? { right: 0, top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` }
+        : { right: Math.round(240 * scale), top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` };
+  return (
+    <div className="pointer-events-none absolute z-10" style={style} aria-hidden="true">
+      <Stamp config={config} size={size} />
+    </div>
+  );
 }
 
 function mix(hex: string, target: string, amount: number): string {

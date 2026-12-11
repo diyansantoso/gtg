@@ -30,19 +30,19 @@ export default function DashboardPage() {
   const stats = [
     { label: "Pekerjaan Hari Ini", value: String(workToday.length), sub: formatDateId(today), icon: Briefcase },
     { label: "Pendapatan Hari Ini", value: formatRp(incomeToday), sub: "dari pembayaran masuk", icon: Wallet },
-    { label: "Nota Belum Lunas", value: String(unpaid.length), sub: `sisa ${formatRp(unpaidTotal)}`, icon: FileText },
+    { label: "Invoice Belum Lunas", value: String(unpaid.length), sub: `sisa ${formatRp(unpaidTotal)}`, icon: FileText },
     { label: "Pekerjaan Minggu Ini", value: String(workWeek.length), sub: "7 hari terakhir", icon: CalendarDays },
   ];
 
   return (
     <Shell>
-      <PageTitle title={`Halo, ${user?.name?.split(" ")[0] || ""}`} subtitle="Ringkasan pekerjaan dan nota GTG Computer hari ini." />
+      <PageTitle title={`Halo, ${user?.name?.split(" ")[0] || ""}`} subtitle="Ringkasan pekerjaan dan invoice GTG Computer hari ini." />
       <div className="mb-5 grid grid-cols-2 gap-3">
         <Link href="/pekerjaan?baru=1" className="flex items-center justify-center gap-2 rounded-2xl bg-brand px-4 py-3.5 text-sm font-bold text-white shadow-card transition hover:bg-brand-dark">
           <Plus className="h-5 w-5" /> Catat Pekerjaan
         </Link>
-        <Link href="/nota/baru" className="flex items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3.5 text-sm font-bold text-white shadow-card transition hover:bg-navy-600">
-          <Plus className="h-5 w-5" /> Buat Nota
+        <Link href="/invoice/baru" className="flex items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3.5 text-sm font-bold text-white shadow-card transition hover:bg-navy-600">
+          <Plus className="h-5 w-5" /> Buat Invoice
         </Link>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -140,12 +140,12 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Nota Terbaru" action={<Link href="/nota" className="text-sm font-bold text-brand hover:underline">Lihat semua</Link>} />
+          <CardHeader title="Invoice Terbaru" action={<Link href="/invoice" className="text-sm font-bold text-brand hover:underline">Lihat semua</Link>} />
           <CardBody className="space-y-3">
             {db.invoices.slice(0, 5).map((inv) => {
               const sum = invoiceSummary(db, inv);
               return (
-                <Link key={inv.id} href={`/nota/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
                   <div className="min-w-0">
                     <p className="font-mono font-bold text-navy-700">{invoiceNoLabel(inv.no)}</p>
                     <p className="truncate text-xs text-slate-500">{clientName(inv.client_id)} · {formatDateId(inv.issue_date)}</p>
@@ -157,7 +157,7 @@ export default function DashboardPage() {
                 </Link>
               );
             })}
-            {db.invoices.length === 0 && <Empty text="Belum ada nota." />}
+            {db.invoices.length === 0 && <Empty text="Belum ada invoice." />}
           </CardBody>
         </Card>
       </div>

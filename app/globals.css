@@ -8,7 +8,7 @@ body {
 }
 ::selection { background: #2563eb; color: #fff; }
 
-/* Proporsi pratinjau nota di layar */
+/* Proporsi pratinjau invoice di layar */
 .invoice-sheet { width: 100%; padding: 28px; border-radius: 16px; }
 .invoice-a4 { max-width: 794px; min-height: 1000px; }
 .invoice-a5 { max-width: 559px; min-height: 760px; }
@@ -17,7 +17,7 @@ body {
   .invoice-a4, .invoice-a5 { min-height: 0; }
 }
 
-/* Cetak: hanya nota yang tercetak */
+/* Cetak: hanya invoice yang tercetak */
 @media print {
   body { background: #fff !important; }
   body * { visibility: hidden; }

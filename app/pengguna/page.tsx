@@ -119,7 +119,7 @@ export default function PenggunaPage() {
       </Card>
       <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-slate-400">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-        Pengguna nonaktif tidak bisa masuk, tetapi riwayat pekerjaan dan notanya tetap tersimpan.
+        Pengguna nonaktif tidak bisa masuk, tetapi riwayat pekerjaan dan invoicenya tetap tersimpan.
         {isDemo ? " Mode demo: pengguna tersimpan di browser ini." : " Pembuatan dan reset kata sandi pengguna diproses server dengan kunci rahasia Supabase."}
       </p>
 

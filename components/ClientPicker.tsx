@@ -6,7 +6,7 @@ import { Btn, ErrorBox, Field, inputCls, Modal } from "./ui";
 import { useStore } from "../lib/store";
 
 /**
- * Pemilih pelanggan bersama untuk formulir nota & catatan pekerjaan.
+ * Pemilih pelanggan bersama untuk formulir invoice & catatan pekerjaan.
  * Dropdown pelanggan aktif + tombol "+ Pelanggan Baru" yang membuka
  * modal formulir kecil; pelanggan baru tersimpan lewat store dan
  * langsung terpilih tanpa pindah halaman.

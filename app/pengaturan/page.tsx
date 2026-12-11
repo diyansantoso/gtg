@@ -2,15 +2,72 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Stamp as StampIcon, Wrench } from "lucide-react";
+import { ArrowRight, FileText, RotateCcw, Stamp as StampIcon, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Stamp, stampFromSettings } from "../../components/Stamp";
+import { Stamp, StampOnInvoice, stampFromSettings, type StampConfig } from "../../components/Stamp";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
-import { STAMP_COLOR_PRESETS, STAMP_DEFAULTS, STAMP_STYLE_OPTIONS, type StampStyle } from "../../lib/types";
+import {
+  DOCUMENT_TITLE_DEFAULT, DOCUMENT_TITLE_OPTIONS, STAMP_COLOR_PRESETS, STAMP_DEFAULTS,
+  STAMP_POSITION_OPTIONS, STAMP_STYLE_OPTIONS, type StampStyle,
+} from "../../lib/types";
 import { invoiceNoLabel } from "../../lib/utils";
 
-const STAMP_KEYS = ["stamp_enabled", "stamp_style", "stamp_color", "stamp_top", "stamp_bottom", "stamp_center"];
+const STAMP_KEYS = [
+  "stamp_enabled", "stamp_style", "stamp_color", "stamp_top", "stamp_bottom", "stamp_center",
+  "stamp_position", "stamp_offset_x", "stamp_offset_y", "stamp_size",
+];
+
+/** Kerangka invoice sederhana untuk melihat posisi cap sebenarnya:
+ * catatan kaki di kiri, tabel total di kanan (lebar diskalakan). */
+function StampInvoiceMock({ stamp }: { stamp: StampConfig }) {
+  const scale = 0.53;
+  const bar = "rounded bg-slate-200";
+  return (
+    <div className="relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-white p-4">
+      <div className="flex items-start justify-between border-b-4 border-navy-700 pb-3">
+        <div className="space-y-1.5">
+          <div className={`${bar} h-3.5 w-28 bg-navy-700/70`} />
+          <div className={`${bar} h-2 w-24`} />
+          <div className={`${bar} h-2 w-20`} />
+        </div>
+        <div className="space-y-1.5 text-right">
+          <div className={`${bar} ml-auto h-3 w-16 bg-brand/70`} />
+          <div className={`${bar} ml-auto h-2 w-14`} />
+          <div className={`${bar} ml-auto h-2 w-20`} />
+        </div>
+      </div>
+      <div className="mt-3 space-y-1.5">
+        <div className={`${bar} h-2 w-24`} />
+        <div className={`${bar} h-2.5 w-36`} />
+      </div>
+      <div className="mt-3 overflow-hidden rounded-lg">
+        <div className="h-5 bg-navy-700" />
+        <div className="space-y-2 border border-slate-100 p-2">
+          <div className={`${bar} h-2 w-3/4`} />
+          <div className={`${bar} h-2 w-2/3`} />
+        </div>
+      </div>
+      {/* Area kaki invoice: catatan kiri, total kanan */}
+      <div className="relative mt-3 flex items-end justify-between gap-4" style={{ minHeight: 92 }}>
+        <div className="flex-1 space-y-1.5 pb-1">
+          <div className={`${bar} h-2 w-4/5`} />
+          <div className={`${bar} h-2 w-3/5`} />
+          <div className={`${bar} h-2 w-2/3`} />
+        </div>
+        <div className="shrink-0 space-y-1.5 pb-1" style={{ width: Math.round(224 * scale) }}>
+          <div className="flex justify-between"><div className={`${bar} h-2 w-10`} /><div className={`${bar} h-2 w-12`} /></div>
+          <div className="flex justify-between border-t border-slate-200 pt-1.5"><div className={`${bar} h-2.5 w-10 bg-navy-700/70`} /><div className={`${bar} h-2.5 w-14 bg-navy-700/70`} /></div>
+          <div className="flex justify-between"><div className={`${bar} h-2 w-8`} /><div className={`${bar} h-2 w-12`} /></div>
+          <div className="flex justify-between"><div className={`${bar} h-2 w-8`} /><div className={`${bar} h-2 w-12`} /></div>
+        </div>
+        <div className={stamp.enabled ? "" : "opacity-25"}>
+          <StampOnInvoice config={{ ...stamp, enabled: true }} paper="A5" scale={scale} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function PengaturanPage() {
   const { db, user, saveSettings } = useStore();
@@ -21,6 +78,10 @@ export default function PengaturanPage() {
   const [stampSaved, setStampSaved] = useState(false);
   const [stampError, setStampError] = useState("");
   const [stampBusy, setStampBusy] = useState(false);
+  const [titleSaved, setTitleSaved] = useState(false);
+  const [titleError, setTitleError] = useState("");
+  const [titleBusy, setTitleBusy] = useState(false);
+  const [customTitle, setCustomTitle] = useState<string | null>(null);
 
   useEffect(() => { setForm(db.settings); }, [db.settings]);
 
@@ -41,6 +102,19 @@ export default function PengaturanPage() {
     else setError(res.error || "Gagal menyimpan pengaturan.");
   }
 
+  const docTitle = (form.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
+  const titleChoice = customTitle !== null ? "kustom"
+    : DOCUMENT_TITLE_OPTIONS.includes(docTitle) ? docTitle : "kustom";
+
+  async function submitTitle(e: React.FormEvent) {
+    e.preventDefault();
+    setTitleBusy(true); setTitleError("");
+    const res = await saveSettings({ document_title: docTitle });
+    setTitleBusy(false);
+    if (res.ok) { setTitleSaved(true); setTimeout(() => setTitleSaved(false), 3000); }
+    else setTitleError(res.error || "Gagal menyimpan judul dokumen.");
+  }
+
   async function submitStamp(e: React.FormEvent) {
     e.preventDefault();
     setStampBusy(true); setStampError("");
@@ -54,10 +128,10 @@ export default function PengaturanPage() {
 
   return (
     <Shell>
-      <PageTitle title="Pengaturan" subtitle="Profil usaha dan nota." />
+      <PageTitle title="Pengaturan" subtitle="Profil usaha dan invoice." />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Profil Usaha & Nota" />
+          <CardHeader title="Profil Usaha & Invoice" />
           <CardBody>
             <form onSubmit={submit} className="space-y-4">
               <Field label="Nama usaha"><input value={form.business_name || ""} onChange={(e) => set("business_name", e.target.value)} className={inputCls} /></Field>
@@ -73,13 +147,13 @@ export default function PengaturanPage() {
                     <option value="A5">A5</option><option value="A4">A4</option>
                   </select>
                 </Field>
-                <Field label="Nomor nota berikutnya">
+                <Field label="Nomor invoice berikutnya">
                   <input disabled value={invoiceNoLabel(nextNo)} className={`${inputCls} bg-slate-50 text-slate-500`} />
                 </Field>
               </div>
-              <p className="-mt-2 text-xs text-slate-400">Nomor nota otomatis berurutan dari database dan tidak dapat diubah dari sini agar tidak bentrok.</p>
-              <Field label="Info transfer (tampil di nota)"><textarea rows={2} value={form.bank_info || ""} onChange={(e) => set("bank_info", e.target.value)} className={inputCls} placeholder="cth. Transfer BCA 1234567890 a.n. Diyan Santoso" /></Field>
-              <Field label="Catatan kaki nota"><textarea rows={3} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
+              <p className="-mt-2 text-xs text-slate-400">Nomor invoice otomatis berurutan dari database dan tidak dapat diubah dari sini agar tidak bentrok.</p>
+              <Field label="Info transfer (tampil di invoice)"><textarea rows={2} value={form.bank_info || ""} onChange={(e) => set("bank_info", e.target.value)} className={inputCls} placeholder="cth. Transfer BCA 1234567890 a.n. Diyan Santoso" /></Field>
+              <Field label="Catatan kaki invoice"><textarea rows={3} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
               <ErrorBox text={error} />
               {saved && <p className="text-sm font-semibold text-emerald-600">Pengaturan tersimpan.</p>}
               <Btn type="submit" variant="navy" disabled={busy} className="w-full py-3">{busy ? "Menyimpan…" : "Simpan Pengaturan"}</Btn>
@@ -87,35 +161,95 @@ export default function PengaturanPage() {
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader title="Jasa & Daftar Harga" subtitle="Katalog jasa sekarang dikelola di menu tersendiri." />
-          <CardBody className="space-y-4">
-            <p className="text-sm text-slate-600">
-              Tambah, edit, dan nonaktifkan jasa (mis. Service CCTV) lewat menu <b>Jasa</b> —
-              lengkap dengan kategori, satuan, dan deskripsi yang tampil di nota.
-            </p>
-            <Link href="/jasa" className="inline-flex items-center gap-2 rounded-xl bg-navy-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-navy-600">
-              <Wrench className="h-4 w-4" /> Kelola jasa di menu Jasa <ArrowRight className="h-4 w-4" />
-            </Link>
-          </CardBody>
-        </Card>
+        <div className="space-y-5">
+          <Card>
+            <CardHeader title="Jasa & Daftar Harga" subtitle="Katalog jasa sekarang dikelola di menu tersendiri." />
+            <CardBody className="space-y-4">
+              <p className="text-sm text-slate-600">
+                Tambah, edit, dan nonaktifkan jasa (mis. Service CCTV) lewat menu <b>Jasa</b> —
+                lengkap dengan kategori, satuan, dan deskripsi yang tampil di invoice.
+              </p>
+              <Link href="/jasa" className="inline-flex items-center gap-2 rounded-xl bg-navy-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-navy-600">
+                <Wrench className="h-4 w-4" /> Kelola jasa di menu Jasa <ArrowRight className="h-4 w-4" />
+              </Link>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Judul Dokumen" subtitle="Judul besar di pojok kanan atas invoice, termasuk invoice lama dan tautan publik." />
+            <CardBody>
+              <form onSubmit={submitTitle} className="space-y-4">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Pilihan judul dokumen">
+                  {DOCUMENT_TITLE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      aria-pressed={titleChoice === opt}
+                      onClick={() => { setCustomTitle(null); set("document_title", opt); }}
+                      className={`rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
+                        titleChoice === opt ? "border-brand bg-brand/5 text-brand" : "border-slate-200 text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-pressed={titleChoice === "kustom"}
+                    onClick={() => setCustomTitle(DOCUMENT_TITLE_OPTIONS.includes(docTitle) ? "" : docTitle)}
+                    className={`rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
+                      titleChoice === "kustom" ? "border-brand bg-brand/5 text-brand" : "border-slate-200 text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    Kustom
+                  </button>
+                </div>
+                {titleChoice === "kustom" && (
+                  <Field label="Judul kustom (maksimal 20 karakter)">
+                    <input
+                      value={customTitle ?? docTitle}
+                      maxLength={20}
+                      onChange={(e) => { setCustomTitle(e.target.value); set("document_title", e.target.value.toUpperCase().slice(0, 20)); }}
+                      placeholder="cth. FAKTUR PENJUALAN"
+                      className={`${inputCls} font-bold uppercase`}
+                    />
+                  </Field>
+                )}
+                <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-4">
+                  <div className="flex items-start justify-between gap-4 border-b-4 border-navy-700 pb-3">
+                    <div>
+                      <p className="text-base font-extrabold tracking-tight text-navy-700">{form.business_name || "GTG COMPUTER"}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">{form.address || "Jl. Bima Sena, Badung, Bali"}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`${docTitle.length <= 8 ? "text-lg" : docTitle.length <= 12 ? "text-base" : "text-sm"} font-extrabold tracking-wide text-brand`}>{docTitle}</p>
+                      <p className="font-mono text-xs font-bold text-navy-700">{invoiceNoLabel(nextNo)}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-center text-[11px] text-slate-400">Pratinjau kepala invoice</p>
+                </div>
+                <ErrorBox text={titleError} />
+                {titleSaved && <p className="text-sm font-semibold text-emerald-600">Judul dokumen tersimpan.</p>}
+                <Btn type="submit" variant="navy" disabled={titleBusy} className="w-full py-3">
+                  <FileText className="h-4 w-4" /> {titleBusy ? "Menyimpan…" : "Simpan Judul Dokumen"}
+                </Btn>
+              </form>
+            </CardBody>
+          </Card>
+        </div>
       </div>
 
       <Card className="mt-5">
-        <CardHeader title="Cap Stempel Nota" subtitle="Cap tampil di nota, tautan publik, cetak, dan PDF. Pratinjau berubah langsung saat diubah." />
+        <CardHeader title="Cap Stempel Invoice" subtitle="Cap tampil di invoice, tautan publik, cetak, dan PDF. Pratinjau berubah langsung saat diubah." />
         <CardBody>
-          <form onSubmit={submitStamp} className="grid items-start gap-6 md:grid-cols-[220px_1fr]">
+          <form onSubmit={submitStamp} className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
             <div>
-              <div className="flex min-h-[220px] items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-4">
-                <div className={stamp.enabled ? "" : "opacity-25"}>
-                  <Stamp config={stamp} size={168} />
-                </div>
-              </div>
+              <StampInvoiceMock stamp={stamp} />
               <p className="mt-2 text-center text-xs text-slate-400">
-                {stamp.enabled ? "Pratinjau cap pada nota" : "Cap disembunyikan dari nota"}
+                {stamp.enabled ? "Pratinjau posisi cap pada invoice (catatan kaki kiri, total kanan)" : "Cap disembunyikan dari invoice"}
               </p>
               <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5">
-                <span className="text-sm font-semibold text-slate-700">Tampilkan cap di nota</span>
+                <span className="text-sm font-semibold text-slate-700">Tampilkan cap di invoice</span>
                 <input
                   type="checkbox"
                   checked={stamp.enabled}
@@ -212,6 +346,82 @@ export default function PengaturanPage() {
                 Teks atas/bawah maksimal 26 karakter agar melengkung rapi mengikuti lingkaran; teks tengah maksimal 10 karakter.
                 Kosongkan teks atas untuk mengikuti nama usaha.
               </p>
+
+              <div>
+                <p className="mb-1.5 text-sm font-semibold text-slate-700">Posisi cap</p>
+                <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1" role="group" aria-label="Posisi cap">
+                  {STAMP_POSITION_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={stamp.position === opt.value}
+                      onClick={() => set("stamp_position", opt.value)}
+                      className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${
+                        stamp.position === opt.value ? "bg-navy-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Kiri adalah posisi bawaan di sisi catatan kaki. Tengah/kanan dapat menimpa angka total — geser dengan slider bila perlu.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="stamp-offset-x" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
+                    Geser kiri–kanan <span className="font-mono text-xs text-slate-400">{stamp.offsetX}px</span>
+                  </label>
+                  <input
+                    id="stamp-offset-x"
+                    type="range" min={-60} max={60} step={1}
+                    value={stamp.offsetX}
+                    onChange={(e) => set("stamp_offset_x", e.target.value)}
+                    className="w-full accent-[#2563EB]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="stamp-offset-y" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
+                    Geser atas–bawah <span className="font-mono text-xs text-slate-400">{stamp.offsetY}px</span>
+                  </label>
+                  <input
+                    id="stamp-offset-y"
+                    type="range" min={-60} max={60} step={1}
+                    value={stamp.offsetY}
+                    onChange={(e) => set("stamp_offset_y", e.target.value)}
+                    className="w-full accent-[#2563EB]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="stamp-size" className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
+                    Ukuran cap <span className="font-mono text-xs text-slate-400">{stamp.size}px</span>
+                  </label>
+                  <input
+                    id="stamp-size"
+                    type="range" min={80} max={180} step={2}
+                    value={stamp.size}
+                    onChange={(e) => set("stamp_size", e.target.value)}
+                    className="w-full accent-[#2563EB]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Btn
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    set("stamp_position", STAMP_DEFAULTS.stamp_position);
+                    set("stamp_offset_x", STAMP_DEFAULTS.stamp_offset_x);
+                    set("stamp_offset_y", STAMP_DEFAULTS.stamp_offset_y);
+                    set("stamp_size", STAMP_DEFAULTS.stamp_size);
+                  }}
+                >
+                  <RotateCcw className="h-4 w-4" /> Reset Posisi
+                </Btn>
+              </div>
 
               <ErrorBox text={stampError} />
               {stampSaved && <p className="text-sm font-semibold text-emerald-600">Cap stempel tersimpan.</p>}

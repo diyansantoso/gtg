@@ -298,9 +298,9 @@ function JadwalInner() {
               {s.status === "selesai" && (
                 <>
                   {s.work_record_id ? (
-                    <Link href={`/nota/baru?work=${s.work_record_id}`}
+                    <Link href={`/invoice/baru?work=${s.work_record_id}`}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-                      <FileText className="h-3.5 w-3.5" /> Buat Nota
+                      <FileText className="h-3.5 w-3.5" /> Buat Invoice
                     </Link>
                   ) : (
                     <button type="button" onClick={() => router.push(`/pekerjaan?schedule=${s.id}`)}

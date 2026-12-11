@@ -59,10 +59,10 @@ export default function PelangganDetailPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Daftar Nota" />
+          <CardHeader title="Daftar Invoice" />
           <CardBody className="space-y-3">
             {invoices.map(({ inv, sum }) => (
-              <Link key={inv.id} href={`/nota/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+              <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
                 <div>
                   <p className="font-mono font-bold text-navy-700">{invoiceNoLabel(inv.no)}</p>
                   <p className="text-xs text-slate-500">{formatDateId(inv.issue_date)}</p>
@@ -74,7 +74,7 @@ export default function PelangganDetailPage() {
                 </div>
               </Link>
             ))}
-            {invoices.length === 0 && <Empty text="Belum ada nota untuk pelanggan ini." />}
+            {invoices.length === 0 && <Empty text="Belum ada invoice untuk pelanggan ini." />}
           </CardBody>
         </Card>
       </div>

@@ -10,7 +10,14 @@ export interface Product { id: string; name: string; sku: string | null; categor
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string; }
 export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string; }
 export interface InvoiceItem { id: string; invoice_id: string; product_id: string | null; description: string; detail: string | null; qty: number; unit_price: number; subtotal: number; created_at?: string; }
-export interface Payment { id: string; invoice_id: string; amount: number; method: string; paid_at: string; note: string | null; created_by: string | null; created_at: string; }
+export interface Payment {
+  id: string; invoice_id: string; amount: number; method: string; paid_at: string; note: string | null;
+  /** Path berkas bukti di bucket privat "payment-proofs" (mode demo: data URL). Opsional. */
+  proof_path?: string | null;
+  /** Nama berkas bukti asli saat diunggah. */
+  proof_name?: string | null;
+  created_by: string | null; created_at: string;
+}
 export interface Service { id: string; name: string; price: number; description: string | null; category: string; unit: string; is_active: boolean; sort_order: number; }
 export interface Schedule {
   id: string; client_id: string | null; title: string; description: string | null;
@@ -34,7 +41,13 @@ export const STAMP_COLOR_PRESETS = [
   { name: "Ungu", value: "#7C3AED" },
   { name: "Hitam", value: "#111827" },
 ];
-/** Nilai bawaan cap stempel nota; dipakai bila kunci stamp_* belum ada. */
+export type StampPosition = "kiri" | "tengah" | "kanan";
+export const STAMP_POSITION_OPTIONS: Array<{ value: StampPosition; label: string }> = [
+  { value: "kiri", label: "Kiri" },
+  { value: "tengah", label: "Tengah" },
+  { value: "kanan", label: "Kanan" },
+];
+/** Nilai bawaan cap stempel invoice; dipakai bila kunci stamp_* belum ada. */
 export const STAMP_DEFAULTS: Settings = {
   stamp_enabled: "true",
   stamp_style: "klasik",
@@ -42,7 +55,15 @@ export const STAMP_DEFAULTS: Settings = {
   stamp_top: "GTG COMPUTER",
   stamp_bottom: "Badung • Bali",
   stamp_center: "GTG",
+  stamp_position: "kiri",
+  stamp_offset_x: "0",
+  stamp_offset_y: "0",
+  stamp_size: "112",
 };
+
+/** Pilihan judul dokumen pada invoice; teks bebas juga diperbolehkan. */
+export const DOCUMENT_TITLE_OPTIONS = ["NOTA", "INVOICE", "KWITANSI"];
+export const DOCUMENT_TITLE_DEFAULT = "INVOICE";
 
 export const JOB_TYPES = ["Instal Ulang", "Servis Laptop/PC", "Servis Printer", "CCTV", "Jaringan", "Home Service", "Lainnya"];
 export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Tempo"];

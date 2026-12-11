@@ -1,8 +1,8 @@
 "use client";
 
-import type { Invoice, InvoiceItem, Paper, Settings } from "../lib/types";
+import { DOCUMENT_TITLE_DEFAULT, type Invoice, type InvoiceItem, type Paper, type Settings } from "../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL } from "../lib/utils";
-import { Stamp, stampFromSettings } from "./Stamp";
+import { StampOnInvoice, stampFromSettings, stampRenderSize } from "./Stamp";
 
 export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
@@ -26,6 +26,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     data.status === "dp" ? "text-amber-600 border-amber-600" :
     data.status === "batal" ? "text-slate-500 border-slate-500" : "text-red-600 border-red-600";
   const stamp = stampFromSettings(settings);
+  const docTitle = (settings.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
+  const docTitleSize = docTitle.length <= 8 ? "text-lg" : docTitle.length <= 12 ? "text-base" : "text-sm";
   return (
     <div className={`invoice-sheet invoice-${paper.toLowerCase()} relative mx-auto bg-white text-slate-800 shadow-card`}>
       <style>{`@media print { @page { size: ${paper}; margin: 0; } }`}</style>
@@ -39,7 +41,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
           </p>
         </div>
         <div className="text-right">
-          <p className="text-lg font-extrabold text-brand">NOTA</p>
+          <p className={`${docTitleSize} font-extrabold tracking-wide text-brand`}>{docTitle}</p>
           <p className="font-mono text-sm font-bold text-navy-700">{invoiceNoLabel(data.no)}</p>
           <p className="mt-1 text-xs text-slate-500">Tanggal: {formatDateId(data.issueDate)}</p>
           {data.dueDate && <p className="text-xs text-slate-500">Jatuh tempo: {formatDateId(data.dueDate)}</p>}
@@ -80,19 +82,18 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
         </tbody>
       </table>
 
-      <div className="mt-4 flex items-end justify-between gap-4">
-        <div className="relative min-h-[118px] flex-1 text-xs leading-relaxed text-slate-500">
+      <div
+        className="relative mt-4 flex items-end justify-between gap-4"
+        style={stamp.enabled ? { minHeight: Math.max(118, Math.round(stampRenderSize(stamp, paper) * 0.95)) } : undefined}
+      >
+        <div className="min-h-[118px] flex-1 text-xs leading-relaxed text-slate-500">
           {data.notes && <p className="mb-2 whitespace-pre-line">{data.notes}</p>}
           <p className="whitespace-pre-line">{settings.invoice_footer}</p>
           {settings.bank_info && <p className="mt-2 whitespace-pre-line font-semibold text-slate-600">{settings.bank_info}</p>}
-          {/* Cap stempel SVG; menimpa area kosong/catatan kaki seperti cap
-              asli, tetapi tidak menutupi tabel total di sebelah kanan. */}
-          {stamp.enabled && (
-            <div className="pointer-events-none absolute -top-3 right-0">
-              <Stamp config={stamp} size={paper === "A4" ? 128 : 112} />
-            </div>
-          )}
         </div>
+        {/* Cap stempel SVG; posisi/geser/ukuran diatur pemilik di
+            Pengaturan. Bawaan di sisi kiri, tidak menutupi tabel total. */}
+        <StampOnInvoice config={stamp} paper={paper} />
         <table className="w-56 shrink-0 text-sm">
           <tbody>
             <tr><td className="py-1 text-slate-500">Subtotal</td><td className="py-1 text-right">{formatRp(itemsTotal)}</td></tr>

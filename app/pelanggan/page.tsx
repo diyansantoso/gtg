@@ -64,7 +64,7 @@ export default function PelangganPage() {
                 <Link href={`/pelanggan/${c.id}`} className="font-bold text-navy-700 hover:underline">{c.name}</Link>
                 {!c.is_active && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500">Nonaktif</span>}
                 <p className="truncate text-xs text-slate-500">{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
-                <p className="text-xs text-slate-400">{workCount} pekerjaan · {invoiceCount} nota</p>
+                <p className="text-xs text-slate-400">{workCount} pekerjaan · {invoiceCount} invoice</p>
               </div>
               <div className="flex items-center gap-2">
                 {remaining > 0 && <span className="text-sm font-bold text-red-600">sisa {formatRp(remaining)}</span>}

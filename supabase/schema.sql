@@ -42,7 +42,7 @@ end $$;
 alter table public.clients
   add column if not exists is_active boolean not null default true;
 
--- ---------- Nomor nota berurutan (lanjut dari INV/00090) ----------
+-- ---------- Nomor invoice berurutan (lanjut dari INV/00090) ----------
 create sequence if not exists public.invoice_no_seq start with 91;
 
 -- ---------- Pengguna aplikasi ----------
@@ -113,7 +113,7 @@ create table if not exists public.schedules (
 create index if not exists schedules_scheduled_date_idx
   on public.schedules(scheduled_date);
 
--- ---------- Nota ----------
+-- ---------- Invoice ----------
 create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),
   no integer not null default nextval('public.invoice_no_seq'),
@@ -152,9 +152,42 @@ create table if not exists public.payments (
   method text not null default 'Tunai',
   paid_at date not null default current_date,
   note text,
+  proof_path text,
+  proof_name text,
   created_by uuid,
   created_at timestamptz not null default now()
 );
+
+-- Instalasi lama: kolom lampiran bukti pembayaran (idempoten).
+-- proof_path = path berkas di bucket privat "payment-proofs",
+-- proof_name = nama berkas asli saat diunggah. Keduanya opsional.
+alter table public.payments add column if not exists proof_path text;
+alter table public.payments add column if not exists proof_name text;
+
+-- ---------- Bucket privat bukti pembayaran ----------
+-- Bukti hanya untuk pengguna login; TIDAK tampil di tautan invoice
+-- publik. Aplikasi membuka berkas lewat signed URL berumur singkat.
+insert into storage.buckets (id, name, public)
+values ('payment-proofs', 'payment-proofs', false)
+on conflict (id) do update set public = false;
+
+drop policy if exists "gtg_kerja_payment_proofs_select" on storage.objects;
+create policy "gtg_kerja_payment_proofs_select" on storage.objects
+  for select to authenticated using (bucket_id = 'payment-proofs');
+
+drop policy if exists "gtg_kerja_payment_proofs_insert" on storage.objects;
+create policy "gtg_kerja_payment_proofs_insert" on storage.objects
+  for insert to authenticated with check (bucket_id = 'payment-proofs');
+
+drop policy if exists "gtg_kerja_payment_proofs_update" on storage.objects;
+create policy "gtg_kerja_payment_proofs_update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'payment-proofs')
+  with check (bucket_id = 'payment-proofs');
+
+drop policy if exists "gtg_kerja_payment_proofs_delete" on storage.objects;
+create policy "gtg_kerja_payment_proofs_delete" on storage.objects
+  for delete to authenticated using (bucket_id = 'payment-proofs');
 
 -- ---------- Katalog jasa & pengaturan ----------
 create table if not exists public.services (
@@ -242,9 +275,9 @@ create trigger on_auth_user_created_gtg_kerja
   for each row execute function public.handle_new_user();
 
 -- ---------- Stok produk ----------
--- Aturan: stok produk terlacak berkurang saat item masuk nota yang
--- TIDAK batal, kembali saat item dihapus / nota dibatalkan, dan
--- berkurang lagi bila nota batal diaktifkan kembali.
+-- Aturan: stok produk terlacak berkurang saat item masuk invoice yang
+-- TIDAK batal, kembali saat item dihapus / invoice dibatalkan, dan
+-- berkurang lagi bila invoice batal diaktifkan kembali.
 create or replace function public.adjust_product_stock(p_product_id uuid, p_delta integer)
 returns void as $$
 begin
@@ -270,7 +303,7 @@ begin
     return new;
   elsif tg_op = 'DELETE' then
     select status into v_status from public.invoices where id = old.invoice_id;
-    -- Bila nota sedang dihapus (cascade), baris invoice mungkin sudah
+    -- Bila invoice sedang dihapus (cascade), baris invoice mungkin sudah
     -- tidak ada; stok tetap dikembalikan agar tidak hilang.
     if coalesce(v_status, '') <> 'batal' then
       perform public.adjust_product_stock(old.product_id, round(old.qty)::integer);
@@ -304,12 +337,12 @@ declare
 begin
   if old.status is distinct from new.status then
     if new.status = 'batal' and old.status <> 'batal' then
-      -- Nota dibatalkan: kembalikan stok semua item.
+      -- Invoice dibatalkan: kembalikan stok semua item.
       for r in select product_id, qty from public.invoice_items where invoice_id = new.id loop
         perform public.adjust_product_stock(r.product_id, round(r.qty)::integer);
       end loop;
     elsif old.status = 'batal' and new.status <> 'batal' then
-      -- Nota batal diaktifkan lagi: kurangi stok kembali.
+      -- Invoice batal diaktifkan lagi: kurangi stok kembali.
       for r in select product_id, qty from public.invoice_items where invoice_id = new.id loop
         perform public.adjust_product_stock(r.product_id, -round(r.qty)::integer);
       end loop;
@@ -324,10 +357,10 @@ create trigger trg_invoice_status_stock
   after update of status on public.invoices
   for each row execute function public.invoice_status_stock();
 
--- ---------- Nota publik (satu-satunya akses anon) ----------
--- Mengembalikan JSON satu nota berdasarkan token acak, hanya bila
+-- ---------- Invoice publik (satu-satunya akses anon) ----------
+-- Mengembalikan JSON satu invoice berdasarkan token acak, hanya bila
 -- share_enabled. Tidak ada policy publik pada tabel mana pun dan
--- tidak ada cara menelusuri daftar nota dari fungsi ini.
+-- tidak ada cara menelusuri daftar invoice dari fungsi ini.
 create or replace function public.get_public_invoice(p_token text)
 returns jsonb as $$
 declare
@@ -371,7 +404,9 @@ begin
    where key in ('business_name','address','whatsapp','phone','email',
                  'invoice_footer','bank_info','default_paper',
                  'stamp_enabled','stamp_style','stamp_color',
-                 'stamp_top','stamp_bottom','stamp_center');
+                 'stamp_top','stamp_bottom','stamp_center',
+                 'stamp_position','stamp_offset_x','stamp_offset_y','stamp_size',
+                 'document_title');
 
   return jsonb_build_object(
     'no', v_invoice.no,
@@ -481,7 +516,7 @@ insert into public.app_settings (key, value) values
   ('whatsapp', '0856-1630-990'),
   ('phone', '085738127969'),
   ('email', 'admin@gtgcomputer.my.id'),
-  ('invoice_footer', 'Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal nota.'),
+  ('invoice_footer', 'Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal invoice.'),
   ('bank_info', ''),
   ('default_paper', 'A5'),
   ('stamp_enabled', 'true'),
@@ -489,7 +524,12 @@ insert into public.app_settings (key, value) values
   ('stamp_color', '#2563EB'),
   ('stamp_top', 'GTG COMPUTER'),
   ('stamp_bottom', 'Badung • Bali'),
-  ('stamp_center', 'GTG')
+  ('stamp_center', 'GTG'),
+  ('stamp_position', 'kiri'),
+  ('stamp_offset_x', '0'),
+  ('stamp_offset_y', '0'),
+  ('stamp_size', '112'),
+  ('document_title', 'INVOICE')
 on conflict (key) do nothing;
 
 -- ============================================================

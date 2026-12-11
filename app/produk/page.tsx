@@ -34,7 +34,7 @@ export default function ProdukPage() {
 
   return (
     <Shell>
-      <PageTitle title="Produk" subtitle="Katalog barang & jasa untuk dipilih saat membuat nota."
+      <PageTitle title="Produk" subtitle="Katalog barang & jasa untuk dipilih saat membuat invoice."
         action={<Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Produk</Btn>} />
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="relative flex-1">

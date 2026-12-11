@@ -38,7 +38,7 @@ export default function JasaPage() {
 
   return (
     <Shell>
-      <PageTitle title="Jasa" subtitle="Katalog jasa & daftar harga untuk dipilih saat membuat nota."
+      <PageTitle title="Jasa" subtitle="Katalog jasa & daftar harga untuk dipilih saat membuat invoice."
         action={<Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Jasa</Btn>} />
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="relative flex-1">
@@ -73,9 +73,9 @@ export default function JasaPage() {
               <p className="mt-3 text-lg font-extrabold text-navy-700">{formatRp(s.price)}<span className="text-xs font-semibold text-slate-400"> /{s.unit}</span></p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {s.is_active && (
-                  <Link href={`/nota/baru?service=${s.id}`}
+                  <Link href={`/invoice/baru?service=${s.id}`}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-                    <FileText className="h-3.5 w-3.5" /> Buat Nota
+                    <FileText className="h-3.5 w-3.5" /> Buat Invoice
                   </Link>
                 )}
                 <button type="button" onClick={() => setEditing(s)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">

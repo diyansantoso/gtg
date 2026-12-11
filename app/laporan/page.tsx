@@ -18,13 +18,13 @@ import type { Invoice, InvoiceItem } from "../../lib/types";
 import type { DB } from "../../lib/demo";
 
 type Periode = "harian" | "mingguan" | "bulanan" | "tahunan";
-type Metrik = "pendapatan" | "nota" | "pekerjaan";
+type Metrik = "pendapatan" | "invoice" | "pekerjaan";
 
 const PERIODE_LABEL: Record<Periode, string> = {
   harian: "Harian", mingguan: "Mingguan", bulanan: "Bulanan", tahunan: "Tahunan",
 };
 const METRIK_LABEL: Record<Metrik, string> = {
-  pendapatan: "Pendapatan", nota: "Nilai Nota", pekerjaan: "Pekerjaan",
+  pendapatan: "Pendapatan", invoice: "Nilai Invoice", pekerjaan: "Pekerjaan",
 };
 
 interface Bucket {
@@ -244,7 +244,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
   const kartuHasil = [
     { label: "Total Pemasukan", icon: Wallet, value: formatRp(hasil.pemasukan), grad: "from-navy-700 to-brand", delta: true },
     { label: "Jumlah Pembayaran", icon: Banknote, value: `${hasil.jumlahBayar}×`, grad: "from-brand to-sky2", delta: false },
-    { label: "Nilai Nota Terbit", icon: ReceiptText, value: formatRp(hasil.nilaiNota), grad: "from-sky2 to-emerald-400", delta: false },
+    { label: "Nilai Invoice Terbit", icon: ReceiptText, value: formatRp(hasil.nilaiNota), grad: "from-sky2 to-emerald-400", delta: false },
     { label: "Pekerjaan Selesai", icon: CheckCircle2, value: String(hasil.pekerjaan), grad: "from-navy-600 to-sky2", delta: false },
   ];
 
@@ -381,7 +381,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                 );
                 const rowCls = "flex items-start justify-between gap-3 border-b border-slate-100 py-3 last:border-0";
                 return inv ? (
-                  <Link key={p.id} href={`/nota/detail/${inv.id}`} className={cx(rowCls, "hover:opacity-80")}>{isi}</Link>
+                  <Link key={p.id} href={`/invoice/detail/${inv.id}`} className={cx(rowCls, "hover:opacity-80")}>{isi}</Link>
                 ) : (
                   <div key={p.id} className={rowCls}>{isi}</div>
                 );
@@ -531,12 +531,12 @@ export default function LaporanPage() {
 
   /* ---------- Data grafik utama ---------- */
   const chartData: AreaPoint[] = buckets.map((b) => {
-    const nilai = metrik === "pendapatan" ? b.pendapatan : metrik === "nota" ? b.nilaiNota : b.pekerjaan;
+    const nilai = metrik === "pendapatan" ? b.pendapatan : metrik === "invoice" ? b.nilaiNota : b.pekerjaan;
     const lines = [
       metrik === "pekerjaan" ? `${b.pekerjaan} pekerjaan selesai` : formatRp(nilai),
     ];
     if (metrik !== "pendapatan") lines.push(`Pendapatan ${formatRp(b.pendapatan)}`);
-    lines.push(`${b.jumlahNota} nota terbit`);
+    lines.push(`${b.jumlahNota} invoice terbit`);
     return { label: b.label, fullLabel: b.fullLabel, value: nilai, tooltipLines: lines };
   });
   const adaDataGrafik = buckets.some((b) => b.pendapatan > 0 || b.nilaiNota > 0 || b.pekerjaan > 0);
@@ -574,7 +574,7 @@ export default function LaporanPage() {
       m.set(key, { total: cur.total + t, count: cur.count + 1 });
     });
     return Array.from(m.entries())
-      .map(([id, v]) => ({ name: clientName(id === "-" ? null : id), value: v.total, display: formatRp(v.total), sub: `${v.count} nota` }))
+      .map(([id, v]) => ({ name: clientName(id === "-" ? null : id), value: v.total, display: formatRp(v.total), sub: `${v.count} invoice` }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 5);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -610,7 +610,7 @@ export default function LaporanPage() {
     ]);
   }
   function exportInvoices() {
-    downloadCsv("nota.csv", [
+    downloadCsv("invoice.csv", [
       ["Nomor", "Tanggal", "Jatuh Tempo", "Pelanggan", "Total", "Dibayar", "Sisa", "Status"],
       ...db.invoices.map((inv) => {
         const s = invoiceSummary(db, inv);
@@ -621,7 +621,7 @@ export default function LaporanPage() {
 
   const kartu = [
     { label: "Pendapatan", icon: Wallet, value: formatRp(total.pendapatan), cur: total.pendapatan, prev: prev.pendapatan, grad: "from-navy-700 to-brand" },
-    { label: "Nilai Nota Terbit", icon: ReceiptText, value: formatRp(total.nilaiNota), cur: total.nilaiNota, prev: prev.nilaiNota, grad: "from-brand to-sky2" },
+    { label: "Nilai Invoice Terbit", icon: ReceiptText, value: formatRp(total.nilaiNota), cur: total.nilaiNota, prev: prev.nilaiNota, grad: "from-brand to-sky2" },
     { label: "Pekerjaan Selesai", icon: CheckCircle2, value: String(total.pekerjaan), cur: total.pekerjaan, prev: prev.pekerjaan, grad: "from-sky2 to-emerald-400" },
     { label: "Rata-rata / Hari", icon: CalendarRange, value: formatRp(rataHari), cur: rataHari, prev: rataHariPrev, grad: "from-navy-600 to-sky2" },
   ];
@@ -634,11 +634,11 @@ export default function LaporanPage() {
         <div aria-hidden className="pointer-events-none absolute left-0 top-72 h-56 w-56 rounded-full bg-brand/10 blur-3xl" />
 
         <div className="relative">
-          <PageTitle title="Laporan" subtitle="Pendapatan, nota, pekerjaan, dan piutang GTG COMPUTER."
+          <PageTitle title="Laporan" subtitle="Pendapatan, invoice, pekerjaan, dan piutang GTG COMPUTER."
             action={
               <div className="flex gap-2">
                 <Btn variant="outline" onClick={exportWork}><Download className="h-4 w-4" /> CSV Pekerjaan</Btn>
-                <Btn variant="outline" onClick={exportInvoices}><Download className="h-4 w-4" /> CSV Nota</Btn>
+                <Btn variant="outline" onClick={exportInvoices}><Download className="h-4 w-4" /> CSV Invoice</Btn>
               </div>
             } />
 
@@ -695,7 +695,7 @@ export default function LaporanPage() {
                 <h2 className="text-base font-extrabold text-navy-700">{METRIK_LABEL[metrik]} {PERIODE_LABEL[periode]}</h2>
                 <p className="text-sm text-slate-500">
                   {metrik === "pendapatan" ? "Berdasarkan pembayaran yang masuk." :
-                   metrik === "nota" ? "Total nota terbit, di luar nota batal." :
+                   metrik === "invoice" ? "Total invoice terbit, di luar invoice batal." :
                    "Catatan pekerjaan berstatus selesai."}
                   {" "}Sentuh grafik untuk rincian.
                 </p>
@@ -726,7 +726,7 @@ export default function LaporanPage() {
               <div className="flex h-56 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-navy-50 to-sky2/10 text-center">
                 <p className="font-extrabold text-navy-700">Belum ada data pada periode ini</p>
                 <p className="mt-1 max-w-sm px-4 text-sm text-slate-500">
-                  Catat pekerjaan, buat nota, atau terima pembayaran — grafik {PERIODE_LABEL[periode].toLowerCase()} akan terisi otomatis.
+                  Catat pekerjaan, buat invoice, atau terima pembayaran — grafik {PERIODE_LABEL[periode].toLowerCase()} akan terisi otomatis.
                 </p>
               </div>
             )}
@@ -735,12 +735,12 @@ export default function LaporanPage() {
           {/* Panel pendukung */}
           <div className="mb-5 grid gap-5 md:grid-cols-2">
             <GlassCard className="p-4 sm:p-6">
-              <h2 className="text-base font-extrabold text-navy-700">Komposisi Nilai Nota</h2>
+              <h2 className="text-base font-extrabold text-navy-700">Komposisi Nilai Invoice</h2>
               <p className="mb-4 text-sm text-slate-500">Produk dari katalog vs jasa &amp; item manual, {keteranganPeriode.toLowerCase()}.</p>
               <DonutChart
                 centerLabel="Nilai item"
                 centerValue={formatRpSingkat(komposisi.produk + komposisi.jasaManual)}
-                emptyText="Belum ada nota pada periode ini"
+                emptyText="Belum ada invoice pada periode ini"
                 segments={[
                   { label: "Produk", value: komposisi.produk, color: "#2563eb", display: formatRp(komposisi.produk) },
                   { label: "Jasa & Manual", value: komposisi.jasaManual, color: "#38bdf8", display: formatRp(komposisi.jasaManual) },
@@ -749,24 +749,24 @@ export default function LaporanPage() {
             </GlassCard>
 
             <GlassCard className="p-4 sm:p-6">
-              <h2 className="text-base font-extrabold text-navy-700">Status Nota Saat Ini</h2>
-              <p className="mb-4 text-sm text-slate-500">Semua nota yang pernah terbit, di luar nota batal.</p>
+              <h2 className="text-base font-extrabold text-navy-700">Status Invoice Saat Ini</h2>
+              <p className="mb-4 text-sm text-slate-500">Semua invoice yang pernah terbit, di luar invoice batal.</p>
               <DonutChart
-                centerLabel="Total nota"
+                centerLabel="Total invoice"
                 centerValue={String(statusSaatIni.lunas + statusSaatIni.dp + statusSaatIni.belum_lunas)}
-                emptyText="Belum ada nota"
+                emptyText="Belum ada invoice"
                 segments={[
-                  { label: "Lunas", value: statusSaatIni.lunas, color: "#10b981", display: `${statusSaatIni.lunas} nota` },
-                  { label: "DP", value: statusSaatIni.dp, color: "#f59e0b", display: `${statusSaatIni.dp} nota` },
-                  { label: "Belum Lunas", value: statusSaatIni.belum_lunas, color: "#ef4444", display: `${statusSaatIni.belum_lunas} nota` },
+                  { label: "Lunas", value: statusSaatIni.lunas, color: "#10b981", display: `${statusSaatIni.lunas} invoice` },
+                  { label: "DP", value: statusSaatIni.dp, color: "#f59e0b", display: `${statusSaatIni.dp} invoice` },
+                  { label: "Belum Lunas", value: statusSaatIni.belum_lunas, color: "#ef4444", display: `${statusSaatIni.belum_lunas} invoice` },
                 ]}
               />
             </GlassCard>
 
             <GlassCard className="p-4 sm:p-6">
               <h2 className="text-base font-extrabold text-navy-700">Top 5 Pelanggan</h2>
-              <p className="mb-4 text-sm text-slate-500">Berdasarkan nilai nota, {keteranganPeriode.toLowerCase()}.</p>
-              <RankBars items={topPelanggan} emptyText="Belum ada nota pada periode ini." />
+              <p className="mb-4 text-sm text-slate-500">Berdasarkan nilai invoice, {keteranganPeriode.toLowerCase()}.</p>
+              <RankBars items={topPelanggan} emptyText="Belum ada invoice pada periode ini." />
             </GlassCard>
 
             <GlassCard className="p-4 sm:p-6">
@@ -780,8 +780,8 @@ export default function LaporanPage() {
           <GlassCard className="p-4 sm:p-6">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-extrabold text-navy-700">Piutang (Nota Belum Lunas)</h2>
-                <p className="text-sm text-slate-500">Nota DP dan belum lunas, terlama di atas.</p>
+                <h2 className="text-base font-extrabold text-navy-700">Piutang (Invoice Belum Lunas)</h2>
+                <p className="text-sm text-slate-500">Invoice DP dan belum lunas, terlama di atas.</p>
               </div>
               <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-extrabold text-red-700">
                 Total sisa {formatRp(piutang.reduce((s, x) => s + x.sum.remaining, 0))}
@@ -789,7 +789,7 @@ export default function LaporanPage() {
             </div>
             <div className="space-y-3">
               {piutang.map(({ inv, sum }) => (
-                <Link key={inv.id} href={`/nota/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0 hover:opacity-80">
+                <Link key={inv.id} href={`/invoice/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0 hover:opacity-80">
                   <div className="min-w-0">
                     <p className="font-mono font-bold text-navy-700">{invoiceNoLabel(inv.no)}</p>
                     <p className="text-xs text-slate-500">{clientName(inv.client_id)} · terbit {formatDateId(inv.issue_date)} · umur {ageDays(inv.issue_date)} hari{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
@@ -800,7 +800,7 @@ export default function LaporanPage() {
                   </div>
                 </Link>
               ))}
-              {piutang.length === 0 && <Empty text="Tidak ada piutang. Semua nota lunas." />}
+              {piutang.length === 0 && <Empty text="Tidak ada piutang. Semua invoice lunas." />}
             </div>
           </GlassCard>
         </div>

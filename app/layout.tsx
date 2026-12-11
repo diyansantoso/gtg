@@ -3,8 +3,8 @@ import "./globals.css";
 import { StoreProvider } from "../lib/store";
 
 export const metadata: Metadata = {
-  title: "GTG COMPUTER — Catatan Pekerjaan & Nota",
-  description: "Aplikasi catatan pekerjaan harian dan nota digital GTG Computer.",
+  title: "GTG COMPUTER — Catatan Pekerjaan & Invoice",
+  description: "Aplikasi catatan pekerjaan harian dan invoice digital GTG Computer.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
