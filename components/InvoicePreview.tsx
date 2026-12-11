@@ -26,7 +26,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     data.status === "batal" ? "text-slate-500 border-slate-500" : "text-red-600 border-red-600";
   return (
     <div className={`invoice-sheet invoice-${paper.toLowerCase()} relative mx-auto bg-white text-slate-800 shadow-card`}>
-      <style>{`@media print { @page { size: ${paper}; margin: 10mm; } }`}</style>
+      <style>{`@media print { @page { size: ${paper}; margin: 0; } }`}</style>
       <div className="flex items-start justify-between gap-4 border-b-4 border-navy-700 pb-4">
         <div>
           <p className="text-2xl font-extrabold tracking-tight text-navy-700">{settings.business_name || "GTG COMPUTER"}</p>

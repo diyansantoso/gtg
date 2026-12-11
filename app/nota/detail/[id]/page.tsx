@@ -64,7 +64,7 @@ export default function NotaDetailPage() {
           </div>
           <InvoicePreview paper={paper} settings={db.settings}
             data={toViewData(inv, sum.items, sum.total, sum.paid, sum.remaining, sum.status, client)} />
-          <p className="mt-2 text-center text-xs text-slate-400 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF" dan ukuran kertas {paper}.</p>
+          <p className="mt-2 text-center text-xs text-slate-400 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", ukuran kertas {paper}, matikan "Headers and footers" dan nyalakan "Background graphics" agar hanya nota yang tampil.</p>
         </div>
 
         <div className="space-y-5 print:hidden">
