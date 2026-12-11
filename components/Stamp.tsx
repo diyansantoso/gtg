@@ -74,20 +74,21 @@ export function stampRenderSize(config: StampConfig, paper: Paper, scale = 1): n
  *   tanggung jawab pemilik, dapat digeser dengan offset).
  * `scale` dipakai pratinjau Pengaturan yang lebih kecil dari invoice asli.
  */
-export function StampOnInvoice({ config, paper, scale = 1 }: { config: StampConfig; paper: Paper; scale?: number }) {
+export function StampOnInvoice({ config, paper, scale = 1, totalWidth = 224 }: { config: StampConfig; paper: Paper; scale?: number; totalWidth?: number }) {
   if (!config.enabled) return null;
   const size = stampRenderSize(config, paper, scale);
   const ox = Math.round(config.offsetX * scale);
   const oy = Math.round(config.offsetY * scale);
   // Kiri berjangkar pada tepi kanan kolom catatan (lebar tabel total
-  // 224px + jarak 16px dari kanan), persis posisi bawaan sebelumnya
-  // pada A4 maupun A5.
+  // + jarak 16px dari kanan), persis posisi bawaan sebelumnya
+  // pada A4 maupun A5. Template dengan tabel total lebih sempit
+  // (Premium) meneruskan totalWidth agar cap tidak keluar lembar.
   const style: CSSProperties =
     config.position === "tengah"
       ? { left: "50%", top: Math.round(-12 * scale), transform: `translate(calc(-50% + ${ox}px), ${oy}px)` }
       : config.position === "kanan"
         ? { right: 0, top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` }
-        : { right: Math.round(240 * scale), top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` };
+        : { right: Math.round((totalWidth + 16) * scale), top: Math.round(-12 * scale), transform: `translate(${ox}px, ${oy}px)` };
   return (
     <div className="pointer-events-none absolute z-10" style={style} aria-hidden="true">
       <Stamp config={config} size={size} />

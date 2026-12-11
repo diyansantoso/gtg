@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bank_info: "",
   default_paper: "A5",
   document_title: "INVOICE",
+  invoice_template: "klasik",
   ...STAMP_DEFAULTS,
 };
 

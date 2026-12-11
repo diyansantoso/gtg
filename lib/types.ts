@@ -72,6 +72,23 @@ export const STAMP_DEFAULTS: Settings = {
 export const DOCUMENT_TITLE_OPTIONS = ["NOTA", "INVOICE", "KWITANSI"];
 export const DOCUMENT_TITLE_DEFAULT = "INVOICE";
 
+/** Template tampilan invoice yang bisa dipilih pemilik di Pengaturan. */
+export type InvoiceTemplate = "klasik" | "modern" | "minimalis" | "premium";
+export const INVOICE_TEMPLATE_OPTIONS: Array<{ value: InvoiceTemplate; label: string; hint: string }> = [
+  { value: "klasik", label: "Klasik", hint: "Tampilan bawaan, kepala navy tegas" },
+  { value: "modern", label: "Modern", hint: "Pita kepala gradasi, kartu total gradasi" },
+  { value: "minimalis", label: "Minimalis", hint: "Putih bersih, garis tipis, ruang lega" },
+  { value: "premium", label: "Premium", hint: "Panel sisi navy, aksen emas tipis" },
+];
+export const INVOICE_TEMPLATE_DEFAULT: InvoiceTemplate = "klasik";
+
+/** Baca template dari settings; fallback Klasik bila kunci belum ada
+ * (database lama / invoice publik sebelum SQL dijalankan). */
+export function invoiceTemplateFromSettings(settings: Settings): InvoiceTemplate {
+  const t = settings.invoice_template;
+  return t === "modern" || t === "minimalis" || t === "premium" ? t : INVOICE_TEMPLATE_DEFAULT;
+}
+
 export const JOB_TYPES = ["Instal Ulang", "Servis Laptop/PC", "Servis Printer", "CCTV", "Jaringan", "Home Service", "Lainnya"];
 export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Tempo"];
 export const PRODUCT_CATEGORIES = ["Sparepart", "Aksesori", "Laptop", "Printer", "CCTV", "Jaringan", "Tinta & Toner", "Lainnya"];

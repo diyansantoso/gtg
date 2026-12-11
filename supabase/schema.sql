@@ -407,7 +407,7 @@ begin
                  'stamp_top','stamp_bottom','stamp_center',
                  'stamp_position','stamp_offset_x','stamp_offset_y','stamp_size',
                  'stamp_layer','stamp_opacity',
-                 'document_title');
+                 'document_title','invoice_template');
 
   return jsonb_build_object(
     'no', v_invoice.no,
@@ -532,7 +532,8 @@ insert into public.app_settings (key, value) values
   ('stamp_size', '112'),
   ('stamp_layer', 'depan'),
   ('stamp_opacity', '0.85'),
-  ('document_title', 'INVOICE')
+  ('document_title', 'INVOICE'),
+  ('invoice_template', 'klasik')
 on conflict (key) do nothing;
 
 -- ============================================================
