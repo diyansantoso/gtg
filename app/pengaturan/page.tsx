@@ -1,20 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, Modal, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
-import type { Service } from "../../lib/types";
-import { formatRp, invoiceNoLabel, parseNum } from "../../lib/utils";
+import { invoiceNoLabel } from "../../lib/utils";
 
 export default function PengaturanPage() {
-  const { db, user, saveSettings, saveService } = useStore();
+  const { db, user, saveSettings } = useStore();
   const [form, setForm] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [editingService, setEditingService] = useState<Partial<Service> | null>(null);
 
   useEffect(() => { setForm(db.settings); }, [db.settings]);
 
@@ -34,19 +33,9 @@ export default function PengaturanPage() {
     else setError(res.error || "Gagal menyimpan pengaturan.");
   }
 
-  async function submitService(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editingService?.name) return;
-    setBusy(true); setError("");
-    const res = await saveService(editingService as Partial<Service> & { name: string });
-    setBusy(false);
-    if (res.ok) setEditingService(null);
-    else setError(res.error || "Gagal menyimpan layanan.");
-  }
-
   return (
     <Shell>
-      <PageTitle title="Pengaturan" subtitle="Profil usaha, nota, dan daftar harga layanan." />
+      <PageTitle title="Pengaturan" subtitle="Profil usaha dan nota." />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader title="Profil Usaha & Nota" />
@@ -80,44 +69,18 @@ export default function PengaturanPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Daftar Harga Layanan" subtitle="Pilihan cepat saat membuat nota."
-            action={<Btn variant="outline" onClick={() => setEditingService({ is_active: true })}><Plus className="h-4 w-4" /> Tambah</Btn>} />
-          <CardBody className="space-y-3">
-            {db.services.map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
-                <div>
-                  <p className="font-semibold text-slate-800">{s.name}{!s.is_active && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500">Nonaktif</span>}</p>
-                  <p className="text-sm font-bold text-navy-700">{formatRp(s.price)}</p>
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setEditingService(s)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                  <button type="button" onClick={() => void saveService({ ...s, is_active: !s.is_active })}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
-                    {s.is_active ? "Nonaktifkan" : "Aktifkan"}
-                  </button>
-                </div>
-              </div>
-            ))}
-            {db.services.length === 0 && <Empty text="Belum ada daftar harga layanan." />}
+          <CardHeader title="Jasa & Daftar Harga" subtitle="Katalog jasa sekarang dikelola di menu tersendiri." />
+          <CardBody className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Tambah, edit, dan nonaktifkan jasa (mis. Service CCTV) lewat menu <b>Jasa</b> —
+              lengkap dengan kategori, satuan, dan deskripsi yang tampil di nota.
+            </p>
+            <Link href="/jasa" className="inline-flex items-center gap-2 rounded-xl bg-navy-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-navy-600">
+              <Wrench className="h-4 w-4" /> Kelola jasa di menu Jasa <ArrowRight className="h-4 w-4" />
+            </Link>
           </CardBody>
         </Card>
       </div>
-
-      {editingService && (
-        <Modal title={editingService.id ? "Edit Layanan" : "Tambah Layanan"} onClose={() => setEditingService(null)}>
-          <form onSubmit={submitService} className="space-y-4">
-            <Field label="Nama layanan"><input required value={editingService.name || ""} onChange={(e) => setEditingService({ ...editingService, name: e.target.value })} className={inputCls} /></Field>
-            <Field label="Harga (Rp)"><input inputMode="numeric" value={editingService.price ?? ""} onChange={(e) => setEditingService({ ...editingService, price: parseNum(e.target.value) })} className={inputCls} /></Field>
-            <ErrorBox text={error} />
-            <div className="flex gap-2">
-              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan Layanan"}</Btn>
-              <Btn variant="outline" onClick={() => setEditingService(null)}>Batal</Btn>
-            </div>
-          </form>
-        </Modal>
-      )}
     </Shell>
   );
 }

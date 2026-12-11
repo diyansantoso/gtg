@@ -8,16 +8,23 @@ import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls, PageTitle }
 import { ClientPicker } from "../../../components/ClientPicker";
 import { InvoicePreview, PaperToggle } from "../../../components/InvoicePreview";
 import { useStore } from "../../../lib/store";
-import { PAYMENT_METHODS, type Paper } from "../../../lib/types";
+import { PAYMENT_METHODS, type Paper, type Service } from "../../../lib/types";
 import { addDaysISO, formatRp, parseNum, todayISO } from "../../../lib/utils";
 
 interface DraftItem { product_id: string | null; description: string; detail: string | null; qty: number; unit_price: number; }
+
+/** Item nota dari katalog jasa: nama + deskripsi (detail kecil di nota) + harga. */
+function serviceDraft(s: Service): DraftItem {
+  const parts = [s.description?.trim() || null, s.unit && s.unit !== "paket" ? `Harga per ${s.unit}` : null].filter(Boolean);
+  return { product_id: null, description: s.name, detail: parts.length ? parts.join(" · ") : null, qty: 1, unit_price: s.price };
+}
 
 function NotaBaruInner() {
   const { db, createInvoice } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const workId = params.get("work");
+  const serviceId = params.get("service");
   const [clientId, setClientId] = useState("");
   const [issueDate, setIssueDate] = useState(todayISO());
   const [dueDate, setDueDate] = useState(addDaysISO(todayISO(), 7));
@@ -48,6 +55,14 @@ function NotaBaruInner() {
     setItems(draft);
   }, [db.work, workId, prefilled]);
 
+  useEffect(() => {
+    if (prefilled || !serviceId) return;
+    const s = db.services.find((x) => x.id === serviceId);
+    if (!s) return;
+    setPrefilled(true);
+    setItems([serviceDraft(s)]);
+  }, [db.services, serviceId, prefilled]);
+
   const itemsTotal = items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0);
   const total = Math.max(itemsTotal - discount, 0);
   const client = db.clients.find((c) => c.id === clientId);
@@ -61,7 +76,7 @@ function NotaBaruInner() {
   function addService(serviceId: string) {
     const s = db.services.find((x) => x.id === serviceId);
     if (!s) return;
-    setItems((prev) => [...prev, { product_id: null, description: s.name, detail: null, qty: 1, unit_price: s.price }]);
+    setItems((prev) => [...prev, serviceDraft(s)]);
   }
 
   async function submit() {
@@ -78,7 +93,7 @@ function NotaBaruInner() {
 
   return (
     <Shell>
-      <PageTitle title="Buat Nota" subtitle={workId ? "Data terisi dari catatan pekerjaan — periksa lalu simpan." : "Isi pelanggan dan item, lalu simpan untuk mendapatkan tautan berbagi."} />
+      <PageTitle title="Buat Nota" subtitle={workId ? "Data terisi dari catatan pekerjaan — periksa lalu simpan." : serviceId ? "Item terisi dari katalog jasa — pilih pelanggan lalu simpan." : "Isi pelanggan dan item, lalu simpan untuk mendapatkan tautan berbagi."} />
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="space-y-5">
           <Card>
@@ -112,7 +127,7 @@ function NotaBaruInner() {
                   <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700"><Wrench className="h-4 w-4 text-brand" /> Tambah Jasa</span>
                   <select value="" onChange={(e) => { addService(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah jasa">
                     <option value="">— Pilih jasa —</option>
-                    {db.services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name} · {formatRp(s.price)}</option>)}
+                    {db.services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name} · {formatRp(s.price)}/{s.unit}</option>)}
                   </select>
                 </label>
               </div>

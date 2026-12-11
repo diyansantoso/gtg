@@ -136,15 +136,24 @@ create table if not exists public.payments (
   created_at timestamptz not null default now()
 );
 
--- ---------- Daftar harga layanan & pengaturan ----------
+-- ---------- Katalog jasa & pengaturan ----------
 create table if not exists public.services (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   price numeric(14,0) not null default 0,
+  description text,
+  category text not null default 'Jasa',
+  unit text not null default 'paket',
   is_active boolean not null default true,
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+-- Instalasi lama: tambahkan kolom jasa baru bila belum ada (idempoten).
+-- Pemilik instalasi yang sudah jalan cukup menjalankan tiga baris ini:
+alter table public.services add column if not exists description text;
+alter table public.services add column if not exists category text not null default 'Jasa';
+alter table public.services add column if not exists unit text not null default 'paket';
 
 create table if not exists public.app_settings (
   key text primary key,
@@ -422,16 +431,16 @@ drop policy if exists "gtg_kerja_settings_admin" on public.app_settings;
 create policy "gtg_kerja_settings_admin" on public.app_settings
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
--- ---------- Seed: daftar harga layanan (idempotent) ----------
-insert into public.services (name, price, sort_order)
-select v.name, v.price, v.sort_order
+-- ---------- Seed: katalog jasa (idempotent) ----------
+insert into public.services (name, price, description, category, unit, sort_order)
+select v.name, v.price, v.description, v.category, v.unit, v.sort_order
 from (values
-  ('Instal Ulang Basic', 50000, 1),
-  ('Instal Ulang Standar', 100000, 2),
-  ('Instal Ulang Lengkap', 150000, 3),
-  ('Add-on Software Design', 50000, 4),
-  ('Home Service (> 6 km)', 25000, 5)
-) as v(name, price, sort_order)
+  ('Instal Ulang Basic', 50000, 'Instal Windows + driver.', 'Instalasi', 'paket', 1),
+  ('Instal Ulang Standar', 100000, 'Windows + Office + aplikasi harian.', 'Instalasi', 'paket', 2),
+  ('Instal Ulang Lengkap', 150000, 'Windows + Office + backup/restore data + optimasi.', 'Instalasi', 'paket', 3),
+  ('Add-on Software Design', 50000, 'Tambahan instalasi software desain.', 'Instalasi', 'paket', 4),
+  ('Home Service (> 6 km)', 25000, 'Biaya kunjungan home service di atas 6 km.', 'Service', 'kunjungan', 5)
+) as v(name, price, description, category, unit, sort_order)
 where not exists (select 1 from public.services s where s.name = v.name);
 
 -- ---------- Seed: pengaturan usaha (idempotent) ----------

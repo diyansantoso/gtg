@@ -37,7 +37,7 @@ interface Store {
   setInvoiceStatus: (invoiceId: string, status: "batal" | "belum_lunas") => Promise<Result>;
   deleteInvoice: (invoiceId: string) => Promise<Result>;
   setShare: (invoiceId: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
-  saveService: (s: Partial<Service> & { name: string }) => Promise<Result>;
+  saveService: (s: Partial<Service> & { name: string }) => Promise<Result & { id?: string }>;
   saveSettings: (patch: Settings) => Promise<Result>;
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
@@ -50,7 +50,12 @@ const Ctx = createContext<Store | null>(null);
 function loadDemoDB(): DB {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (raw) return { ...seedDB(), ...(JSON.parse(raw) as DB) };
+    if (raw) {
+      const merged = { ...seedDB(), ...(JSON.parse(raw) as DB) };
+      // Data demo lama mungkin belum punya kolom jasa baru.
+      merged.services = (merged.services || []).map(normalizeService);
+      return merged;
+    }
   } catch { /* abaikan */ }
   const db = seedDB();
   try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch { /* abaikan */ }
@@ -66,6 +71,20 @@ function loadDemoUsers(): DemoUser[] {
 }
 
 const num = (v: unknown) => Number(v ?? 0);
+
+/** Kolom jasa baru (description/category/unit) mungkin belum ada di
+ * database lama sebelum SQL ALTER dijalankan — beri nilai default. */
+function normalizeService(s: Service): Service {
+  return {
+    ...s,
+    price: num(s.price),
+    description: s.description ?? null,
+    category: s.category || "Jasa",
+    unit: s.unit || "paket",
+    is_active: s.is_active !== false,
+    sort_order: num(s.sort_order),
+  };
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
@@ -106,7 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       invoices: ((invoices.data || []) as Invoice[]).map((i) => ({ ...i, discount: num(i.discount) })),
       items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
       payments: ((payments.data || []) as Payment[]).map((p) => ({ ...p, amount: num(p.amount) })),
-      services: ((services.data || []) as Service[]).map((s) => ({ ...s, price: num(s.price) })),
+      services: ((services.data || []) as Service[]).map(normalizeService),
       settings: settingsObj,
     };
   }, []);
@@ -459,11 +478,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const existing = s.id ? dbRef.current.services.find((x) => x.id === s.id) : undefined;
     const row: Service = {
       id: s.id || uid(), name: s.name.trim(), price: s.price ?? existing?.price ?? 0,
+      description: s.description !== undefined ? s.description : existing?.description ?? null,
+      category: (s.category ?? existing?.category ?? "Jasa").trim() || "Jasa",
+      unit: (s.unit ?? existing?.unit ?? "paket").trim() || "paket",
       is_active: s.is_active ?? existing?.is_active ?? true,
       sort_order: s.sort_order ?? existing?.sort_order ?? dbRef.current.services.length + 1,
     };
-    if (!row.name) return { ok: false, error: "Nama layanan wajib diisi." };
-    return upsertRow("services", row, (d) => ({ ...d, services: replaceById(d.services, row).sort((a, b) => a.sort_order - b.sort_order) }));
+    if (!row.name) return { ok: false, error: "Nama jasa wajib diisi." };
+    if (row.price < 0) return { ok: false, error: "Harga jasa tidak boleh negatif." };
+    const res = await upsertRow("services", row, (d) => ({ ...d, services: replaceById(d.services, row).sort((a, b) => a.sort_order - b.sort_order) }));
+    if (!res.ok && !isDemo && /description|category|unit|column|schema cache/i.test(res.error || "")) {
+      return {
+        ok: false,
+        error: "Kolom baru jasa (description/category/unit) belum ada di database. Jalankan SQL ALTER TABLE services di Supabase SQL Editor (lihat supabase/schema.sql), lalu coba simpan lagi.",
+      };
+    }
+    return { ...res, id: row.id };
   };
 
   const saveSettings: Store["saveSettings"] = async (patch) => {

@@ -14,6 +14,7 @@ const MENUS = [
   { href: "/pekerjaan", label: "Catatan Pekerjaan", icon: Briefcase },
   { href: "/nota", label: "Nota", icon: FileText },
   { href: "/produk", label: "Produk", icon: Package },
+  { href: "/jasa", label: "Jasa", icon: Wrench },
   { href: "/pelanggan", label: "Pelanggan", icon: Users },
   { href: "/pengguna", label: "Pengguna", icon: ShieldCheck, admin: true },
   { href: "/laporan", label: "Laporan", icon: BarChart3 },
