@@ -1,0 +1,260 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Package, Plus, Trash2, Wrench } from "lucide-react";
+import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
+import { ClientPicker } from "./ClientPicker";
+import { InvoicePreview, PaperToggle } from "./InvoicePreview";
+import { useStore } from "../lib/store";
+import { PAYMENT_METHODS, type Paper, type Service } from "../lib/types";
+import { formatRp, parseNum } from "../lib/utils";
+
+export interface InvoiceDraftItem {
+  product_id: string | null;
+  description: string;
+  detail: string | null;
+  qty: number;
+  unit_price: number;
+}
+
+export interface InvoiceEditorValues {
+  client_id: string | null;
+  issue_date: string;
+  due_date: string | null;
+  discount: number;
+  notes: string | null;
+  items: InvoiceDraftItem[];
+  initialPayment: number;
+  paymentMethod: string;
+}
+
+export interface InvoiceEditorInitial {
+  clientId: string;
+  issueDate: string;
+  dueDate: string;
+  discount: number;
+  notes: string;
+  items: InvoiceDraftItem[];
+}
+
+/** Item nota dari katalog jasa: nama + deskripsi (detail kecil di nota) + harga. */
+export function serviceDraft(s: Service): InvoiceDraftItem {
+  const parts = [s.description?.trim() || null, s.unit && s.unit !== "paket" ? `Harga per ${s.unit}` : null].filter(Boolean);
+  return { product_id: null, description: s.name, detail: parts.length ? parts.join(" · ") : null, qty: 1, unit_price: s.price };
+}
+
+export function InvoiceEditor({
+  mode,
+  initial,
+  prefill,
+  previewNo,
+  paidAmount = 0,
+  submitLabel,
+  previewNote,
+  onSubmit,
+}: {
+  mode: "create" | "edit";
+  initial: InvoiceEditorInitial;
+  /** Prefill async untuk nota baru (dari catatan pekerjaan / katalog jasa), diterapkan sekali. */
+  prefill?: { clientId?: string; items: InvoiceDraftItem[] } | null;
+  previewNo: number;
+  /** Pembayaran yang sudah tercatat (mode edit); tidak diubah oleh editor. */
+  paidAmount?: number;
+  submitLabel: string;
+  previewNote?: string;
+  onSubmit: (values: InvoiceEditorValues) => Promise<{ ok: boolean; error?: string }>;
+}) {
+  const { db } = useStore();
+  const [clientId, setClientId] = useState(initial.clientId);
+  const [issueDate, setIssueDate] = useState(initial.issueDate);
+  const [dueDate, setDueDate] = useState(initial.dueDate);
+  const [items, setItems] = useState<InvoiceDraftItem[]>(initial.items);
+  const [discount, setDiscount] = useState(initial.discount);
+  const [initialPayment, setInitialPayment] = useState(0);
+  const [method, setMethod] = useState("Tunai");
+  const [notes, setNotes] = useState(initial.notes);
+  const [paper, setPaper] = useState<Paper>("A5");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const prefilledRef = useRef(false);
+
+  useEffect(() => {
+    if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
+    const saved = localStorage.getItem("gtg-kerja-paper");
+    if (saved === "A4" || saved === "A5") setPaper(saved);
+  }, [db.settings.default_paper]);
+
+  useEffect(() => {
+    if (prefilledRef.current || !prefill) return;
+    prefilledRef.current = true;
+    if (prefill.clientId !== undefined) setClientId(prefill.clientId);
+    setItems(prefill.items);
+  }, [prefill]);
+
+  const itemsTotal = items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0);
+  const total = Math.max(itemsTotal - discount, 0);
+  const client = db.clients.find((c) => c.id === clientId);
+  const isEdit = mode === "edit";
+  const previewPaid = isEdit ? paidAmount : Math.min(initialPayment, total);
+  const overpaid = isEdit ? Math.max(paidAmount - total, 0) : 0;
+  const previewStatus = previewPaid > 0 && previewPaid >= total ? "lunas" : previewPaid > 0 ? "dp" : "belum_lunas";
+
+  function addProduct(productId: string) {
+    const p = db.products.find((x) => x.id === productId);
+    if (!p) return;
+    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: p.description, qty: 1, unit_price: p.sell_price }]);
+  }
+  function addService(serviceId: string) {
+    const s = db.services.find((x) => x.id === serviceId);
+    if (!s) return;
+    setItems((prev) => [...prev, serviceDraft(s)]);
+  }
+
+  async function submit() {
+    if (overpaid > 0) {
+      const ok = confirm(
+        `Total nota baru ${formatRp(total)} lebih kecil dari jumlah yang sudah dibayar ${formatRp(paidAmount)}. ` +
+        `Terjadi kelebihan bayar sebesar ${formatRp(overpaid)}. Pembayaran yang sudah tercatat tidak diubah, sisa akan tampil Rp0 dan status menjadi Lunas. Tetap simpan perubahan?`
+      );
+      if (!ok) return;
+    }
+    setBusy(true); setError("");
+    const res = await onSubmit({
+      client_id: clientId || null,
+      issue_date: issueDate,
+      due_date: dueDate || null,
+      discount,
+      notes: notes || null,
+      items,
+      initialPayment,
+      paymentMethod: method,
+    });
+    setBusy(false);
+    if (!res.ok) setError(res.error || "Gagal menyimpan nota.");
+  }
+
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="space-y-5">
+        <Card>
+          <CardHeader title="Data Nota" />
+          <CardBody className="space-y-4">
+            <ClientPicker value={clientId} onChange={setClientId} />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Tanggal terbit"><input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} /></Field>
+              <Field label="Jatuh tempo"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} /></Field>
+            </div>
+            <Field label="Catatan nota (opsional)">
+              <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan khusus untuk nota ini" />
+            </Field>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Item Nota" subtitle="Pilih dari katalog produk / jasa, atau tambah manual." />
+          <CardBody className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700"><Package className="h-4 w-4 text-brand" /> Tambah dari Produk</span>
+                <select value="" onChange={(e) => { addProduct(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah dari produk">
+                  <option value="">— Pilih produk —</option>
+                  {db.products.filter((p) => p.is_active).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {formatRp(p.sell_price)}{p.track_stock ? ` · stok ${p.stock}` : ""}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700"><Wrench className="h-4 w-4 text-brand" /> Tambah Jasa</span>
+                <select value="" onChange={(e) => { addService(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah jasa">
+                  <option value="">— Pilih jasa —</option>
+                  {db.services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name} · {formatRp(s.price)}/{s.unit}</option>)}
+                </select>
+              </label>
+            </div>
+
+            {items.map((item, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex gap-2">
+                  <input value={item.description} aria-label="Deskripsi item"
+                    onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))}
+                    className={inputCls} placeholder="Deskripsi item" />
+                  <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                    className="shrink-0 rounded-lg border border-red-200 px-2.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                </div>
+                <input value={item.detail || ""} aria-label="Detail item"
+                  onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
+                  className={`${inputCls} mt-2`} placeholder="Detail (spesifikasi/garansi, opsional)" />
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  <label className="text-xs font-semibold text-slate-500">Qty
+                    <input inputMode="decimal" value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, qty: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-500">Harga (Rp)
+                    <input inputMode="numeric" value={item.unit_price} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit_price: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
+                  </label>
+                  <div className="text-xs font-semibold text-slate-500">Subtotal
+                    <p className="mt-1 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm font-extrabold text-navy-700">{formatRp(Math.round(item.qty * item.unit_price))}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, qty: 1, unit_price: 0 }])}>
+              <Plus className="h-4 w-4" /> Item Manual
+            </Btn>
+
+            <div className={`grid gap-3 border-t border-slate-100 pt-4 ${isEdit ? "grid-cols-1" : "grid-cols-2"}`}>
+              <Field label="Diskon (Rp)"><input inputMode="numeric" value={discount || ""} onChange={(e) => setDiscount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
+              {!isEdit && (
+                <Field label="Dibayar sekarang / DP (Rp)"><input inputMode="numeric" value={initialPayment || ""} onChange={(e) => setInitialPayment(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
+              )}
+            </div>
+            {!isEdit && (
+              <Field label="Metode pembayaran awal">
+                <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
+                  {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </Field>
+            )}
+            <div className="space-y-1 rounded-xl bg-slate-50 px-4 py-3 text-sm">
+              <p className="flex justify-between"><span className="text-slate-500">Subtotal</span><b>{formatRp(itemsTotal)}</b></p>
+              {discount > 0 && <p className="flex justify-between"><span className="text-slate-500">Diskon</span><b>-{formatRp(discount)}</b></p>}
+              <p className="flex justify-between text-base font-extrabold text-navy-700"><span>Total</span><span>{formatRp(total)}</span></p>
+              {isEdit ? (
+                <>
+                  <p className="flex justify-between"><span className="text-slate-500">Sudah dibayar</span><b>{formatRp(paidAmount)}</b></p>
+                  <p className="flex justify-between"><span className="text-slate-500">Sisa</span><b>{formatRp(Math.max(total - paidAmount, 0))}</b></p>
+                </>
+              ) : (
+                <p className="flex justify-between"><span className="text-slate-500">Sisa setelah pembayaran awal</span><b>{formatRp(Math.max(total - Math.min(initialPayment, total), 0))}</b></p>
+              )}
+            </div>
+            {overpaid > 0 && (
+              <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800" role="alert">
+                Perhatian: total baru {formatRp(total)} lebih kecil dari yang sudah dibayar {formatRp(paidAmount)} — kelebihan bayar {formatRp(overpaid)}.
+                Pembayaran tercatat tidak diubah; setelah disimpan sisa tampil Rp0 dan status menjadi Lunas. Anda akan diminta konfirmasi sebelum menyimpan.
+              </p>
+            )}
+            <ErrorBox text={error} />
+            <Btn variant="navy" disabled={busy || items.length === 0} onClick={() => void submit()} className="w-full py-3.5">
+              {busy ? "Menyimpan…" : submitLabel}
+            </Btn>
+          </CardBody>
+        </Card>
+      </div>
+
+      <div>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-extrabold text-navy-700">Pratinjau Nota</h2>
+          <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
+        </div>
+        <InvoicePreview paper={paper} settings={db.settings} data={{
+          no: previewNo, issueDate, dueDate: dueDate || null, discount,
+          status: previewStatus,
+          notes: notes || null, clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+          items: items.map((i) => ({ ...i, subtotal: Math.round(i.qty * i.unit_price) })),
+          total, paid: previewPaid, remaining: Math.max(total - previewPaid, 0),
+        }} />
+        {previewNote && <p className="mt-2 text-center text-xs text-slate-400">{previewNote}</p>}
+      </div>
+    </div>
+  );
+}

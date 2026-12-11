@@ -33,6 +33,11 @@ interface Store {
     items: Array<{ product_id: string | null; description: string; detail: string | null; qty: number; unit_price: number }>;
     initialPayment: number; paymentMethod: string;
   }) => Promise<Result & { id?: string }>;
+  updateInvoice: (invoiceId: string, input: {
+    client_id: string | null; issue_date: string; due_date: string | null;
+    discount: number; notes: string | null;
+    items: Array<{ product_id: string | null; description: string; detail: string | null; qty: number; unit_price: number }>;
+  }) => Promise<Result & { id?: string }>;
   addPayment: (invoiceId: string, amount: number, method: string, paidAt: string, note: string) => Promise<Result>;
   deletePayment: (paymentId: string) => Promise<Result>;
   setInvoiceStatus: (invoiceId: string, status: "batal" | "belum_lunas") => Promise<Result>;
@@ -391,6 +396,107 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true, id: inv.id as string };
   };
 
+  const updateInvoice: Store["updateInvoice"] = async (invoiceId, input) => {
+    const d0 = dbRef.current;
+    const existing = d0.invoices.find((i) => i.id === invoiceId);
+    if (!existing) return { ok: false, error: "Nota tidak ditemukan." };
+    if (existing.status === "batal") return { ok: false, error: "Nota batal tidak dapat diedit. Aktifkan nota dulu untuk mengedit." };
+    if (input.items.length === 0) return { ok: false, error: "Nota harus punya minimal satu item." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.issue_date)) return { ok: false, error: "Tanggal terbit wajib diisi." };
+
+    const oldItems = d0.items.filter((i) => i.invoice_id === invoiceId);
+    const payments = d0.payments.filter((p) => p.invoice_id === invoiceId);
+    // Status dihitung ulang dari total baru vs pembayaran yang sudah tercatat
+    // (pembayaran tidak disentuh; kelebihan bayar => Lunas, sisa Rp0).
+    const status = deriveStatus(
+      { ...existing, status: "belum_lunas", discount: input.discount },
+      input.items.map((i) => ({ ...i, id: "", invoice_id: invoiceId, subtotal: Math.round(i.qty * i.unit_price) })),
+      payments
+    );
+    // Nomor nota, token tautan publik, dan kaitan catatan pekerjaan tidak berubah.
+    const header = {
+      client_id: input.client_id, issue_date: input.issue_date, due_date: input.due_date,
+      discount: input.discount, notes: input.notes, status,
+    };
+
+    if (isDemo) {
+      // Stok disesuaikan dari selisih pemakaian lama vs baru per produk
+      // terlacak (qty dibulatkan per item, sama seperti trigger database):
+      // qty berubah, produk diganti, dan item dihapus semuanya tertangani.
+      const usedOf = (list: Array<{ product_id: string | null; qty: number }>, productId: string) =>
+        list.filter((i) => i.product_id === productId).reduce((s, i) => s + Math.round(i.qty), 0);
+      const products = d0.products.map((p) => {
+        if (!p.track_stock) return p;
+        const delta = usedOf(oldItems, p.id) - usedOf(input.items, p.id);
+        return delta ? { ...p, stock: p.stock + delta } : p;
+      });
+      const items: InvoiceItem[] = input.items.map((i) => ({
+        id: uid(), invoice_id: invoiceId, ...i, subtotal: Math.round(i.qty * i.unit_price),
+      }));
+      persistDemo({
+        ...d0,
+        products,
+        invoices: d0.invoices.map((i) => (i.id === invoiceId
+          ? { ...i, ...header, updated_at: new Date().toISOString() }
+          : i)),
+        items: [...items, ...d0.items.filter((i) => i.invoice_id !== invoiceId)],
+      });
+      return { ok: true, id: invoiceId };
+    }
+
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    // Item lama diganti utuh: DELETE memicu trigger pengembalian stok lama,
+    // INSERT item baru memicu trigger pengurangan stok baru, sehingga qty
+    // berubah / produk diganti / item dihapus semuanya menyesuaikan stok.
+    const oldPayload = oldItems.map((i) => ({
+      id: i.id, invoice_id: invoiceId, product_id: i.product_id, description: i.description,
+      detail: i.detail, qty: i.qty, unit_price: i.unit_price,
+      ...(i.created_at ? { created_at: i.created_at } : {}),
+    }));
+    const rollbackItems = async (): Promise<string | null> => {
+      const { error: delError } = await sb.from("invoice_items").delete().eq("invoice_id", invoiceId);
+      if (delError) return delError.message;
+      if (oldPayload.length) {
+        const { error: insError } = await sb.from("invoice_items").insert(oldPayload);
+        if (insError) return insError.message;
+      }
+      return null;
+    };
+
+    const { error: deleteError } = await sb.from("invoice_items").delete().eq("invoice_id", invoiceId);
+    if (deleteError) return { ok: false, error: deleteError.message };
+    const { error: insertError } = await sb.from("invoice_items").insert(
+      input.items.map((i) => ({
+        invoice_id: invoiceId, product_id: i.product_id, description: i.description,
+        detail: i.detail, qty: i.qty, unit_price: i.unit_price,
+      }))
+    );
+    if (insertError) {
+      const rollbackError = await rollbackItems();
+      await reload();
+      return {
+        ok: false,
+        error: rollbackError
+          ? `Gagal menyimpan item nota: ${insertError.message}. Pemulihan item lama juga gagal: ${rollbackError}. Periksa nota ini sebelum mencoba lagi.`
+          : `Gagal menyimpan item nota: ${insertError.message}. Item lama sudah dipulihkan.`,
+      };
+    }
+    const { error: headerError } = await sb.from("invoices").update(header).eq("id", invoiceId);
+    if (headerError) {
+      const rollbackError = await rollbackItems();
+      await reload();
+      return {
+        ok: false,
+        error: rollbackError
+          ? `Gagal menyimpan perubahan nota: ${headerError.message}. Pemulihan item lama juga gagal: ${rollbackError}. Periksa nota ini sebelum mencoba lagi.`
+          : `Gagal menyimpan perubahan nota: ${headerError.message}. Item lama sudah dipulihkan.`,
+      };
+    }
+    await reload();
+    return { ok: true, id: invoiceId };
+  };
+
   async function syncInvoiceStatus(invoiceId: string, d: DB): Promise<void> {
     const inv = d.invoices.find((i) => i.id === invoiceId);
     if (!inv || inv.status === "batal") return;
@@ -623,7 +729,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => ({
     ready, isDemo, user, db, schedulesError, login, register, logout, reload,
-    saveClient, saveProduct, saveWork, deleteWork, createInvoice, addPayment, deletePayment,
+    saveClient, saveProduct, saveWork, deleteWork, createInvoice, updateInvoice, addPayment, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps

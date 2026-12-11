@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Pencil, Plus, Search } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { invoiceSummary, useStore } from "../../lib/store";
@@ -39,17 +39,30 @@ export default function NotaPage() {
       <Card>
         <CardBody className="space-y-3">
           {rows.map(({ inv, sum }) => (
-            <Link key={inv.id} href={`/nota/detail/${inv.id}`} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0 hover:opacity-80">
-              <div className="min-w-0">
+            <div key={inv.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+              <Link href={`/nota/detail/${inv.id}`} className="min-w-0 flex-1 hover:opacity-80">
                 <p className="font-mono font-extrabold text-navy-700">{invoiceNoLabel(inv.no)}</p>
                 <p className="truncate text-xs text-slate-500">{clientName(inv.client_id)} · {formatDateId(inv.issue_date)}{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
+              </Link>
+              <div className="flex items-start gap-3">
+                <div className="text-right">
+                  <StatusBadge status={sum.status} />
+                  <p className="mt-1 font-extrabold text-navy-700">{formatRp(sum.total)}</p>
+                  {sum.remaining > 0 && sum.status !== "batal" && <p className="text-xs font-semibold text-red-600">sisa {formatRp(sum.remaining)}</p>}
+                </div>
+                {sum.status !== "batal" ? (
+                  <Link href={`/nota/edit/${inv.id}`} aria-label={`Edit nota ${invoiceNoLabel(inv.no)}`} title="Edit nota"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100">
+                    <Pencil className="h-4 w-4" /> Edit
+                  </Link>
+                ) : (
+                  <span title="Aktifkan nota dulu untuk mengedit" aria-label={`Nota ${invoiceNoLabel(inv.no)} batal, aktifkan dulu untuk mengedit`}
+                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-400 opacity-60">
+                    <Pencil className="h-4 w-4" /> Edit
+                  </span>
+                )}
               </div>
-              <div className="text-right">
-                <StatusBadge status={sum.status} />
-                <p className="mt-1 font-extrabold text-navy-700">{formatRp(sum.total)}</p>
-                {sum.remaining > 0 && sum.status !== "batal" && <p className="text-xs font-semibold text-red-600">sisa {formatRp(sum.remaining)}</p>}
-              </div>
-            </Link>
+            </div>
           ))}
           {rows.length === 0 && <Empty text="Tidak ada nota yang cocok." />}
         </CardBody>

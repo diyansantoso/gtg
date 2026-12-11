@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Ban, Check, Copy, Download, Link2, Link2Off, MessageCircle, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { Ban, Check, Copy, Download, Link2, Link2Off, MessageCircle, Pencil, Printer, RefreshCw, Trash2 } from "lucide-react";
 import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle, StatusBadge } from "../../../../components/ui";
 import { InvoicePreview, PaperToggle, toViewData } from "../../../../components/InvoicePreview";
@@ -25,12 +25,21 @@ export default function NotaDetailPage() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editedNotice, setEditedNotice] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem("gtg-kerja-paper");
     if (saved === "A4" || saved === "A5") setPaper(saved);
     else if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
   }, [db.settings.default_paper]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("edited") === "1") {
+      setEditedNotice(true);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   if (!inv) {
     return <Shell><PageTitle title="Nota tidak ditemukan" /><Card><Empty text="Nota ini tidak ada atau sudah dihapus." /></Card></Shell>;
@@ -53,6 +62,11 @@ export default function NotaDetailPage() {
     <Shell>
       <PageTitle title={`Nota ${invoiceNoLabel(inv.no)}`} subtitle={`${client?.name || "-"} · ${formatDateId(inv.issue_date)}`}
         action={<StatusBadge status={sum.status} />} />
+      {editedNotice && (
+        <p className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 print:hidden" role="status">
+          <Check className="h-4 w-4 shrink-0" /> Perubahan nota berhasil disimpan. Nomor nota dan tautan publik tetap sama.
+        </p>
+      )}
       <div className="grid items-start gap-5 xl:grid-cols-[1fr_380px]">
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -137,7 +151,19 @@ export default function NotaDetailPage() {
 
           <Card>
             <CardHeader title="Tindakan Nota" />
-            <CardBody className="flex flex-wrap gap-2">
+            <CardBody className="flex flex-wrap items-center gap-2">
+              {sum.status !== "batal" ? (
+                <Link href={`/nota/edit/${inv.id}`}>
+                  <Btn variant="navy"><Pencil className="h-4 w-4" /> Edit Nota</Btn>
+                </Link>
+              ) : (
+                <>
+                  <span title="Aktifkan nota dulu untuk mengedit">
+                    <Btn variant="navy" disabled><Pencil className="h-4 w-4" /> Edit Nota</Btn>
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">Aktifkan nota dulu untuk mengedit.</span>
+                </>
+              )}
               {sum.status !== "batal" ? (
                 <Btn variant="outline" disabled={busy} onClick={() => { if (confirm("Batalkan nota ini? Stok produk terlacak akan dikembalikan.")) void act(() => setInvoiceStatus(inv.id, "batal")); }}>
                   <Ban className="h-4 w-4" /> Batalkan Nota
