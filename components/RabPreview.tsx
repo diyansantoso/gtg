@@ -2,7 +2,7 @@
 
 import { RAB_GROUP_LABEL, type RabGroup, type Settings } from "../lib/types";
 import { formatDateId, formatRp, rabNoLabel, terbilang } from "../lib/utils";
-import { DocumentKop } from "./Brand";
+import { DocumentKop, GtgLogo, HeadsetBadge, WhatsAppIcon } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
 
@@ -80,7 +80,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
   const stamp = stampFromSettings(settings);
   const totals = rabViewTotals(data);
   const rows = buildRows(data.items);
-  const pages = paginateItems(rows, (r) => r.height, 20, 28, 10);
+  const pages = paginateItems(rows, (r) => r.height, 20, 28, 10.5);
   // Kelompok yang dimulai di halaman sebelumnya ditandai (lanjutan)
   // pada baris pertama halaman berikutnya bila masih kelompok sama.
   const seenGroups = new Set<RabGroup>();
@@ -122,10 +122,10 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         <DocumentKop whatsapp={settings.whatsapp} />
                       </div>
                       <h1 className="mt-5 text-center text-xl font-extrabold tracking-wide text-navy-700">
-                        RENCANA ANGGARAN BIAYA
+                        <span className="border-b-2 border-navy-700 pb-0.5">RENCANA ANGGARAN BIAYA (RAB)</span>
                       </h1>
-                      <p className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                        Surat Penawaran Harga
+                      <p className="mt-1.5 text-center text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                        Surat Penawaran Harga Jasa &amp; Perangkat
                       </p>
                       <div className="mt-5 grid grid-cols-[1fr_auto] gap-6 text-sm">
                         <div className="space-y-1">
@@ -135,16 +135,17 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                           <p><span className="inline-block w-28 font-semibold text-slate-500">Perihal</span>: <span className="font-semibold">{data.title}</span></p>
                         </div>
                         <div className="min-w-[200px] text-sm">
-                          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Kepada</p>
+                          <p className="text-slate-500">Kepada Yth.</p>
                           <p className="font-bold text-navy-700">{data.clientName}</p>
-                          {data.clientAddress && <p className="text-slate-500">{data.clientAddress}</p>}
-                          {data.clientWhatsapp && <p className="text-slate-500">WA {data.clientWhatsapp}</p>}
+                          {data.clientWhatsapp && <p className="text-slate-500">WhatsApp {data.clientWhatsapp}</p>}
+                          <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>
                         </div>
                       </div>
                       <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                        Dengan hormat, berikut kami sampaikan rencana anggaran biaya untuk{" "}
-                        <span className="font-semibold text-slate-800">{data.title}</span>.
-                        Rincian perangkat, jasa, dan biaya lain-lain adalah sebagai berikut:
+                        Dengan hormat, sehubungan dengan rencana pekerjaan{" "}
+                        <span className="font-semibold text-slate-800">{data.title}</span>,
+                        berikut kami sampaikan Rencana Anggaran Biaya (RAB) beserta rincian
+                        perangkat, jasa, dan biaya lain-lain sebagai berikut:
                       </p>
                     </>
                   )}
@@ -153,7 +154,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                     <thead>
                       <tr className="bg-navy-700 text-left text-white">
                         <th className="rounded-l-lg px-3 py-2 font-bold">No</th>
-                        <th className="px-3 py-2 font-bold">Uraian</th>
+                        <th className="px-3 py-2 font-bold">Uraian Pekerjaan / Barang</th>
                         <th className="px-3 py-2 text-center font-bold">Volume</th>
                         <th className="px-3 py-2 text-center font-bold">Satuan</th>
                         <th className="px-3 py-2 text-right font-bold">Harga Satuan</th>
@@ -252,13 +253,14 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                       </p>
 
                       {/* Blok tanda tangan persis mockup: dua kotak 230px
-                          rata tengah di ujung kiri-kanan, ruang 60px,
-                          cap 70px di tengah ruang kanan. */}
-                      <div className="mt-[11px] mb-[10px] flex justify-between gap-5 text-[12.5px]"
+                          masuk ke dalam (inset 64px (~9% lebar dokumen) dari tepi konten,
+                          sejajar margin ketentuan), ruang 60px,
+                          cap 84px di atas nama kanan. */}
+                      <div className="mt-[11px] mb-[10px] flex justify-between gap-5 px-16 text-[12.5px]"
                         style={{ breakInside: "avoid" }}>
                         <div className="relative w-[230px] text-center">
                           <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Disetujui oleh pelanggan,</p>
-                          <div className="h-[60px]" aria-hidden="true" />
+                          <div className="h-[76px]" aria-hidden="true" />
                           <p className="font-extrabold underline underline-offset-[3px] text-navy-700">( {data.clientName} )</p>
                           <p className="mt-0.5 text-xs text-slate-500">Tanda tangan &amp; nama terang</p>
                         </div>
@@ -266,10 +268,10 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                           <p className="mb-1 leading-5 text-slate-500">
                             Canggu, {formatDateId(data.issueDate)}<br />Hormat kami.
                           </p>
-                          <div className="relative flex h-[60px] items-center justify-end">
+                          <div className="relative flex h-[76px] items-center justify-end">
                             {stamp.enabled && (
                               <div className="pointer-events-none" aria-hidden="true">
-                                <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={70} />
+                                <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={84} />
                               </div>
                             )}
                           </div>
@@ -280,10 +282,20 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                     </div>
                   )}
                 </div>
-                <p className="doc-page-number" aria-hidden="true">
-                  <span>GTG COMPUTER · IT Support Canggu, Bali</span>
-                  <span>{rabNoLabel(data.no)} · Halaman {pageIdx + 1} dari {pages.length}</span>
-                </p>
+                <div className="doc-page-number" aria-hidden="true">
+                  <span className="flex items-center gap-1.5">
+                    <GtgLogo size={16} />
+                    <span className="font-extrabold text-navy-700">GTG COMPUTER</span>
+                    <span>·</span>
+                    <HeadsetBadge size={12} />
+                    <span>IT Support Canggu, Bali</span>
+                    <span>·</span>
+                    <WhatsAppIcon size={11} />
+                    <span>{settings.whatsapp}</span>
+                  </span>
+                  <span>Halaman {pageIdx + 1} dari {pages.length}</span>
+                  <span>RAB dibuat melalui it.gtg.my.id</span>
+                </div>
               </div>
             );
           })}
