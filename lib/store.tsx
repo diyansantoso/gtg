@@ -894,8 +894,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // --- RAB (Rencana Anggaran Biaya / penawaran) ---
   const saveRab: Store["saveRab"] = async (input) => {
     if (!input.title.trim()) return { ok: false, error: "Perihal/judul RAB wajib diisi." };
-    if (input.items.length === 0) return { ok: false, error: "RAB harus punya minimal satu item." };
-    if (input.items.some((i) => !i.description.trim())) return { ok: false, error: "Semua item RAB wajib punya uraian." };
+    // Baris kosong sama sekali (awal form / tambahan yang tidak diisi) diabaikan;
+    // yang sebagian terisi tapi tanpa uraian tetap ditolak dengan menyebut itemnya.
+    const items = input.items.filter((i) =>
+      i.description.trim() || (i.detail || "").trim() || i.product_id || i.unit_price !== 0);
+    if (items.length === 0) return { ok: false, error: "RAB harus punya minimal satu item. Isi uraian item perangkat atau jasa dulu." };
+    const groupLabel: Record<string, string> = { perangkat: "Perangkat", jasa: "Jasa", lain: "Lain-lain" };
+    const partialIdx = items.findIndex((i) => !i.description.trim());
+    if (partialIdx !== -1) {
+      return { ok: false, error: `Item ${groupLabel[items[partialIdx].group_name] || items[partialIdx].group_name} ke-${partialIdx + 1} belum punya uraian. Isi uraiannya atau hapus item itu.` };
+    }
     const existing = input.id ? dbRef.current.rabs.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "RAB tidak ditemukan." };
     const header = {
@@ -912,7 +920,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             share_token: randomToken(), share_enabled: true, invoice_id: null,
             created_by: user?.id || null, created_at: new Date().toISOString(),
           };
-      const rabItems: RabItem[] = input.items.map((i) => ({
+      const rabItems: RabItem[] = items.map((i) => ({
         id: uid(), rab_id: rab.id, ...i, subtotal: Math.round(i.volume * i.unit_price),
       }));
       persistDemo({
@@ -938,7 +946,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error: delError } = await sb.from("rab_items").delete().eq("rab_id", rabId);
     if (delError) return { ok: false, error: rabTableError(delError.message) };
     const { error: insError } = await sb.from("rab_items").insert(
-      input.items.map((i) => ({ rab_id: rabId, ...i }))
+      items.map((i) => ({ rab_id: rabId, ...i }))
     );
     if (insError) {
       // Pulihkan item lama agar RAB tidak kosong.

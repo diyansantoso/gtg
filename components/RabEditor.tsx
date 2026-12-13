@@ -78,29 +78,53 @@ export function RabEditor({
   const patchItem = (idx: number, patch: Partial<RabDraftItem>) =>
     setItems(items.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
 
+  // Item yang belum diisi sama sekali (baris awal form / baris tambahan yang
+  // dibiarkan kosong) bukan item sungguhan: abaikan saat simpan.
+  const isBlankItem = (i: RabDraftItem) =>
+    !i.description.trim() && !(i.detail || "").trim() && !i.product_id && i.unit_price === 0;
+
+  function appendOrFill(item: RabDraftItem) {
+    setItems((prev) => {
+      const blankIdx = prev.findIndex((x) => x.group_name === item.group_name && isBlankItem(x));
+      if (blankIdx === -1) return [...prev, item];
+      return prev.map((x, i) => (i === blankIdx ? item : x));
+    });
+  }
   function addProduct(productId: string) {
     const p = db.products.find((x) => x.id === productId);
     if (!p) return;
-    setItems((prev) => [...prev, {
+    appendOrFill({
       product_id: p.id, group_name: "perangkat", description: p.name, detail: p.description,
       volume: 1, unit: p.unit || "unit", unit_price: p.sell_price,
-    }]);
+    });
   }
   function addService(serviceId: string) {
     const s = db.services.find((x) => x.id === serviceId);
     if (!s) return;
-    setItems((prev) => [...prev, {
+    appendOrFill({
       product_id: null, group_name: "jasa", description: s.name, detail: s.description,
       volume: 1, unit: s.unit || "paket", unit_price: s.price,
-    }]);
+    });
   }
 
   async function submit() {
+    const cleaned = items.filter((i) => !isBlankItem(i));
+    const groupLabel = (g: RabGroup) => RAB_GROUP_OPTIONS.find((o) => o.value === g)?.label || g;
+    const partialIdx = cleaned.findIndex((i) => !i.description.trim());
+    if (partialIdx !== -1) {
+      setError(`Item ${groupLabel(cleaned[partialIdx].group_name)} ke-${partialIdx + 1} belum punya uraian. Isi uraiannya atau hapus item itu.`);
+      return;
+    }
+    if (cleaned.length === 0) {
+      setError("RAB harus punya minimal satu item. Isi uraian item perangkat atau jasa dulu.");
+      return;
+    }
+    setItems(cleaned);
     setBusy(true); setError("");
     const res = await onSubmit({
       client_id: clientId || null, title, issue_date: issueDate,
       valid_until: validUntil || null, discount, tax_percent: taxPercent,
-      dp_amount: dpAmount, status, notes: notes || null, items,
+      dp_amount: dpAmount, status, notes: notes || null, items: cleaned,
     });
     setBusy(false);
     if (!res.ok) setError(res.error || "Gagal menyimpan RAB.");
