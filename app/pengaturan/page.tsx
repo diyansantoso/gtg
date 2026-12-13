@@ -6,7 +6,7 @@ import { ArrowRight, FileText, RotateCcw, Stamp as StampIcon, Wrench } from "luc
 import { Shell } from "../../components/Shell";
 import { InvoicePreview, type InvoiceViewData } from "../../components/InvoicePreview";
 import { Stamp, StampOnInvoice, StampWatermark, stampFromSettings, type StampConfig } from "../../components/Stamp";
-import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import {
   DOCUMENT_TITLE_DEFAULT, DOCUMENT_TITLE_OPTIONS,
@@ -188,13 +188,13 @@ export default function PengaturanPage() {
           <CardBody>
             <form onSubmit={submit} className="space-y-4">
               <Field label="Nama usaha"><input value={form.business_name || ""} onChange={(e) => set("business_name", e.target.value)} className={inputCls} /></Field>
-              <Field label="Alamat"><textarea rows={2} value={form.address || ""} onChange={(e) => set("address", e.target.value)} className={inputCls} /></Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="WhatsApp"><input value={form.whatsapp || ""} onChange={(e) => set("whatsapp", e.target.value)} className={inputCls} /></Field>
-                <Field label="Telepon"><input value={form.phone || ""} onChange={(e) => set("phone", e.target.value)} className={inputCls} /></Field>
+              <Field label="Alamat" optional><textarea rows={2} value={form.address || ""} onChange={(e) => set("address", e.target.value)} className={inputCls} /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="WhatsApp" optional><input value={form.whatsapp || ""} onChange={(e) => set("whatsapp", e.target.value)} className={inputCls} /></Field>
+                <Field label="Telepon" optional><input value={form.phone || ""} onChange={(e) => set("phone", e.target.value)} className={inputCls} /></Field>
               </div>
-              <Field label="Email"><input type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} className={inputCls} /></Field>
-              <div className="grid grid-cols-2 gap-3">
+              <Field label="Email" optional><input type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} className={inputCls} /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Ukuran kertas default">
                   <select value={form.default_paper || "A5"} onChange={(e) => set("default_paper", e.target.value)} className={inputCls}>
                     <option value="A5">A5</option><option value="A4">A4</option>
@@ -205,11 +205,11 @@ export default function PengaturanPage() {
                 </Field>
               </div>
               <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Nomor invoice otomatis berurutan dari database dan tidak dapat diubah dari sini agar tidak bentrok.</p>
-              <Field label="Info transfer (tampil di invoice)"><textarea rows={2} value={form.bank_info || ""} onChange={(e) => set("bank_info", e.target.value)} className={inputCls} placeholder="cth. Transfer BCA 1234567890 a.n. Diyan Santoso" /></Field>
-              <Field label="Catatan kaki invoice"><textarea rows={3} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
+              <Field label="Info transfer (tampil di invoice)" optional><textarea rows={2} value={form.bank_info || ""} onChange={(e) => set("bank_info", e.target.value)} className={inputCls} placeholder="cth. Transfer BCA 1234567890 a.n. Diyan Santoso" /></Field>
+              <Field label="Catatan kaki invoice" optional><textarea rows={3} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
               <ErrorBox text={error} />
               {saved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Pengaturan tersimpan.</p>}
-              <Btn type="submit" variant="navy" disabled={busy} className="w-full py-3">{busy ? "Menyimpan…" : "Simpan Pengaturan"}</Btn>
+              <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pengaturan"}</Btn></FormActions>
             </form>
           </CardBody>
         </Card>
@@ -239,7 +239,7 @@ export default function PengaturanPage() {
                       type="button"
                       aria-pressed={titleChoice === opt}
                       onClick={() => { setCustomTitle(null); set("document_title", opt); }}
-                      className={`rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
+                      className={`min-h-12 rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
                         titleChoice === opt ? "border-brand bg-brand/5 text-brand" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                       }`}
                     >
@@ -250,7 +250,7 @@ export default function PengaturanPage() {
                     type="button"
                     aria-pressed={titleChoice === "kustom"}
                     onClick={() => setCustomTitle(DOCUMENT_TITLE_OPTIONS.includes(docTitle) ? "" : docTitle)}
-                    className={`rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
+                    className={`min-h-12 rounded-xl border-2 px-4 py-2 text-sm font-extrabold tracking-wide transition ${
                       titleChoice === "kustom" ? "border-brand bg-brand/5 text-brand" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                     }`}
                   >
@@ -283,9 +283,9 @@ export default function PengaturanPage() {
                 </div>
                 <ErrorBox text={titleError} />
                 {titleSaved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Judul dokumen tersimpan.</p>}
-                <Btn type="submit" variant="navy" disabled={titleBusy} className="w-full py-3">
+                <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={titleBusy} className="flex-1">
                   <FileText className="h-4 w-4" /> {titleBusy ? "Menyimpan…" : "Simpan Judul Dokumen"}
-                </Btn>
+                </Btn></FormActions>
               </form>
             </CardBody>
           </Card>
@@ -468,7 +468,7 @@ export default function PengaturanPage() {
                       type="button"
                       aria-pressed={stamp.position === opt.value}
                       onClick={() => set("stamp_position", opt.value)}
-                      className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${
+                      className={`min-h-11 rounded-lg px-4 py-1.5 text-sm font-bold transition ${
                         stamp.position === opt.value ? "bg-navy-700 text-white" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
@@ -539,9 +539,9 @@ export default function PengaturanPage() {
 
               <ErrorBox text={stampError} />
               {stampSaved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Cap stempel tersimpan.</p>}
-              <Btn type="submit" variant="navy" disabled={stampBusy} className="w-full py-3 sm:w-auto sm:px-8">
+              <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={stampBusy} className="flex-1 sm:flex-none sm:px-8">
                 <StampIcon className="h-4 w-4" /> {stampBusy ? "Menyimpan…" : "Simpan Cap Stempel"}
-              </Btn>
+              </Btn></FormActions>
             </div>
           </form>
         </CardBody>

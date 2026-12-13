@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { KeyRound, Pencil, Plus, ShieldCheck, UserCheck, UserX } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { getSupabase } from "../../lib/supabase";
 import type { Profile, Role } from "../../lib/types";
@@ -141,10 +141,10 @@ export default function PenggunaPage() {
               </select>
             </Field>
             <ErrorBox text={error} />
-            <div className="flex gap-2">
-              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan Pengguna"}</Btn>
+            <FormActions>
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pengguna"}</Btn>
               <Btn variant="outline" onClick={() => setEditing(null)}>Batal</Btn>
-            </div>
+            </FormActions>
           </form>
         </Modal>
       )}

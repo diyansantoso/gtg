@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Pencil, Plus, Search, UserX, UserCheck } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { invoiceSummary, useStore } from "../../lib/store";
 import type { Client } from "../../lib/types";
 import { formatRp } from "../../lib/utils";
@@ -88,14 +88,14 @@ export default function PelangganPage() {
         <Modal title={editing.id ? "Edit Pelanggan" : "Tambah Pelanggan"} onClose={() => setEditing(null)}>
           <form onSubmit={submit} className="space-y-4">
             <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
-            <Field label="WhatsApp"><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
-            <Field label="Alamat"><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
-            <Field label="Catatan"><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
+            <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
+            <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
+            <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
             <ErrorBox text={error} />
-            <div className="flex gap-2">
-              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan"}</Btn>
+            <FormActions>
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>
               <Btn variant="outline" onClick={() => setEditing(null)}>Batal</Btn>
-            </div>
+            </FormActions>
           </form>
         </Modal>
       )}

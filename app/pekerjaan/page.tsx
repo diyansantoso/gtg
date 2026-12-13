@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, Empty, ErrorBox, Field, inputCls, Modal, PageTitle, StatusBadge } from "../../components/ui";
+import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, StatusBadge } from "../../components/ui";
 import { ClientPicker } from "../../components/ClientPicker";
 import { useStore } from "../../lib/store";
 import { JOB_TYPES, PAYMENT_METHODS, WORK_STATUS_OPTIONS, type WorkRecord, type WorkStatus } from "../../lib/types";
@@ -349,7 +349,22 @@ function PekerjaanInner() {
                 Formulir terisi dari jadwal “{scheduleTitle}”. Setelah catatan disimpan, jadwal otomatis berstatus selesai dan terhubung ke catatan ini.
               </p>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <ClientPicker value={editing.client_id || ""}
+              onChange={(id) => setEditing((prev) => (prev ? { ...prev, client_id: id || null } : prev))} />
+            <Field label="Deskripsi pekerjaan">
+              <textarea required rows={3} value={editing.description || ""} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className={inputCls} placeholder="Apa yang dikerjakan?" />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Jenis pekerjaan">
+                <select value={editing.job_type || JOB_TYPES[0]} onChange={(e) => setEditing({ ...editing, job_type: e.target.value })} className={inputCls}>
+                  {JOB_TYPES.map((j) => <option key={j}>{j}</option>)}
+                </select>
+              </Field>
+              <Field label="Perangkat" optional>
+                <input value={editing.device || ""} onChange={(e) => setEditing({ ...editing, device: e.target.value || null })} placeholder="cth. Laptop ASUS" className={inputCls} />
+              </Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Tanggal">
                 <input type="date" required value={editing.work_date || todayISO()} onChange={(e) => setEditing({ ...editing, work_date: e.target.value })} className={inputCls} />
               </Field>
@@ -359,22 +374,7 @@ function PekerjaanInner() {
                 </select>
               </Field>
             </div>
-            <ClientPicker value={editing.client_id || ""}
-              onChange={(id) => setEditing((prev) => (prev ? { ...prev, client_id: id || null } : prev))} />
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Jenis pekerjaan">
-                <select value={editing.job_type || JOB_TYPES[0]} onChange={(e) => setEditing({ ...editing, job_type: e.target.value })} className={inputCls}>
-                  {JOB_TYPES.map((j) => <option key={j}>{j}</option>)}
-                </select>
-              </Field>
-              <Field label="Perangkat (opsional)">
-                <input value={editing.device || ""} onChange={(e) => setEditing({ ...editing, device: e.target.value || null })} placeholder="cth. Laptop ASUS" className={inputCls} />
-              </Field>
-            </div>
-            <Field label="Deskripsi pekerjaan">
-              <textarea required rows={3} value={editing.description || ""} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className={inputCls} placeholder="Apa yang dikerjakan?" />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Biaya jasa (Rp)">
                 <input inputMode="numeric" value={editing.service_fee ?? ""} onChange={(e) => setEditing({ ...editing, service_fee: parseNum(e.target.value) })} className={inputCls} placeholder="0" />
               </Field>
@@ -382,23 +382,25 @@ function PekerjaanInner() {
                 <input inputMode="numeric" value={editing.parts_cost ?? ""} onChange={(e) => setEditing({ ...editing, parts_cost: parseNum(e.target.value) })} className={inputCls} placeholder="0" />
               </Field>
             </div>
-            <p className="text-sm font-bold text-navy-700 dark:text-slate-50">Total: {formatRp((editing.service_fee || 0) + (editing.parts_cost || 0))}</p>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Metode pembayaran">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Metode pembayaran" optional>
                 <select value={editing.payment_method || ""} onChange={(e) => setEditing({ ...editing, payment_method: e.target.value || null })} className={inputCls}>
                   <option value="">Belum dibayar</option>
                   {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
                 </select>
               </Field>
-              <Field label="Catatan (opsional)">
-                <input value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} />
+              <Field label="Catatan" optional>
+                <input value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} placeholder="Catatan tambahan" />
               </Field>
             </div>
             <ErrorBox text={error} />
-            <div className="flex gap-2">
-              <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : scheduleId ? "Simpan & Selesaikan Jadwal" : "Simpan"}</Btn>
+            <FormActions summary={<>
+              <span className="font-semibold text-slate-500 dark:text-slate-400">Total biaya</span>
+              <span className="text-base font-extrabold text-navy-700 dark:text-slate-50">{formatRp((editing.service_fee || 0) + (editing.parts_cost || 0))}</span>
+            </>}>
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : scheduleId ? "Simpan & Selesaikan Jadwal" : "Simpan Pekerjaan"}</Btn>
               <Btn variant="outline" onClick={closeEditing}>Batal</Btn>
-            </div>
+            </FormActions>
           </form>
         </Modal>
       )}

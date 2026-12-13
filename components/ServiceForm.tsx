@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Btn, ErrorBox, Field, inputCls } from "./ui";
+import { Btn, ErrorBox, Field, FormActions, inputCls } from "./ui";
 import { useStore } from "../lib/store";
 import { SERVICE_CATEGORIES, SERVICE_UNITS, type Service } from "../lib/types";
 import { formatRp, parseNum } from "../lib/utils";
@@ -51,7 +51,7 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
           onChange={(e) => { setForm({ ...form, name: e.target.value }); setDuplicateId(null); }}
           className={inputCls} placeholder="cth. Service CCTV" />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Kategori">
           <input value={form.category || ""} list="jasa-kategori"
             onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -69,7 +69,7 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
           </datalist>
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Harga (Rp)">
           <input inputMode="numeric" value={form.price ?? ""}
             onChange={(e) => setForm({ ...form, price: parseNum(e.target.value) })}
@@ -82,12 +82,12 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
           </select>
         </Field>
       </div>
-      <Field label="Deskripsi / detail (tampil di invoice)">
+      <Field label="Deskripsi / detail (tampil di invoice)" optional>
         <textarea rows={3} value={form.description || ""}
           onChange={(e) => setForm({ ...form, description: e.target.value || null })}
           className={inputCls} placeholder="cth. Pengecekan DVR, kamera, dan kabel." />
       </Field>
-      <Field label="Garansi (opsional)">
+      <Field label="Garansi" optional>
         <input value={form.warranty || ""} onChange={(e) => setForm({ ...form, warranty: e.target.value || null })} className={inputCls}
           placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
       </Field>
@@ -103,10 +103,10 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
       )}
 
       <ErrorBox text={error} />
-      <div className="flex gap-2">
-        <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan Jasa"}</Btn>
+      <FormActions>
+        <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Jasa"}</Btn>
         <Btn variant="outline" onClick={onClose}>Batal</Btn>
-      </div>
+      </FormActions>
     </form>
   );
 }

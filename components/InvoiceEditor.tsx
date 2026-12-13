@@ -143,11 +143,11 @@ export function InvoiceEditor({
           <CardHeader title="Data Invoice" />
           <CardBody className="space-y-4">
             <ClientPicker value={clientId} onChange={setClientId} />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Tanggal terbit"><input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} /></Field>
               <Field label="Jatuh tempo"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} /></Field>
             </div>
-            <Field label="Catatan invoice (opsional)">
+            <Field label="Catatan invoice" optional>
               <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan khusus untuk invoice ini" />
             </Field>
           </CardBody>
@@ -176,7 +176,7 @@ export function InvoiceEditor({
             </div>
 
             {items.map((item, idx) => (
-              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+              <div key={idx} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-3">
                 <div className="flex items-end gap-2">
                   <label className="min-w-0 flex-1 text-xs font-semibold text-slate-500 dark:text-slate-400">Uraian item
                     <input value={item.description} aria-label="Uraian item"
@@ -184,7 +184,7 @@ export function InvoiceEditor({
                       className={`${inputCls} mt-1`} placeholder="cth. Jasa penggantian harddisk CCTV" />
                   </label>
                   <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                    className="shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 py-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
+                    className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-red-200 dark:border-red-900 px-2.5 py-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
                   <input value={item.detail || ""} aria-label="Detail item (opsional)"
@@ -196,15 +196,15 @@ export function InvoiceEditor({
                     onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, warranty: e.target.value || null } : x))}
                     className={`${inputCls} mt-1`} placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
                 </label>
-                <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1.15fr)_minmax(0,1.15fr)]">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
                     <input inputMode="decimal" value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, qty: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
                   </label>
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga (Rp)
                     <input inputMode="numeric" value={item.unit_price} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit_price: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
                   </label>
-                  <div className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Subtotal
-                    <p className="mt-1 truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50" title={formatRp(Math.round(item.qty * item.unit_price))}>{formatRp(Math.round(item.qty * item.unit_price))}</p>
+                  <div className="col-span-2 min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400 sm:col-span-1">Subtotal
+                    <p className="mt-1 flex min-h-12 items-center truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50" title={formatRp(Math.round(item.qty * item.unit_price))}>{formatRp(Math.round(item.qty * item.unit_price))}</p>
                   </div>
                 </div>
               </div>
@@ -218,7 +218,7 @@ export function InvoiceEditor({
               <Plus className="h-4 w-4" /> Item Manual
             </Btn>
 
-            <div className={`grid gap-3 border-t border-slate-100 dark:border-slate-800 pt-4 ${isEdit ? "grid-cols-1" : "grid-cols-2"}`}>
+            <div className={`grid gap-3 border-t border-slate-100 dark:border-slate-800 pt-4 ${isEdit ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
               <Field label="Diskon (Rp)"><input inputMode="numeric" value={discount || ""} onChange={(e) => setDiscount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
               {!isEdit && (
                 <Field label="Dibayar sekarang / DP (Rp)"><input inputMode="numeric" value={initialPayment || ""} onChange={(e) => setInitialPayment(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
@@ -251,7 +251,7 @@ export function InvoiceEditor({
               </p>
             )}
             <ErrorBox text={error} />
-            <div className="glass sticky bottom-[5.75rem] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            <div className="glass sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
               <div className="mb-1.5 flex items-center justify-between px-2 text-sm lg:hidden">
                 <span className="font-semibold text-slate-500 dark:text-slate-400">Total</span>
                 <span className="font-extrabold text-navy-700 dark:text-slate-50">{formatRp(total)}</span>

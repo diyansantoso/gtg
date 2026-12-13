@@ -144,17 +144,17 @@ export function RabEditor({
               <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls}
                 placeholder="cth. Penggantian harddisk 500GB" />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Tanggal"><input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} /></Field>
               <Field label="Masa berlaku s.d."><input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className={inputCls} /></Field>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Status (internal)">
                 <select value={status} onChange={(e) => setStatus(e.target.value as RabStatus)} className={inputCls}>
                   {RAB_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
-              <Field label="Catatan (opsional)">
+              <Field label="Catatan" optional>
                 <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan khusus RAB ini" />
               </Field>
             </div>
@@ -184,9 +184,9 @@ export function RabEditor({
             </div>
 
             {items.map((item, idx) => (
-              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+              <div key={idx} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-3">
                 <div className="flex items-end gap-2">
-                  <label className="w-40 shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Kelompok
+                  <label className="min-w-0 flex-1 text-xs font-semibold sm:w-40 sm:flex-none text-slate-500 dark:text-slate-400">Kelompok
                     <select value={item.group_name} aria-label="Kelompok item"
                       onChange={(e) => patchItem(idx, { group_name: e.target.value as RabGroup })}
                       className={`${inputCls} mt-1`}>
@@ -211,18 +211,18 @@ export function RabEditor({
                     onChange={(e) => patchItem(idx, { warranty: e.target.value || null })}
                     className={`${inputCls} mt-1`} placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
                 </label>
-                <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1.15fr)_minmax(0,1.15fr)]">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Volume
                     <input inputMode="decimal" value={item.volume} onChange={(e) => patchItem(idx, { volume: parseNum(e.target.value) })} className={`${inputCls} mt-1`} />
                   </label>
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Satuan
                     <input list="rab-units" value={item.unit} onChange={(e) => patchItem(idx, { unit: e.target.value })} className={`${inputCls} mt-1`} />
                   </label>
-                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga satuan (Rp)
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga (Rp)
                     <input inputMode="numeric" value={item.unit_price} onChange={(e) => patchItem(idx, { unit_price: parseNum(e.target.value) })} className={`${inputCls} mt-1`} />
                   </label>
                   <div className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Jumlah
-                    <p className="mt-1 truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                    <p className="mt-1 flex min-h-12 items-center truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50">
                       {formatRp(Math.round(item.volume * item.unit_price))}
                     </p>
                   </div>
@@ -248,7 +248,7 @@ export function RabEditor({
               ))}
             </div>
 
-            <div className="grid grid-cols-3 gap-3 border-t border-slate-100 dark:border-slate-800 pt-4">
+            <div className="grid gap-3 border-t sm:grid-cols-3 border-slate-100 dark:border-slate-800 pt-4">
               <Field label="Diskon (Rp)"><input inputMode="numeric" value={discount || ""} onChange={(e) => setDiscount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
               <Field label="PPN (%)"><input inputMode="decimal" value={taxPercent || ""} onChange={(e) => setTaxPercent(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
               <Field label="DP (Rp)"><input inputMode="numeric" value={dpAmount || ""} onChange={(e) => setDpAmount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
@@ -266,7 +266,7 @@ export function RabEditor({
               )}
             </div>
             <ErrorBox text={error} />
-            <div className="glass sticky bottom-[5.75rem] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            <div className="glass sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
               <div className="mb-1.5 flex items-center justify-between px-2 text-sm lg:hidden">
                 <span className="font-semibold text-slate-500 dark:text-slate-400">Total</span>
                 <span className="font-extrabold text-navy-700 dark:text-slate-50">{formatRp(totals.total)}</span>

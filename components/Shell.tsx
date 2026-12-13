@@ -236,10 +236,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <h2 className="hidden min-w-0 truncate text-lg font-extrabold tracking-tight text-navy-700 dark:text-slate-50 lg:block">{pageTitle}</h2>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <Link href="/invoice/baru"
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-2xl bg-aurora px-2.5 py-2.5 text-sm font-bold text-white shadow-glow transition hover:-translate-y-px hover:brightness-110 sm:gap-1.5 sm:px-4">
+                className="hidden min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-aurora px-4 py-3 text-sm font-bold text-white shadow-glow transition hover:-translate-y-px hover:brightness-110 sm:inline-flex">
                 <Plus className="h-4 w-4 shrink-0" />
-                <span className="hidden sm:inline">Buat Invoice</span>
-                <span className="sm:hidden">Invoice</span>
+                <span>Buat Invoice</span>
               </Link>
               <ThemeToggle />
               <div className="relative" ref={userMenuRef}>
@@ -278,7 +277,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             Mode Demo — data contoh tersimpan di browser ini saja. Isi environment Supabase untuk mode penuh (lihat README).
           </div>
         )}
-        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-5 sm:px-6 md:px-8 lg:pb-12 lg:pt-7">
+        <main className="mx-auto w-full min-w-0 max-w-6xl px-3 pb-28 pt-5 sm:px-6 md:px-8 lg:pb-12 lg:pt-7">
           <div key={pathname} className="min-w-0 animate-fade-up">{children}</div>
         </main>
       </div>

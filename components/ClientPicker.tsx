@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
-import { Btn, ErrorBox, Field, inputCls, Modal } from "./ui";
+import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { useStore } from "../lib/store";
 
 /**
@@ -61,7 +61,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   }
 
   return (
-    <Field label="Pelanggan">
+    <Field label="Pelanggan" optional>
       <div className="flex flex-col gap-2 sm:flex-row">
         <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} min-w-0 flex-1`} aria-label="Pilih pelanggan">
           <option value="">— Tanpa pelanggan —</option>
@@ -78,13 +78,13 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
             <Field label="Nama pelanggan *">
               <input autoFocus value={name} onChange={(e) => { setName(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. Pak Made Wirawan" />
             </Field>
-            <Field label="WhatsApp (opsional)">
+            <Field label="WhatsApp" optional>
               <input inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={inputCls} placeholder="cth. 081234567890" />
             </Field>
-            <Field label="Alamat (opsional)">
+            <Field label="Alamat" optional>
               <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} placeholder="Alamat pelanggan" />
             </Field>
-            <Field label="Catatan (opsional)">
+            <Field label="Catatan" optional>
               <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan tentang pelanggan ini" />
             </Field>
 
@@ -99,10 +99,10 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
             )}
 
             <ErrorBox text={error} />
-            <div className="flex gap-2">
-              <Btn variant="navy" disabled={busy} onClick={() => void save()} className="flex-1 py-3">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>
+            <FormActions>
+              <Btn variant="navy" disabled={busy} onClick={() => void save()} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>
               <Btn variant="outline" onClick={() => setOpen(false)}>Batal</Btn>
-            </div>
+            </FormActions>
           </div>
         </Modal>
       )}

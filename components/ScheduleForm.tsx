@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Btn, ErrorBox, Field, inputCls, Modal } from "./ui";
+import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { useStore } from "../lib/store";
 import { SCHEDULE_TITLE_SUGGESTIONS, type Schedule } from "../lib/types";
@@ -95,9 +95,6 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-4">
-        <ClientPicker value={form.client_id || ""}
-          onChange={(id) => setForm((prev) => ({ ...prev, client_id: id || null }))} />
-
         <Field label="Judul / jenis pekerjaan *">
           <input required list="saran-judul-jadwal" value={form.title || ""}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -107,13 +104,16 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
           </datalist>
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
+        <ClientPicker value={form.client_id || ""}
+          onChange={(id) => setForm((prev) => ({ ...prev, client_id: id || null }))} />
+
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Tanggal *">
             <input type="date" required value={form.scheduled_date || ""}
               onChange={(e) => { setForm({ ...form, scheduled_date: e.target.value }); setShowConflict(false); }}
               className={inputCls} />
           </Field>
-          <Field label="Jam mulai (opsional)">
+          <Field label="Jam mulai" optional>
             <input ref={timeRef} type="time" value={form.start_time || ""}
               onChange={(e) => { setForm({ ...form, start_time: e.target.value || null }); setShowConflict(false); }}
               className={inputCls} />
@@ -131,13 +131,13 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
           </select>
         </Field>
 
-        <Field label="Lokasi (opsional)">
+        <Field label="Lokasi" optional>
           <input value={form.location || ""}
             onChange={(e) => { setLocationTouched(true); setForm({ ...form, location: e.target.value }); }}
             className={inputCls} placeholder="Alamat/lokasi pekerjaan" />
         </Field>
 
-        <Field label="Catatan (opsional)">
+        <Field label="Catatan" optional>
           <textarea rows={3} value={form.description || ""}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             className={inputCls} placeholder="Detail pekerjaan, perangkat, atau hal yang perlu disiapkan…" />
@@ -170,12 +170,12 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
         )}
 
         <ErrorBox text={error} />
-        <div className="flex gap-2">
-          <Btn type="submit" variant="navy" disabled={busy} className="flex-1 py-3">
+        <FormActions>
+          <Btn type="submit" variant="navy" disabled={busy} className="flex-1">
             {busy ? "Menyimpan…" : reactivateOnSave ? "Simpan Jadwal Baru" : "Simpan Jadwal"}
           </Btn>
           <Btn variant="outline" onClick={onClose}>Batal</Btn>
-        </div>
+        </FormActions>
       </form>
     </Modal>
   );
