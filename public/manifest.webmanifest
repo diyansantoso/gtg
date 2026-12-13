@@ -1,0 +1,25 @@
+{
+  "name": "GTG COMPUTER",
+  "short_name": "GTG COMPUTER",
+  "description": "Sistem operasional GTG Computer: pekerjaan, RAB, invoice, dan katalog.",
+  "lang": "id",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#142B4A",
+  "theme_color": "#142B4A",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

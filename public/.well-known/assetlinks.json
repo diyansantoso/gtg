@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "my.id.gtg.computer",
+      "sha256_cert_fingerprints": [
+        "D8:B4:52:71:8B:CF:EC:62:89:D8:F1:E1:16:BA:43:9B:6A:04:5D:DD:1B:A3:50:93:F2:31:9D:59:7D:64:BD:8C"
+      ]
+    }
+  }
+]
