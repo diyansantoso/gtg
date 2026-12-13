@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Package, Plus, Trash2, Wrench } from "lucide-react";
 import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
 import { ClientPicker } from "./ClientPicker";
-import { InvoicePreview, PaperToggle } from "./InvoicePreview";
+import { InvoicePreview } from "./InvoicePreview";
 import { useStore } from "../lib/store";
-import { PAYMENT_METHODS, type Paper, type Service } from "../lib/types";
+import { PAYMENT_METHODS, type Service } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
 
 export interface InvoiceDraftItem {
@@ -75,16 +75,9 @@ export function InvoiceEditor({
   const [initialPayment, setInitialPayment] = useState(0);
   const [method, setMethod] = useState("Tunai");
   const [notes, setNotes] = useState(initial.notes);
-  const [paper, setPaper] = useState<Paper>("A5");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const prefilledRef = useRef(false);
-
-  useEffect(() => {
-    if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
-    const saved = localStorage.getItem("gtg-kerja-paper");
-    if (saved === "A4" || saved === "A5") setPaper(saved);
-  }, [db.settings.default_paper]);
 
   useEffect(() => {
     if (prefilledRef.current || !prefill) return;
@@ -267,9 +260,8 @@ export function InvoiceEditor({
       <div className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau Invoice</h2>
-          <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
         </div>
-        <InvoicePreview paper={paper} settings={db.settings} data={{
+        <InvoicePreview paper="A4" settings={db.settings} data={{
           no: previewNo, issueDate, dueDate: dueDate || null, discount,
           status: previewStatus,
           notes: notes || null, clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,

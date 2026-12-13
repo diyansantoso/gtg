@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   email: "admin@gtgcomputer.my.id",
   invoice_footer: "Terima kasih atas kepercayaan Anda.",
   bank_info: "",
-  default_paper: "A5",
+  default_paper: "A4",
   document_title: "INVOICE",
   invoice_template: "klasik",
   ...STAMP_DEFAULTS,

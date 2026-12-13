@@ -6,7 +6,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { GtgLogo } from "./Brand";
 
 const HIGHLIGHTS = [
-  { icon: FileText, title: "Invoice digital", text: "Buat, cetak A4/A5, dan bagikan tautan invoice ke pelanggan." },
+  { icon: FileText, title: "Invoice digital", text: "Buat, cetak A4, dan bagikan tautan invoice ke pelanggan." },
   { icon: CalendarDays, title: "Jadwal pekerjaan", text: "Agenda kunjungan rapi dengan pengingat WhatsApp." },
   { icon: ShieldCheck, title: "Data aman", text: "Login per pengguna, hak akses Admin dan Teknisi terpisah." },
 ];

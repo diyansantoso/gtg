@@ -32,7 +32,7 @@ function StampInvoiceMock({ stamp }: { stamp: StampConfig }) {
       {/* Watermark di belakang kerangka; teks placeholder di atasnya. */}
       {stamp.layer === "belakang" && (
         <div className={stamp.enabled ? "" : "opacity-25"}>
-          <StampWatermark config={{ ...stamp, enabled: true }} paper="A5" scale={scale} />
+          <StampWatermark config={{ ...stamp, enabled: true }} paper="A4" scale={scale} />
         </div>
       )}
       <div className="relative z-10">
@@ -74,7 +74,7 @@ function StampInvoiceMock({ stamp }: { stamp: StampConfig }) {
         </div>
         {stamp.layer === "depan" && (
           <div className={stamp.enabled ? "" : "opacity-25"}>
-            <StampOnInvoice config={{ ...stamp, enabled: true }} paper="A5" scale={scale} />
+            <StampOnInvoice config={{ ...stamp, enabled: true }} paper="A4" scale={scale} />
           </div>
         )}
       </div>
@@ -166,7 +166,7 @@ export default function PengaturanPage() {
     else setTitleError(res.error || "Gagal menyimpan judul dokumen.");
   }
 
-  const previewPaper: Paper = form.default_paper === "A4" ? "A4" : "A5";
+  const previewPaper: Paper = "A4";
 
   async function submitStamp(e: React.FormEvent) {
     e.preventDefault();
@@ -195,11 +195,6 @@ export default function PengaturanPage() {
               </div>
               <Field label="Email" optional><input type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} className={inputCls} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Ukuran kertas default">
-                  <select value={form.default_paper || "A5"} onChange={(e) => set("default_paper", e.target.value)} className={inputCls}>
-                    <option value="A5">A5</option><option value="A4">A4</option>
-                  </select>
-                </Field>
                 <Field label="Nomor invoice berikutnya">
                   <input disabled value={invoiceNoLabel(nextNo)} className={`${inputCls} bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400`} />
                 </Field>

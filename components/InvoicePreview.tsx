@@ -234,15 +234,3 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   );
 }
 
-export function PaperToggle({ paper, setPaper }: { paper: Paper; setPaper: (p: Paper) => void }) {
-  return (
-    <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1 print:hidden" role="group" aria-label="Ukuran kertas">
-      {(["A5", "A4"] as Paper[]).map((p) => (
-        <button key={p} type="button" onClick={() => setPaper(p)}
-          className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${paper === p ? "bg-navy-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-          {p}
-        </button>
-      ))}
-    </div>
-  );
-}

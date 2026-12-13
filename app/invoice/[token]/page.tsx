@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Download, Printer } from "lucide-react";
-import { InvoicePreview, PaperToggle, type InvoiceViewData } from "../../../components/InvoicePreview";
+import { InvoicePreview, type InvoiceViewData } from "../../../components/InvoicePreview";
 import { SignPad } from "../../../components/SignPad";
 import { Btn } from "../../../components/ui";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
-import type { DocumentSignature, Paper, Settings } from "../../../lib/types";
+import type { DocumentSignature, Settings } from "../../../lib/types";
 import { deriveStatus, invoiceTotal, paidTotal } from "../../../lib/utils";
 
 /** Halaman invoice publik — tanpa login, hanya membaca satu invoice via token. */
@@ -17,7 +17,6 @@ export default function NotaPublikPage() {
   const token = String(params.token || "");
   const [data, setData] = useState<InvoiceViewData | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [paper, setPaper] = useState<Paper>("A5");
   const [state, setState] = useState<"loading" | "ok" | "notfound">("loading");
   const [signature, setSignature] = useState<DocumentSignature | null>(null);
   const [signAvailable, setSignAvailable] = useState(false);
@@ -41,7 +40,6 @@ export default function NotaPublikPage() {
         const paid = paidTotal(payments);
         if (!cancelled) {
           setSettings(db.settings);
-          if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
           if (inv.signed_at && inv.signature_data) {
             setSignature({ name: inv.signed_name || client?.name || "-", at: inv.signed_at, data: inv.signature_data });
           }
@@ -64,7 +62,6 @@ export default function NotaPublikPage() {
       const r = rpc as Record<string, unknown>;
       const s = (r.settings || {}) as Settings;
       setSettings({ ...DEFAULT_SETTINGS, ...s });
-      if (s.default_paper === "A4" || s.default_paper === "A5") setPaper(s.default_paper);
       if (r.signed_at && r.signature_data) {
         setSignature({ name: String(r.signed_name || r.client_name || "-"), at: String(r.signed_at), data: String(r.signature_data) });
       }
@@ -98,13 +95,12 @@ export default function NotaPublikPage() {
       {state === "ok" && data && (
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-            <PaperToggle paper={paper} setPaper={setPaper} />
             <div className="flex flex-1 gap-2 sm:flex-none">
-              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak {paper}</Btn>
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak A4</Btn>
               <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
             </div>
           </div>
-          <InvoicePreview data={{ ...data, signature }} settings={settings} paper={paper} />
+          <InvoicePreview data={{ ...data, signature }} settings={settings} paper="A4" />
           <SignPad kind="invoice" token={token} clientName={data.clientName}
             signAvailable={signAvailable} signature={signature}
             onSigned={(sig) => { setSignature(sig); setSignAvailable(false); }} />

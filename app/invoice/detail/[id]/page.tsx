@@ -6,11 +6,11 @@ import { useParams, useRouter } from "next/navigation";
 import { Ban, Check, Copy, Download, Link2, Link2Off, MessageCircle, Pencil, Printer, RefreshCw, Trash2 } from "lucide-react";
 import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle, StatusBadge } from "../../../../components/ui";
-import { InvoicePreview, PaperToggle, toViewData } from "../../../../components/InvoicePreview";
+import { InvoicePreview, toViewData } from "../../../../components/InvoicePreview";
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
 import { SignInfo } from "../../../../components/SignInfo";
 import { invoiceSummary, useStore } from "../../../../lib/store";
-import { PAYMENT_METHODS, type Paper } from "../../../../lib/types";
+import { PAYMENT_METHODS } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO, waNumber } from "../../../../lib/utils";
 
 export default function NotaDetailPage() {
@@ -19,7 +19,6 @@ export default function NotaDetailPage() {
   const router = useRouter();
   const id = String(params.id || "");
   const inv = db.invoices.find((i) => i.id === id);
-  const [paper, setPaper] = useState<Paper>("A5");
   const [amount, setAmount] = useState(0);
   const [method, setMethod] = useState("Tunai");
   const [paidAt, setPaidAt] = useState(todayISO());
@@ -29,12 +28,6 @@ export default function NotaDetailPage() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editedNotice, setEditedNotice] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("gtg-kerja-paper");
-    if (saved === "A4" || saved === "A5") setPaper(saved);
-    else if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
-  }, [db.settings.default_paper]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -78,15 +71,14 @@ export default function NotaDetailPage() {
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
-            <PaperToggle paper={paper} setPaper={(p) => { setPaper(p); localStorage.setItem("gtg-kerja-paper", p); }} />
             <div className="flex flex-1 gap-2 sm:flex-none">
-              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak {paper}</Btn>
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak A4</Btn>
               <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
             </div>
           </div>
-          <InvoicePreview paper={paper} settings={db.settings}
+          <InvoicePreview paper="A4" settings={db.settings}
             data={toViewData(inv, sum.items, sum.total, sum.paid, sum.remaining, sum.status, client)} />
-          <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", ukuran kertas {paper}, matikan "Headers and footers" dan nyalakan "Background graphics" agar hanya invoice yang tampil.</p>
+          <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", ukuran kertas A4, matikan "Headers and footers" dan nyalakan "Background graphics" agar hanya invoice yang tampil.</p>
         </div>
 
         <div className="grid min-w-0 items-start gap-5 print:hidden md:grid-cols-2 xl:grid-cols-1">
