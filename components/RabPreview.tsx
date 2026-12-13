@@ -215,25 +215,25 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
 
                   {last && (
                     <div style={{ breakInside: "avoid" }}>
-                      <div className="mt-4 flex items-start justify-between gap-6">
+                      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_288px] items-start gap-8">
                         <div className="min-w-0 flex-1 text-sm">
                           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Terbilang</p>
-                          <p className="mt-1 font-semibold italic text-navy-700">“{terbilang(totals.total)}”</p>
+                          <p className="mt-1 max-w-md break-words font-semibold italic leading-relaxed text-navy-700">“{terbilang(totals.total)}”</p>
                           {data.notes && <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-500">{data.notes}</p>}
                         </div>
-                        <table className="w-64 shrink-0 text-sm">
+                        <table className="w-full table-fixed text-sm">
                           <tbody>
-                            <tr><td className="py-1 text-slate-500">Subtotal</td><td className="py-1 text-right">{formatRp(totals.subtotal)}</td></tr>
-                            {data.discount > 0 && <tr><td className="py-1 text-slate-500">Diskon</td><td className="py-1 text-right">-{formatRp(data.discount)}</td></tr>}
-                            {totals.tax > 0 && <tr><td className="py-1 text-slate-500">PPN {data.taxPercent}%</td><td className="py-1 text-right">{formatRp(totals.tax)}</td></tr>}
+                            <tr><td className="py-1 text-slate-500">Subtotal</td><td className="whitespace-nowrap py-1 text-right">{formatRp(totals.subtotal)}</td></tr>
+                            {data.discount > 0 && <tr><td className="py-1 text-slate-500">Diskon</td><td className="whitespace-nowrap py-1 text-right">-{formatRp(data.discount)}</td></tr>}
+                            {totals.tax > 0 && <tr><td className="py-1 text-slate-500">PPN {data.taxPercent}%</td><td className="whitespace-nowrap py-1 text-right">{formatRp(totals.tax)}</td></tr>}
                             <tr className="border-t border-slate-200 font-extrabold text-navy-700">
                               <td className="py-1.5">Total</td>
-                              <td className="py-1.5 text-right text-base">{formatRp(totals.total)}</td>
+                              <td className="whitespace-nowrap py-1.5 text-right text-base">{formatRp(totals.total)}</td>
                             </tr>
                             {totals.dp > 0 && (
                               <>
-                                <tr><td className="py-1 text-slate-500">DP</td><td className="py-1 text-right">{formatRp(totals.dp)}</td></tr>
-                                <tr className="font-bold"><td className="py-1">Sisa pembayaran</td><td className="py-1 text-right">{formatRp(totals.remaining)}</td></tr>
+                                <tr><td className="py-1 text-slate-500">DP</td><td className="whitespace-nowrap py-1 text-right">{formatRp(totals.dp)}</td></tr>
+                                <tr className="font-bold"><td className="py-1">Sisa pembayaran</td><td className="whitespace-nowrap py-1 text-right">{formatRp(totals.remaining)}</td></tr>
                               </>
                             )}
                           </tbody>

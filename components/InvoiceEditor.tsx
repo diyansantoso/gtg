@@ -174,16 +174,20 @@ export function InvoiceEditor({
 
             {items.map((item, idx) => (
               <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-                <div className="flex gap-2">
-                  <input value={item.description} aria-label="Deskripsi item"
-                    onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))}
-                    className={inputCls} placeholder="Deskripsi item" />
+                <div className="flex items-end gap-2">
+                  <label className="min-w-0 flex-1 text-xs font-semibold text-slate-500 dark:text-slate-400">Uraian item
+                    <input value={item.description} aria-label="Uraian item"
+                      onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))}
+                      className={`${inputCls} mt-1`} placeholder="cth. Jasa penggantian harddisk CCTV" />
+                  </label>
                   <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                    className="shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
+                    className="shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 py-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
                 </div>
-                <input value={item.detail || ""} aria-label="Detail item"
-                  onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
-                  className={`${inputCls} mt-2`} placeholder="Detail (spesifikasi/garansi, opsional)" />
+                <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
+                  <input value={item.detail || ""} aria-label="Detail item (opsional)"
+                    onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
+                    className={`${inputCls} mt-1`} placeholder="Spesifikasi/garansi, boleh dikosongkan" />
+                </label>
                 <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
                     <input inputMode="decimal" value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, qty: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />

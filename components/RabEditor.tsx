@@ -182,21 +182,27 @@ export function RabEditor({
 
             {items.map((item, idx) => (
               <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-                <div className="flex gap-2">
-                  <select value={item.group_name} aria-label="Kelompok item"
-                    onChange={(e) => patchItem(idx, { group_name: e.target.value as RabGroup })}
-                    className={`${inputCls} w-32 shrink-0`}>
-                    {RAB_GROUP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
+                <div className="flex items-end gap-2">
+                  <label className="w-40 shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Kelompok
+                    <select value={item.group_name} aria-label="Kelompok item"
+                      onChange={(e) => patchItem(idx, { group_name: e.target.value as RabGroup })}
+                      className={`${inputCls} mt-1`}>
+                      {RAB_GROUP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                    className="ml-auto shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 py-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
+                </div>
+                <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Uraian item
                   <input value={item.description} aria-label="Uraian item"
                     onChange={(e) => patchItem(idx, { description: e.target.value })}
-                    className={inputCls} placeholder="Uraian item" />
-                  <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                    className="shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
-                </div>
-                <input value={item.detail || ""} aria-label="Detail item"
-                  onChange={(e) => patchItem(idx, { detail: e.target.value || null })}
-                  className={`${inputCls} mt-2`} placeholder="Detail (spesifikasi/garansi, opsional)" />
+                    className={`${inputCls} mt-1`} placeholder="cth. Harddisk CCTV 500GB" />
+                </label>
+                <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
+                  <input value={item.detail || ""} aria-label="Detail item (opsional)"
+                    onChange={(e) => patchItem(idx, { detail: e.target.value || null })}
+                    className={`${inputCls} mt-1`} placeholder="Spesifikasi/garansi, boleh dikosongkan" />
+                </label>
                 <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Volume
                     <input inputMode="decimal" value={item.volume} onChange={(e) => patchItem(idx, { volume: parseNum(e.target.value) })} className={`${inputCls} mt-1`} />
