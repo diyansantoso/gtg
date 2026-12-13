@@ -80,7 +80,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
   const stamp = stampFromSettings(settings);
   const totals = rabViewTotals(data);
   const rows = buildRows(data.items);
-  const pages = paginateItems(rows, (r) => r.height, 20, 28, 9);
+  const pages = paginateItems(rows, (r) => r.height, 20, 28, 10);
   // Kelompok yang dimulai di halaman sebelumnya ditandai (lanjutan)
   // pada baris pertama halaman berikutnya bila masih kelompok sama.
   const seenGroups = new Set<RabGroup>();
@@ -251,23 +251,32 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         Demikian penawaran ini kami sampaikan. Terima kasih atas kepercayaan Anda.
                       </p>
 
-                      <div className="relative mt-2 grid grid-cols-2 gap-8 text-sm">
-                        <div>
-                          <p className="text-slate-500">Disetujui oleh pelanggan,</p>
-                          <div className="mt-20 border-t border-slate-300 pt-1.5">
-                            <p className="font-bold text-navy-700">{data.clientName}</p>
+                      {/* Blok tanda tangan dua kolom sejajar seperti mockup:
+                          label segaris di atas, ruang tanda tangan sama
+                          tinggi (cap muat di dalamnya, tidak menimpa label
+                          maupun garis nama), baseline nama kiri-kanan sama. */}
+                      <div className="mt-6 grid grid-cols-[minmax(0,1fr)_260px] gap-16 text-sm"
+                        style={{ breakInside: "avoid" }}>
+                        <div className="flex flex-col">
+                          <p className="leading-5 text-slate-500">Disetujui oleh pelanggan,</p>
+                          <div className="h-[104px]" aria-hidden="true" />
+                          <div className="border-t border-slate-300 pt-2">
+                            <p className="font-bold leading-5 text-navy-700">{data.clientName}</p>
+                            <p className="text-xs leading-4 text-slate-500" aria-hidden="true">&nbsp;</p>
                           </div>
                         </div>
-                        <div className="relative">
-                          <p className="text-slate-500">Hormat kami,</p>
-                          {stamp.enabled && (
-                            <div className="pointer-events-none absolute left-6 top-2" aria-hidden="true">
-                              <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={104} />
-                            </div>
-                          )}
-                          <div className="mt-20 border-t border-slate-300 pt-1.5">
-                            <p className="font-bold text-navy-700">GTG COMPUTER</p>
-                            <p className="text-xs text-slate-500">IT Support Canggu, Bali</p>
+                        <div className="flex flex-col">
+                          <p className="leading-5 text-slate-500">Hormat kami,</p>
+                          <div className="relative h-[104px]">
+                            {stamp.enabled && (
+                              <div className="pointer-events-none absolute left-12 top-1.5" aria-hidden="true">
+                                <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={92} />
+                              </div>
+                            )}
+                          </div>
+                          <div className="border-t border-slate-300 pt-2">
+                            <p className="font-bold leading-5 text-navy-700">GTG COMPUTER</p>
+                            <p className="text-xs leading-4 text-slate-500">IT Support Canggu, Bali</p>
                           </div>
                         </div>
                       </div>
