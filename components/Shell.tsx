@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Briefcase, Calculator, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
   Package, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
@@ -41,7 +41,28 @@ function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "G";
 }
 
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+const APP_SEGMENTS = new Set(["baru", "detail", "edit"]);
+
+/** Rute tanpa sidebar: login/daftar dan tautan publik invoice/RAB. */
+function isPublicPath(pathname: string): boolean {
+  if (pathname === "/login" || pathname === "/daftar") return true;
+  const seg = pathname.split("/").filter(Boolean);
+  return (seg[0] === "invoice" || seg[0] === "rab") && seg.length === 2 && !APP_SEGMENTS.has(seg[1]);
+}
+
+/**
+ * Pembungkus lama di tiap halaman: kini hanya meneruskan isi.
+ * Chrome aplikasi (sidebar/header/nav bawah) dipasang SEKALI oleh
+ * AppShell di root layout, jadi tidak dimuat ulang saat pindah menu
+ * dan state ciut sidebar tidak berkedip melebar lagi.
+ */
 export function Shell({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
   const { ready, user, isDemo, logout } = useStore();
   const pathname = usePathname();
   const router = useRouter();
@@ -51,10 +72,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setMoreOpen(false); setUserOpen(false); }, [pathname]);
+  const publicPath = isPublicPath(pathname);
   useEffect(() => {
-    if (ready && !user) router.replace("/login");
-  }, [ready, user, router]);
-  useEffect(() => {
+    if (!publicPath && ready && !user) router.replace("/login");
+  }, [publicPath, ready, user, router]);
+  useIsoLayoutEffect(() => {
     try { setCollapsed(localStorage.getItem("gtg-sidebar") === "ciut"); } catch { /* abaikan */ }
   }, []);
   useEffect(() => {
@@ -65,6 +87,8 @@ export function Shell({ children }: { children: ReactNode }) {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, [userOpen]);
+
+  if (publicPath) return <>{children}</>;
 
   if (!ready || !user) {
     return (
