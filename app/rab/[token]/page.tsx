@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Download, Printer } from "lucide-react";
 import { RabPreview, type RabViewData } from "../../../components/RabPreview";
+import { SignPad } from "../../../components/SignPad";
 import { Btn } from "../../../components/ui";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
-import type { Settings } from "../../../lib/types";
+import type { DocumentSignature, Settings } from "../../../lib/types";
 
 /** Halaman RAB publik — tanpa login, hanya membaca satu RAB via token. */
 export default function RabPublikPage() {
@@ -16,6 +17,8 @@ export default function RabPublikPage() {
   const [data, setData] = useState<RabViewData | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [state, setState] = useState<"loading" | "ok" | "notfound">("loading");
+  const [signature, setSignature] = useState<DocumentSignature | null>(null);
+  const [signAvailable, setSignAvailable] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,6 +34,10 @@ export default function RabPublikPage() {
         const client = db.clients.find((c) => c.id === rab.client_id);
         if (!cancelled) {
           setSettings(db.settings);
+          if (rab.signed_at && rab.signature_data) {
+            setSignature({ name: rab.signed_name || client?.name || "-", at: rab.signed_at, data: rab.signature_data });
+          }
+          setSignAvailable(Boolean(rab.sign_pin) && !rab.signed_at && rab.status !== "batal");
           setData({
             no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
@@ -49,6 +56,10 @@ export default function RabPublikPage() {
       const r = rpc as Record<string, unknown>;
       const s = (r.settings || {}) as Settings;
       setSettings({ ...DEFAULT_SETTINGS, ...s });
+      if (r.signed_at && r.signature_data) {
+        setSignature({ name: String(r.signed_name || r.client_name || "-"), at: String(r.signed_at), data: String(r.signature_data) });
+      }
+      setSignAvailable(r.sign_available === true);
       setData({
         no: Number(r.no), title: String(r.title || "Penawaran"),
         issueDate: String(r.issue_date), validUntil: (r.valid_until as string) || null,
@@ -56,6 +67,7 @@ export default function RabPublikPage() {
         dpAmount: Number(r.dp_amount || 0), notes: (r.notes as string) || null,
         clientName: String(r.client_name || "-"),
         clientAddress: (r.client_address as string) || null,
+        clientWhatsapp: (r.client_whatsapp as string) || null,
         items: (r.items as RabViewData["items"]) || [],
       });
       setState("ok");
@@ -81,7 +93,10 @@ export default function RabPublikPage() {
               <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
             </div>
           </div>
-          <RabPreview data={data} settings={settings} />
+          <RabPreview data={{ ...data, signature }} settings={settings} />
+          <SignPad kind="rab" token={token} clientName={data.clientName}
+            signAvailable={signAvailable} signature={signature}
+            onSigned={(sig) => { setSignature(sig); setSignAvailable(false); }} />
           <p className="mt-4 text-center text-xs text-slate-400 print:hidden">
             Penawaran resmi {settings.business_name || "GTG COMPUTER"} · IT Support Canggu, Bali.
           </p>

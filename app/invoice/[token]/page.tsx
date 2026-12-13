@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Download, Printer } from "lucide-react";
 import { InvoicePreview, PaperToggle, type InvoiceViewData } from "../../../components/InvoicePreview";
+import { SignPad } from "../../../components/SignPad";
 import { Btn } from "../../../components/ui";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
-import type { Paper, Settings } from "../../../lib/types";
+import type { DocumentSignature, Paper, Settings } from "../../../lib/types";
 import { deriveStatus, invoiceTotal, paidTotal } from "../../../lib/utils";
 
 /** Halaman invoice publik — tanpa login, hanya membaca satu invoice via token. */
@@ -18,6 +19,8 @@ export default function NotaPublikPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [paper, setPaper] = useState<Paper>("A5");
   const [state, setState] = useState<"loading" | "ok" | "notfound">("loading");
+  const [signature, setSignature] = useState<DocumentSignature | null>(null);
+  const [signAvailable, setSignAvailable] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,6 +42,10 @@ export default function NotaPublikPage() {
         if (!cancelled) {
           setSettings(db.settings);
           if (db.settings.default_paper === "A4" || db.settings.default_paper === "A5") setPaper(db.settings.default_paper);
+          if (inv.signed_at && inv.signature_data) {
+            setSignature({ name: inv.signed_name || client?.name || "-", at: inv.signed_at, data: inv.signature_data });
+          }
+          setSignAvailable(Boolean(inv.sign_pin) && !inv.signed_at && inv.status !== "batal");
           setData({
             no: inv.no, issueDate: inv.issue_date, dueDate: inv.due_date, discount: inv.discount,
             status: deriveStatus(inv, items, payments), notes: inv.notes,
@@ -58,10 +65,19 @@ export default function NotaPublikPage() {
       const s = (r.settings || {}) as Settings;
       setSettings({ ...DEFAULT_SETTINGS, ...s });
       if (s.default_paper === "A4" || s.default_paper === "A5") setPaper(s.default_paper);
+      if (r.signed_at && r.signature_data) {
+        setSignature({ name: String(r.signed_name || r.client_name || "-"), at: String(r.signed_at), data: String(r.signature_data) });
+      }
+      // RPC lama (SQL tanda tangan belum dijalankan) tidak punya
+      // sign_available: tombol tanda tangan disembunyikan, dokumen
+      // tetap bisa dilihat tanpa PIN.
+      setSignAvailable(r.sign_available === true);
       setData({
         no: Number(r.no), issueDate: String(r.issue_date), dueDate: (r.due_date as string) || null,
         discount: Number(r.discount || 0), status: String(r.status), notes: (r.notes as string) || null,
         clientName: String(r.client_name || "-"),
+        clientAddress: (r.client_address as string) || null,
+        clientWhatsapp: (r.client_whatsapp as string) || null,
         items: (r.items as InvoiceViewData["items"]) || [],
         total: Number(r.total || 0), paid: Number(r.paid || 0), remaining: Number(r.remaining || 0),
       });
@@ -88,7 +104,10 @@ export default function NotaPublikPage() {
               <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
             </div>
           </div>
-          <InvoicePreview data={data} settings={settings} paper={paper} />
+          <InvoicePreview data={{ ...data, signature }} settings={settings} paper={paper} />
+          <SignPad kind="invoice" token={token} clientName={data.clientName}
+            signAvailable={signAvailable} signature={signature}
+            onSigned={(sig) => { setSignature(sig); setSignAvailable(false); }} />
           <p className="mt-4 text-center text-xs text-slate-400 print:hidden">
             Invoice digital resmi {settings.business_name || "GTG COMPUTER"} · status pembayaran selalu terkini.
           </p>

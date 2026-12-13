@@ -8,6 +8,7 @@ import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle, StatusBadge } from "../../../../components/ui";
 import { InvoicePreview, PaperToggle, toViewData } from "../../../../components/InvoicePreview";
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
+import { SignInfo } from "../../../../components/SignInfo";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { PAYMENT_METHODS, type Paper } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO, waNumber } from "../../../../lib/utils";
@@ -49,7 +50,10 @@ export default function NotaDetailPage() {
   const sum = invoiceSummary(db, inv);
   const client = db.clients.find((c) => c.id === inv.client_id) || null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/invoice/${inv.share_token}` : `/invoice/${inv.share_token}`;
-  const waText = encodeURIComponent(`Halo ${client?.name || ""}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} (status: ${sum.status === "lunas" ? "Lunas" : sum.status === "dp" ? `DP, sisa ${formatRp(sum.remaining)}` : "Belum Lunas"}). Lihat invoice: ${shareUrl}`);
+  const waText = encodeURIComponent(`Halo ${client?.name || ""}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} (status: ${sum.status === "lunas" ? "Lunas" : sum.status === "dp" ? `DP, sisa ${formatRp(sum.remaining)}` : "Belum Lunas"}). Lihat invoice: ${shareUrl}` +
+    (inv.sign_pin && !inv.signed_at
+      ? `\n\nUntuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: ${inv.sign_pin}`
+      : ""));
   const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
@@ -97,6 +101,9 @@ export default function NotaDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!inv.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+              <SignInfo kind="invoice" id={inv.id} pin={inv.sign_pin}
+                signedName={inv.signed_name} signedAt={inv.signed_at}
+                signIp={inv.sign_ip} lockedUntil={inv.sign_locked_until} />
               <div className="flex flex-wrap gap-2">
                 {inv.share_enabled ? (
                   <Btn variant="outline" disabled={busy} onClick={() => void act(() => setShare(inv.id, false))}><Link2Off className="h-4 w-4" /> Nonaktifkan Tautan</Btn>

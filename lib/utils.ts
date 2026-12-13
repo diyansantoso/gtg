@@ -7,6 +7,13 @@ export function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
+/** PIN tanda tangan 6 angka untuk dokumen baru (mode demo). */
+export function randomPin(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const n = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  return String(100000 + (n % 900000));
+}
 export function randomToken(): string {
   const bytes = new Uint8Array(18);
   crypto.getRandomValues(bytes);
@@ -29,6 +36,14 @@ export function formatDateId(iso: string | null | undefined): string {
   const d = new Date(iso.length <= 10 ? iso + "T00:00:00" : iso);
   if (isNaN(d.getTime())) return iso;
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+}
+/** "13 Desember 2026 pukul 20.15 WITA" dari timestamp ISO. */
+export function formatDateTimeId(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()} pukul ${p(d.getHours())}.${p(d.getMinutes())}`;
 }
 export const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 export function dayNameId(iso: string): string {

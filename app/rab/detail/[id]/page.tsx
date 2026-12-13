@@ -7,6 +7,7 @@ import { Check, Copy, Download, FilePlus2, Link2, Link2Off, MessageCircle, Penci
 import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
 import { RabPreview } from "../../../../components/RabPreview";
+import { SignInfo } from "../../../../components/SignInfo";
 import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, waNumber } from "../../../../lib/utils";
@@ -30,7 +31,10 @@ export default function RabDetailPage() {
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/rab/${rab.share_token}` : `/rab/${rab.share_token}`;
   const waText = encodeURIComponent(
     `Halo ${client?.name || ""}, berikut penawaran RAB ${rabNoLabel(rab.no)} dari GTG Computer untuk ${rab.title} sebesar ${formatRp(sum.total)}` +
-    `${rab.valid_until ? `, berlaku s.d. ${formatDateId(rab.valid_until)}` : ""}. Lihat RAB: ${shareUrl}`
+    `${rab.valid_until ? `, berlaku s.d. ${formatDateId(rab.valid_until)}` : ""}. Lihat RAB: ${shareUrl}` +
+    (rab.sign_pin && !rab.signed_at
+      ? `\n\nBila setuju, buka tautan di atas, klik "Setujui & Tanda Tangan", lalu masukkan PIN: ${rab.sign_pin}`
+      : "")
   );
   const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
 
@@ -60,6 +64,9 @@ export default function RabDetailPage() {
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
             clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items: sum.items,
+            signature: rab.signed_at && rab.signature_data
+              ? { name: rab.signed_name || client?.name || "-", at: rab.signed_at, data: rab.signature_data }
+              : null,
           }} />
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">
             Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", kertas A4, skala 100%, matikan "Headers and footers", nyalakan "Background graphics".
@@ -81,6 +88,9 @@ export default function RabDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!rab.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+              <SignInfo kind="rab" id={rab.id} pin={rab.sign_pin}
+                signedName={rab.signed_name} signedAt={rab.signed_at}
+                signIp={rab.sign_ip} lockedUntil={rab.sign_locked_until} />
               <div className="flex flex-wrap gap-2">
                 {rab.share_enabled ? (
                   <Btn variant="outline" disabled={busy} onClick={() => void act(() => setRabShare(rab.id, false))}><Link2Off className="h-4 w-4" /> Nonaktifkan Tautan</Btn>

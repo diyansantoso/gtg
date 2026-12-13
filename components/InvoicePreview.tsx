@@ -2,9 +2,9 @@
 
 import {
   DOCUMENT_TITLE_DEFAULT,
-  type Invoice, type InvoiceItem, type Paper, type Settings,
+  type DocumentSignature, type Invoice, type InvoiceItem, type Paper, type Settings,
 } from "../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
+import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { Stamp, stampFromSettings } from "./Stamp";
 import { DocumentKop } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
@@ -14,6 +14,8 @@ export interface InvoiceViewData {
   notes: string | null; clientName: string; clientAddress?: string | null; clientWhatsapp?: string | null;
   items: Array<Pick<InvoiceItem, "description" | "detail" | "warranty" | "qty" | "unit_price" | "subtotal">>;
   total: number; paid: number; remaining: number;
+  /** Tanda tangan elektronik pelanggan (terkunci setelah ditandatangani). */
+  signature?: DocumentSignature | null;
 }
 
 export function toViewData(inv: Invoice, items: InvoiceItem[], total: number, paid: number, remaining: number, status: string,
@@ -22,6 +24,9 @@ export function toViewData(inv: Invoice, items: InvoiceItem[], total: number, pa
     no: inv.no, issueDate: inv.issue_date, dueDate: inv.due_date, discount: inv.discount, status,
     notes: inv.notes, clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
     items, total, paid, remaining,
+    signature: inv.signed_at && inv.signature_data
+      ? { name: inv.signed_name || client?.name || "-", at: inv.signed_at, data: inv.signature_data }
+      : null,
   };
 }
 
@@ -175,9 +180,19 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                         style={{ breakInside: "avoid" }}>
                         <div className="relative w-[230px] text-center">
                           <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Diterima oleh pelanggan,</p>
-                          <div className="h-[76px]" aria-hidden="true" />
-                          <p className="font-extrabold text-navy-700 underline underline-offset-[3px]">( {data.clientName} )</p>
-                          <p className="mt-0.5 text-xs text-slate-500">Tanda tangan &amp; nama terang</p>
+                          <div className="flex h-[76px] items-center justify-center">
+                            {data.signature && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={data.signature.data} alt={`Tanda tangan ${data.signature.name}`}
+                                className="max-h-[76px] max-w-[210px] object-contain" />
+                            )}
+                          </div>
+                          <p className="font-extrabold text-navy-700 underline underline-offset-[3px]">( {data.signature?.name || data.clientName} )</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {data.signature
+                              ? `Ditandatangani elektronik ${formatDateTimeId(data.signature.at)}`
+                              : "Tanda tangan & nama terang"}
+                          </p>
                         </div>
                         <div className="relative flex w-[230px] flex-col items-center text-center">
                           <p className="mb-1 leading-5 text-slate-500">

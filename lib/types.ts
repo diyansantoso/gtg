@@ -18,7 +18,12 @@ export interface Profile { id: string; name: string; email: string; role: Role; 
 export interface Client { id: string; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
 export interface Product { id: string; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string; }
-export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string; }
+export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
+  /** Tanda tangan elektronik pelanggan + PIN (kolom opsional: database
+   * lama sebelum SQL tanda-tangan-pin dijalankan belum punya kolom ini). */
+  sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
+  signature_data?: string | null; sign_ip?: string | null;
+  sign_attempts?: number; sign_locked_until?: string | null; }
 export interface InvoiceItem { id: string; invoice_id: string; product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit_price: number; subtotal: number; created_at?: string; }
 export interface Payment {
   id: string; invoice_id: string; amount: number; method: string; paid_at: string; note: string | null;
@@ -43,7 +48,13 @@ export interface RabDocument {
   share_token: string; share_enabled: boolean; notes: string | null;
   invoice_id: string | null; created_by: string | null;
   created_at: string; updated_at?: string;
+  /** Tanda tangan elektronik pelanggan + PIN (lihat Invoice). */
+  sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
+  signature_data?: string | null; sign_ip?: string | null;
+  sign_attempts?: number; sign_locked_until?: string | null;
 }
+/** Tanda tangan elektronik pelanggan yang tampil di dokumen. */
+export interface DocumentSignature { name: string; at: string; data: string; }
 export interface RabItem {
   id: string; rab_id: string; product_id: string | null;
   group_name: RabGroup;

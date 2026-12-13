@@ -1,7 +1,7 @@
 "use client";
 
-import { RAB_GROUP_LABEL, type RabGroup, type Settings } from "../lib/types";
-import { formatDateId, formatRp, rabNoLabel, terbilang, WARRANTY_TERMS } from "../lib/utils";
+import { RAB_GROUP_LABEL, type DocumentSignature, type RabGroup, type Settings } from "../lib/types";
+import { formatDateId, formatDateTimeId, formatRp, rabNoLabel, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { DocumentKop } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
@@ -30,6 +30,8 @@ export interface RabViewData {
   clientAddress?: string | null;
   clientWhatsapp?: string | null;
   items: RabViewItem[];
+  /** Tanda tangan elektronik pelanggan (terkunci setelah ditandatangani). */
+  signature?: DocumentSignature | null;
 }
 
 const GROUP_ORDER: RabGroup[] = ["perangkat", "jasa", "lain"];
@@ -262,9 +264,19 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         style={{ breakInside: "avoid" }}>
                         <div className="relative w-[230px] text-center">
                           <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Disetujui oleh pelanggan,</p>
-                          <div className="h-[76px]" aria-hidden="true" />
-                          <p className="font-extrabold underline underline-offset-[3px] text-navy-700">( {data.clientName} )</p>
-                          <p className="mt-0.5 text-xs text-slate-500">Tanda tangan &amp; nama terang</p>
+                          <div className="flex h-[76px] items-center justify-center">
+                            {data.signature && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={data.signature.data} alt={`Tanda tangan ${data.signature.name}`}
+                                className="max-h-[76px] max-w-[210px] object-contain" />
+                            )}
+                          </div>
+                          <p className="font-extrabold underline underline-offset-[3px] text-navy-700">( {data.signature?.name || data.clientName} )</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {data.signature
+                              ? `Ditandatangani elektronik ${formatDateTimeId(data.signature.at)}`
+                              : "Tanda tangan & nama terang"}
+                          </p>
                         </div>
                         <div className="relative flex w-[230px] flex-col items-center text-center">
                           <p className="mb-1 leading-5 text-slate-500">
