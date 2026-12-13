@@ -89,11 +89,15 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                           {data.dueDate && (
                             <p className="text-xs text-slate-500">Jatuh Tempo: {formatDateId(data.dueDate)}</p>
                           )}
-                          <p className="mt-1.5">
-                            <span className={`inline-block rotate-[-3deg] rounded border px-1.5 py-px text-[10px] font-extrabold uppercase ${statusBadgeClass(data.status)}`}>
-                              {STATUS_LABEL[data.status] || data.status}
-                            </span>
-                          </p>
+                          {/* Belum lunas tidak dilabeli; lunas ditandai stempel
+                              LUNAS di area total. Badge kecil hanya untuk DP/Batal. */}
+                          {data.status !== "lunas" && data.status !== "belum_lunas" && (
+                            <p className="mt-1.5">
+                              <span className={`inline-block rotate-[-3deg] rounded border px-1.5 py-px text-[10px] font-extrabold uppercase ${statusBadgeClass(data.status)}`}>
+                                {STATUS_LABEL[data.status] || data.status}
+                              </span>
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="mt-4 text-sm">
@@ -151,18 +155,27 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                             <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-500">{settings.invoice_footer}</p>
                           )}
                         </div>
-                        <table className="w-full table-fixed text-sm">
-                          <tbody>
-                            <tr><td className="py-1 text-slate-500">Subtotal</td><td className="whitespace-nowrap py-1 text-right">{formatRp(itemsTotal)}</td></tr>
-                            {data.discount > 0 && <tr><td className="py-1 text-slate-500">Diskon</td><td className="whitespace-nowrap py-1 text-right">-{formatRp(data.discount)}</td></tr>}
-                            <tr className="border-t border-slate-200 font-extrabold text-navy-700">
-                              <td className="py-1.5">Total</td>
-                              <td className="whitespace-nowrap py-1.5 text-right text-base">{formatRp(data.total)}</td>
-                            </tr>
-                            <tr><td className="py-1 text-slate-500">Dibayar</td><td className="whitespace-nowrap py-1 text-right">{formatRp(data.paid)}</td></tr>
-                            <tr className="font-bold"><td className="py-1">Sisa pembayaran</td><td className="whitespace-nowrap py-1 text-right">{formatRp(data.remaining)}</td></tr>
-                          </tbody>
-                        </table>
+                        <div className="relative">
+                          <table className="w-full table-fixed text-sm">
+                            <tbody>
+                              <tr><td className="py-1 text-slate-500">Subtotal</td><td className="whitespace-nowrap py-1 text-right">{formatRp(itemsTotal)}</td></tr>
+                              {data.discount > 0 && <tr><td className="py-1 text-slate-500">Diskon</td><td className="whitespace-nowrap py-1 text-right">-{formatRp(data.discount)}</td></tr>}
+                              <tr className="border-t border-slate-200 font-extrabold text-navy-700">
+                                <td className="py-1.5">Total</td>
+                                <td className="whitespace-nowrap py-1.5 text-right text-base">{formatRp(data.total)}</td>
+                              </tr>
+                              <tr><td className="py-1 text-slate-500">Dibayar</td><td className="whitespace-nowrap py-1 text-right">{formatRp(data.paid)}</td></tr>
+                              <tr className="font-bold"><td className="py-1">Sisa pembayaran</td><td className="whitespace-nowrap py-1 text-right">{formatRp(data.remaining)}</td></tr>
+                            </tbody>
+                          </table>
+                          {(data.status === "lunas" || (data.total > 0 && data.remaining <= 0)) && (
+                            <div aria-hidden="true"
+                              className="pointer-events-none absolute bottom-3 left-0 z-10 -rotate-12 select-none rounded-lg border-4 border-double border-[#16a34a] px-4 py-0.5 text-2xl font-black uppercase tracking-[3px] text-[#16a34a] opacity-90"
+                              style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
+                              Lunas
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       <div className="mt-5 border-t border-slate-100 pt-3">
