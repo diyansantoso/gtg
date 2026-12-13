@@ -48,6 +48,14 @@ function statusBadgeClass(status: string): string {
  * kepala tabel berulang, dan blok penutup selalu utuh di lembar
  * terakhir. Satu desain seragam untuk semua invoice.
  */
+/** Info rekening dari Pengaturan > Pembayaran; cadangan bank_info lama. */
+function paymentInfo(settings: Settings): string {
+  const parts = [settings.bank_name, settings.bank_account, settings.bank_holder ? `a.n. ${settings.bank_holder}` : ""]
+    .map((v) => (v || "").trim()).filter(Boolean);
+  if (parts.length) return parts.join(" ");
+  return (settings.bank_info || "").replace(/\s*\n\s*/g, " · ").trim();
+}
+
 export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewData; settings: Settings; paper: Paper }) {
   const stamp = stampFromSettings(settings);
   const docTitle = (settings.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
@@ -59,8 +67,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     data.dueDate
       ? `Pembayaran dilakukan paling lambat ${formatDateId(data.dueDate)}.`
       : "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
-    settings.bank_info
-      ? `Pembayaran transfer ke: ${settings.bank_info.replace(/\s*\n\s*/g, " · ")}. Konfirmasi bukti transfer melalui WhatsApp.`
+    paymentInfo(settings)
+      ? `Pembayaran transfer ke: ${paymentInfo(settings)}. Konfirmasi bukti transfer melalui WhatsApp.`
       : "Konfirmasi pembayaran melalui WhatsApp setelah transfer dilakukan.",
     WARRANTY_TERMS,
   ];

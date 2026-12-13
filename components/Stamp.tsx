@@ -21,6 +21,8 @@ export interface StampConfig {
   layer: StampLayer;
   /** Opasitas tinta cap (0.05..1); watermark umumnya 0.10..0.25. */
   opacity: number;
+  /** Gambar cap unggahan sendiri (data URL PNG); kosong = cap bawaan. */
+  image?: string;
 }
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -56,6 +58,7 @@ export function stampFromSettings(settings: Settings): StampConfig {
     size: clampNum(settings.stamp_size, 112, 80, 180),
     layer: settings.stamp_layer === "belakang" ? "belakang" : "depan",
     opacity: clampFloat(settings.stamp_opacity, 0.85, 0.05, 1),
+    image: /^data:image\/(png|webp);base64,/.test(settings.stamp_image || "") ? settings.stamp_image : undefined,
   };
 }
 
@@ -168,6 +171,13 @@ function centerFont(text: string): number {
 }
 
 export function Stamp({ config, size = 112, className = "" }: { config: StampConfig; size?: number; className?: string }) {
+  if (config.image) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={config.image} alt="Cap stempel" width={size} height={size} className={className}
+        style={{ width: size, height: size, objectFit: "contain", transform: "rotate(-8deg)", opacity: config.opacity, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }} />
+    );
+  }
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const topId = `stamp-top-${uid}`;
   const bottomId = `stamp-bottom-${uid}`;
