@@ -57,8 +57,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     settings.bank_info
       ? `Pembayaran transfer ke: ${settings.bank_info.replace(/\s*\n\s*/g, " · ")}. Konfirmasi bukti transfer melalui WhatsApp.`
       : "Konfirmasi pembayaran melalui WhatsApp setelah transfer dilakukan.",
-    "Garansi hasil pengerjaan 30 hari sejak pekerjaan selesai. Perangkat mengikuti garansi distributor/resmi masing-masing.",
-    "Pekerjaan atau perangkat di luar rincian invoice ini dihitung terpisah dan dikonfirmasi terlebih dahulu sebelum dikerjakan.",
+    "Garansi hasil pengerjaan 7 hari sejak pekerjaan selesai. Perangkat mengikuti garansi distributor/resmi masing-masing.",
   ];
 
   return (
@@ -160,10 +159,9 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                         </table>
                       </div>
 
-                      <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
-                        style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
-                        <p className="text-xs font-extrabold uppercase tracking-wide text-navy-700">Ketentuan Pembayaran</p>
-                        <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-600">
+                      <div className="mt-5 border-t border-slate-100 pt-3">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Ketentuan Pembayaran</p>
+                        <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[11px] leading-relaxed text-slate-500">
                           {terms.map((t, i) => <li key={i}>{t}</li>)}
                         </ol>
                       </div>

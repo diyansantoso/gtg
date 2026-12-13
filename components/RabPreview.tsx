@@ -91,7 +91,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
       ? `Pembayaran: DP ${formatRp(totals.dp)} sebelum pengerjaan, sisa ${formatRp(totals.remaining)} setelah pekerjaan selesai dan diuji bersama.`
       : "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
     "Pengerjaan dimulai setelah penawaran disetujui dan jadwal disepakati. Estimasi waktu disampaikan sebelum mulai.",
-    "Garansi hasil pengerjaan 30 hari sejak pekerjaan selesai. Perangkat mengikuti garansi distributor/resmi masing-masing.",
+    "Garansi hasil pengerjaan 7 hari sejak pekerjaan selesai. Perangkat mengikuti garansi distributor/resmi masing-masing.",
     "Pekerjaan atau perangkat di luar rincian RAB ini dihitung terpisah dan dikonfirmasi terlebih dahulu sebelum dikerjakan.",
   ];
 
