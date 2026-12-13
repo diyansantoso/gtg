@@ -251,33 +251,30 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         Demikian penawaran ini kami sampaikan. Terima kasih atas kepercayaan Anda.
                       </p>
 
-                      {/* Blok tanda tangan dua kolom sejajar seperti mockup:
-                          label segaris di atas, ruang tanda tangan sama
-                          tinggi (cap muat di dalamnya, tidak menimpa label
-                          maupun garis nama), baseline nama kiri-kanan sama. */}
-                      <div className="mt-6 grid grid-cols-[minmax(0,1fr)_260px] gap-16 text-sm"
+                      {/* Blok tanda tangan persis mockup: dua kotak 230px
+                          rata tengah di ujung kiri-kanan, ruang 60px,
+                          cap 70px di tengah ruang kanan. */}
+                      <div className="mt-[11px] mb-[10px] flex justify-between gap-5 text-[12.5px]"
                         style={{ breakInside: "avoid" }}>
-                        <div className="flex flex-col">
-                          <p className="leading-5 text-slate-500">Disetujui oleh pelanggan,</p>
-                          <div className="h-[104px]" aria-hidden="true" />
-                          <div className="border-t border-slate-300 pt-2">
-                            <p className="font-bold leading-5 text-navy-700">{data.clientName}</p>
-                            <p className="text-xs leading-4 text-slate-500" aria-hidden="true">&nbsp;</p>
-                          </div>
+                        <div className="relative w-[230px] text-center">
+                          <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Disetujui oleh pelanggan,</p>
+                          <div className="h-[60px]" aria-hidden="true" />
+                          <p className="font-extrabold underline underline-offset-[3px] text-navy-700">( {data.clientName} )</p>
+                          <p className="mt-0.5 text-xs text-slate-500">Tanda tangan &amp; nama terang</p>
                         </div>
-                        <div className="flex flex-col">
-                          <p className="leading-5 text-slate-500">Hormat kami,</p>
-                          <div className="relative h-[104px]">
+                        <div className="relative w-[230px] text-right">
+                          <p className="mb-1 leading-5 text-slate-500">
+                            Canggu, {formatDateId(data.issueDate)}<br />Hormat kami.
+                          </p>
+                          <div className="relative flex h-[60px] items-center justify-end">
                             {stamp.enabled && (
-                              <div className="pointer-events-none absolute left-12 top-1.5" aria-hidden="true">
-                                <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={92} />
+                              <div className="pointer-events-none" aria-hidden="true">
+                                <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={70} />
                               </div>
                             )}
                           </div>
-                          <div className="border-t border-slate-300 pt-2">
-                            <p className="font-bold leading-5 text-navy-700">GTG COMPUTER</p>
-                            <p className="text-xs leading-4 text-slate-500">IT Support Canggu, Bali</p>
-                          </div>
+                          <p className="font-extrabold underline underline-offset-[3px] text-navy-700">Diyan Santoso</p>
+                          <p className="mt-0.5 text-xs text-slate-500">GTG COMPUTER</p>
                         </div>
                       </div>
                     </div>
