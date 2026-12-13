@@ -6,7 +6,7 @@ import {
 } from "../lib/types";
 import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { Stamp, stampFromSettings } from "./Stamp";
-import { DocumentKop } from "./Brand";
+import { DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 
 export interface InvoiceViewData {
@@ -88,15 +88,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                 <div className="invoice-body relative z-10">
                   {first && (
                     <>
-                      <div className="flex items-start justify-between gap-6 border-b-4 border-navy-700 pb-4">
-                        <DocumentKop whatsapp={settings.whatsapp} />
-                        <div className="shrink-0 text-right">
-                          <h1 className="text-2xl font-extrabold tracking-wide text-[#2563EB]">{docTitle}</h1>
-                          <p className="mt-0.5 font-mono text-sm font-bold text-navy-700">{invoiceNoLabel(data.no)}</p>
-                          <p className="mt-0.5 text-xs text-slate-500">Tanggal: {formatDateId(data.issueDate)}</p>
-                          {data.dueDate && (
-                            <p className="text-xs text-slate-500">Jatuh Tempo: {formatDateId(data.dueDate)}</p>
-                          )}
+                      <DocumentHeader settings={settings} title={docTitle} number={invoiceNoLabel(data.no)}
+                        lines={[`Tanggal: ${formatDateId(data.issueDate)}`, data.dueDate ? `Jatuh Tempo: ${formatDateId(data.dueDate)}` : null]}>
                           {/* Belum lunas tidak dilabeli; lunas ditandai stempel
                               LUNAS di area total. Badge kecil hanya untuk DP/Batal. */}
                           {data.status !== "lunas" && data.status !== "belum_lunas" && (
@@ -106,8 +99,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                               </span>
                             </p>
                           )}
-                        </div>
-                      </div>
+                      </DocumentHeader>
                       <div className="mt-4 text-sm">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Ditagihkan Kepada</p>
                         <p className="mt-0.5 font-bold text-navy-700">{data.clientName}</p>

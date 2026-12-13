@@ -4,12 +4,22 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Trash2, Upload } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Stamp, stampFromSettings } from "../../components/Stamp";
+import { DocumentKop, kopShow } from "../../components/Brand";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clearAllCaches } from "../../lib/cache";
 import { invoiceNoLabel } from "../../lib/utils";
 
-const PROFILE_KEYS = ["business_name", "address", "whatsapp", "phone", "email", "invoice_footer"];
+const PROFILE_KEYS = ["business_name", "address", "whatsapp", "phone", "email", "invoice_footer",
+  "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
+
+const KOP_TOGGLES: { key: string; label: string; fallback: boolean }[] = [
+  { key: "kop_show_tagline", label: "Tagline IT Support Canggu, Bali", fallback: true },
+  { key: "kop_show_address", label: "Alamat", fallback: false },
+  { key: "kop_show_whatsapp", label: "WhatsApp", fallback: true },
+  { key: "kop_show_phone", label: "Telepon", fallback: false },
+  { key: "kop_show_email", label: "Email", fallback: false },
+];
 const PAYMENT_KEYS = ["bank_name", "bank_account", "bank_holder"];
 
 /** Kecilkan gambar cap ke maks 384px, transparansi PNG dipertahankan. */
@@ -118,6 +128,28 @@ export default function PengaturanPage() {
               </Field>
               <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Nomor invoice otomatis berurutan dari database dan tidak dapat diubah dari sini agar tidak bentrok.</p>
               <Field label="Catatan kaki invoice" optional><textarea rows={2} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
+              <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+                <p className="text-sm font-bold text-navy-700 dark:text-slate-50">Kop Surat Dokumen</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Pilih baris yang tampil di kop Invoice, RAB, dan Tanda Terima.</p>
+                <div className="mt-3 space-y-2">
+                  {KOP_TOGGLES.map((t) => {
+                    const on = kopShow(form, t.key, t.fallback);
+                    return (
+                      <button key={t.key} type="button" role="switch" aria-checked={on}
+                        onClick={() => set(t.key, on ? "false" : "true")}
+                        className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t.label}</span>
+                        <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-blue-600" : "bg-slate-300 dark:bg-slate-600"}`}>
+                          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+                  <DocumentKop settings={form} />
+                </div>
+              </div>
               {saved === "profil" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Profil usaha tersimpan.</p>}
               <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy === "profil"} className="flex-1">{busy === "profil" ? "Menyimpan…" : "Simpan Profil"}</Btn></FormActions>
             </form>

@@ -2,7 +2,7 @@
 
 import { RAB_GROUP_LABEL, type DocumentSignature, type RabGroup, type Settings } from "../lib/types";
 import { formatDateId, formatDateTimeId, formatRp, rabNoLabel, terbilang, WARRANTY_TERMS } from "../lib/utils";
-import { DocumentKop } from "./Brand";
+import { DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
 
@@ -121,20 +121,10 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                 <div className="rab-body relative z-10">
                   {first && (
                     <>
-                      <div className="border-b-4 border-navy-700 pb-4">
-                        <DocumentKop whatsapp={settings.whatsapp} />
-                      </div>
-                      <h1 className="mt-5 text-center text-xl font-extrabold tracking-wide text-navy-700">
-                        <span className="border-b-2 border-navy-700 pb-0.5">RENCANA ANGGARAN BIAYA (RAB)</span>
-                      </h1>
-                      <p className="mt-1.5 text-center text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                        Surat Penawaran Harga Jasa &amp; Perangkat
-                      </p>
+                      <DocumentHeader settings={settings} title="RAB" number={rabNoLabel(data.no)}
+                        lines={[`Tanggal: ${formatDateId(data.issueDate)}`, data.validUntil ? `Masa Berlaku: s.d. ${formatDateId(data.validUntil)}` : null]} />
                       <div className="mt-5 grid grid-cols-[1fr_auto] gap-6 text-sm">
                         <div className="space-y-1">
-                          <p><span className="inline-block w-28 font-semibold text-slate-500">Nomor RAB</span>: <span className="font-mono font-bold text-navy-700">{rabNoLabel(data.no)}</span></p>
-                          <p><span className="inline-block w-28 font-semibold text-slate-500">Tanggal</span>: {formatDateId(data.issueDate)}</p>
-                          <p><span className="inline-block w-28 font-semibold text-slate-500">Masa Berlaku</span>: {data.validUntil ? `s.d. ${formatDateId(data.validUntil)}` : "-"}</p>
                           <p><span className="inline-block w-28 font-semibold text-slate-500">Perihal</span>: <span className="font-semibold">{data.title}</span></p>
                         </div>
                         <div className="min-w-[200px] text-sm">

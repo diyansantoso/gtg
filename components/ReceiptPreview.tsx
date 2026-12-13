@@ -2,7 +2,7 @@
 
 import type { DocumentSignature, ReceiptStatus, Settings } from "../lib/types";
 import { formatDateId, formatDateTimeId, receiptNoLabel } from "../lib/utils";
-import { DocumentKop } from "./Brand";
+import { DocumentHeader } from "./Brand";
 import { SheetStack } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
 
@@ -59,21 +59,11 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
       <SheetStack targetWidth={794}>
         <div className="doc-sheet relative mx-auto overflow-hidden bg-white text-slate-800 shadow-card print:shadow-none">
           <div className="relative z-10">
-            <div className="border-b-4 border-navy-700 pb-4">
-              <DocumentKop whatsapp={settings.whatsapp} />
-            </div>
-            <h1 className="mt-5 text-center text-xl font-extrabold tracking-wide text-navy-700">
-              <span className="border-b-2 border-navy-700 pb-0.5">TANDA TERIMA BARANG</span>
-            </h1>
-            <p className="mt-1.5 text-center text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-              Bukti Penyerahan Perangkat untuk Pemeriksaan / Perbaikan
-            </p>
+            <DocumentHeader settings={settings} title="TANDA TERIMA" number={receiptNoLabel(data.no)}
+              lines={[`Tanggal: ${formatDateId(data.receivedDate)}`, data.estimatedDone ? `Estimasi Selesai: ${formatDateId(data.estimatedDone)}` : null]} />
 
             <div className="mt-5 grid grid-cols-[1fr_auto] gap-6 text-sm">
               <div className="space-y-1">
-                <p><span className="inline-block w-32 font-semibold text-slate-500">Nomor</span>: <span className="font-mono font-bold text-navy-700">{receiptNoLabel(data.no)}</span></p>
-                <p><span className="inline-block w-32 font-semibold text-slate-500">Tanggal Terima</span>: {formatDateId(data.receivedDate)}</p>
-                <p><span className="inline-block w-32 font-semibold text-slate-500">Estimasi Selesai</span>: {data.estimatedDone ? formatDateId(data.estimatedDone) : "-"}</p>
                 <p><span className="inline-block w-32 font-semibold text-slate-500">Status</span>: <span className="font-semibold">{STATUS_DOC_LABEL[data.status]}</span></p>
               </div>
               <div className="min-w-[200px] text-sm">

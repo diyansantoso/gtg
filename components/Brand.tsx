@@ -1,6 +1,8 @@
 "use client";
 
 import { useId } from "react";
+import { Mail, MapPin, Phone } from "lucide-react";
+import type { Settings } from "../lib/types";
 
 /**
  * Identitas visual GTG COMPUTER yang seragam untuk semua dokumen
@@ -77,30 +79,87 @@ export function HeadsetBadge({ size = 18 }: { size?: number }) {
 }
 
 /**
- * Kop dokumen satu sisi kiri yang sama untuk RAB dan invoice:
- * logo + GTG COMPUTER, ikon headset + IT Support Canggu, Bali,
- * logo WhatsApp + nomor.
+ * Kop dokumen custom satu sisi kiri, sama untuk Invoice, RAB, dan
+ * Tanda Terima. Baris tagline/alamat/WhatsApp/telepon/email bisa
+ * ditampilkan atau disembunyikan dari Pengaturan > Profil Usaha
+ * (kunci kop_show_*). Tanpa kunci (SQL belum dijalankan) tampilannya
+ * seperti semula: tagline + WhatsApp.
  */
-export function DocumentKop({ whatsapp, dark = false, compact = false }: {
-  whatsapp?: string | null; dark?: boolean; compact?: boolean;
+export function kopShow(settings: Settings, key: string, fallback: boolean): boolean {
+  const v = settings[key];
+  if (v === undefined || v === "") return fallback;
+  return v === "true" || v === "1";
+}
+
+export function DocumentKop({ settings, whatsapp, dark = false, compact = false }: {
+  settings?: Settings; whatsapp?: string | null; dark?: boolean; compact?: boolean;
 }) {
   const logoSize = compact ? 38 : 46;
+  const st: Settings = settings || {};
+  const showTagline = kopShow(st, "kop_show_tagline", true);
+  const showAddress = kopShow(st, "kop_show_address", false);
+  const showWhatsapp = kopShow(st, "kop_show_whatsapp", true);
+  const showPhone = kopShow(st, "kop_show_phone", false);
+  const showEmail = kopShow(st, "kop_show_email", false);
+  const wa = whatsapp ?? st.whatsapp;
+  const line = `${compact ? "text-[11px]" : "text-xs"} font-semibold ${dark ? "text-white/85" : "text-slate-600"}`;
+  const iconSize = compact ? 12 : 14;
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-start gap-3">
       <GtgLogo size={logoSize} />
       <div className="min-w-0 leading-tight">
         <p className={`${compact ? "text-lg" : "text-[22px]"} font-extrabold tracking-tight`}>
           <span className={dark ? "text-white" : "text-[#142B4A]"}>GTG</span>{" "}
           <span className={dark ? "text-sky-300" : "text-[#2563EB]"}>COMPUTER</span>
         </p>
-        <p className={`mt-0.5 flex items-center gap-1.5 ${compact ? "text-[11px]" : "text-xs"} font-semibold ${dark ? "text-teal-300" : "text-teal-600"}`}>
-          <HeadsetBadge size={compact ? 15 : 17} /> IT Support Canggu, Bali
-        </p>
-        {whatsapp && (
-          <p className={`mt-0.5 flex items-center gap-1.5 ${compact ? "text-[11px]" : "text-xs"} font-semibold ${dark ? "text-white/85" : "text-slate-600"}`}>
-            <WhatsAppIcon size={compact ? 13 : 15} /> {whatsapp}
+        {showTagline && (
+          <p className={`mt-0.5 flex items-center gap-1.5 ${compact ? "text-[11px]" : "text-xs"} font-semibold ${dark ? "text-teal-300" : "text-teal-600"}`}>
+            <HeadsetBadge size={compact ? 15 : 17} /> IT Support Canggu, Bali
           </p>
         )}
+        {showAddress && st.address && (
+          <p className={`mt-0.5 flex items-start gap-1.5 ${line}`}>
+            <MapPin size={iconSize} className="mt-[1px] shrink-0" /> <span className="max-w-[320px]">{st.address}</span>
+          </p>
+        )}
+        {showWhatsapp && wa && (
+          <p className={`mt-0.5 flex items-center gap-1.5 ${line}`}>
+            <WhatsAppIcon size={compact ? 13 : 15} /> {wa}
+          </p>
+        )}
+        {showPhone && st.phone && st.phone !== wa && (
+          <p className={`mt-0.5 flex items-center gap-1.5 ${line}`}>
+            <Phone size={iconSize} className="shrink-0" /> {st.phone}
+          </p>
+        )}
+        {showEmail && st.email && (
+          <p className={`mt-0.5 flex items-center gap-1.5 ${line}`}>
+            <Mail size={iconSize} className="shrink-0" /> {st.email}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Satu template kepala dokumen untuk Invoice, RAB, dan Tanda Terima:
+ * kiri kop usaha custom, kanan judul dokumen + nomor + tanggal.
+ */
+export function DocumentHeader({ settings, title, number, lines, children }: {
+  settings: Settings; title: string; number: string;
+  lines?: (string | null | undefined)[]; children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-6 border-b-4 border-navy-700 pb-4">
+      <DocumentKop settings={settings} />
+      <div className="shrink-0 text-right">
+        <h1 className="text-2xl font-extrabold tracking-wide text-[#2563EB]">{title}</h1>
+        <p className="mt-0.5 font-mono text-sm font-bold text-navy-700">{number}</p>
+        {(lines || []).filter(Boolean).map((l, i) => (
+          <p key={i} className="mt-0.5 text-xs text-slate-500">{l}</p>
+        ))}
+        {children}
       </div>
     </div>
   );
