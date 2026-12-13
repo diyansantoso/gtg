@@ -4,8 +4,18 @@ import { StoreProvider } from "../lib/store";
 import { AppShell } from "../components/Shell";
 
 export const metadata: Metadata = {
-  title: "GTG COMPUTER — Catatan Pekerjaan & Invoice",
-  description: "Aplikasi catatan pekerjaan harian dan invoice digital GTG Computer.",
+  title: {
+    default: "GTG COMPUTER",
+    template: "%s — GTG COMPUTER",
+  },
+  description: "Sistem operasional GTG Computer: pekerjaan, RAB, invoice, dan katalog.",
+  openGraph: {
+    title: "GTG COMPUTER",
+    description: "IT Support Canggu, Bali.",
+    type: "website",
+    locale: "id_ID",
+    siteName: "GTG COMPUTER",
+  },
 };
 
 export const viewport: Viewport = {

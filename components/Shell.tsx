@@ -12,26 +12,45 @@ import { cx } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 import { GtgLogo } from "./Brand";
 
-const MENUS = [
-  { href: "/", label: "Dashboard", icon: Home },
-  { href: "/pekerjaan", label: "Catatan Pekerjaan", icon: Briefcase },
-  { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
-  { href: "/invoice", label: "Invoice", icon: FileText },
-  { href: "/rab", label: "RAB", icon: Calculator },
-  { href: "/produk", label: "Produk", icon: Package },
-  { href: "/jasa", label: "Jasa", icon: Wrench },
-  { href: "/pelanggan", label: "Pelanggan", icon: Users },
-  { href: "/pengguna", label: "Pengguna", icon: ShieldCheck, admin: true },
-  { href: "/laporan", label: "Laporan", icon: BarChart3 },
-  { href: "/pengaturan", label: "Pengaturan", icon: Settings, admin: true },
+type MenuItem = { href: string; label: string; icon: typeof Home; admin?: boolean };
+const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
+  {
+    label: "Operasional",
+    items: [
+      { href: "/", label: "Beranda", icon: Home },
+      { href: "/pekerjaan", label: "Pekerjaan", icon: Briefcase },
+      { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
+    ],
+  },
+  {
+    label: "Dokumen",
+    items: [
+      { href: "/rab", label: "RAB", icon: Calculator },
+      { href: "/invoice", label: "Invoice", icon: FileText },
+    ],
+  },
+  {
+    label: "Katalog",
+    items: [
+      { href: "/produk", label: "Produk", icon: Package },
+      { href: "/jasa", label: "Jasa", icon: Wrench },
+      { href: "/pelanggan", label: "Pelanggan", icon: Users },
+    ],
+  },
+  {
+    label: "Sistem",
+    items: [
+      { href: "/laporan", label: "Laporan", icon: BarChart3 },
+      { href: "/pengguna", label: "Pengguna", icon: ShieldCheck, admin: true },
+      { href: "/pengaturan", label: "Pengaturan", icon: Settings, admin: true },
+    ],
+  },
 ];
-const BOTTOM = [
-  { href: "/", label: "Dashboard", icon: Home },
-  { href: "/pekerjaan", label: "Pekerjaan", icon: Briefcase },
-  { href: "/invoice", label: "Invoice", icon: FileText },
-  { href: "/rab", label: "RAB", icon: Calculator },
-  { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
-];
+const MENUS = MENU_GROUPS.flatMap((g) => g.items);
+// Menu bawah HP mengambil label/ikon yang sama persis dari menu utama.
+const BOTTOM = ["/", "/pekerjaan", "/rab", "/invoice"]
+  .map((href) => MENUS.find((m) => m.href === href)!)
+  .filter(Boolean);
 
 function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
@@ -105,7 +124,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const menus = MENUS.filter((m) => !m.admin || user.role === "admin");
+  const menuGroups = MENU_GROUPS
+    .map((g) => ({ ...g, items: g.items.filter((m) => !m.admin || user.role === "admin") }))
+    .filter((g) => g.items.length > 0);
   const moreMenus = menus.filter((m) => !BOTTOM.some((b) => b.href === m.href));
+  const moreGroups = menuGroups
+    .map((g) => ({ ...g, items: g.items.filter((m) => !BOTTOM.some((b) => b.href === m.href)) }))
+    .filter((g) => g.items.length > 0);
   const pageTitle = menus.find((m) => isActive(pathname, m.href))?.label || "GTG COMPUTER";
   const roleLabel = user.role === "admin" ? "Admin" : "Teknisi";
 
@@ -139,25 +164,38 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           )}
         </div>
-        <nav className="relative flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Menu utama">
-          {menus.map((m) => {
-            const active = isActive(pathname, m.href);
-            return (
-              <Link key={m.href} href={m.href} title={collapsed ? m.label : undefined}
-                aria-current={active ? "page" : undefined}
-                className={cx(
-                  "group flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition duration-200",
-                  collapsed && "justify-center px-0",
-                  active
-                    ? "bg-aurora text-white shadow-glow"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white",
-                )}>
-                <m.icon className={cx("h-5 w-5 shrink-0 transition group-hover:scale-110", active ? "text-white" : "text-sky2/80")} />
-                {!collapsed && <span className="truncate">{m.label}</span>}
-                {!collapsed && active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" aria-hidden />}
-              </Link>
-            );
-          })}
+        <nav className="relative flex-1 overflow-y-auto px-3 pb-4" aria-label="Menu utama">
+          {menuGroups.map((group, gi) => (
+            <div key={group.label} className={gi > 0 ? "mt-4" : undefined}>
+              {collapsed ? (
+                gi > 0 && <div className="mx-3 mb-3 border-t border-white/10" aria-hidden />
+              ) : (
+                <p className="px-3.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-400">
+                  {group.label}
+                </p>
+              )}
+              <div className="space-y-1">
+                {group.items.map((m) => {
+                  const active = isActive(pathname, m.href);
+                  return (
+                    <Link key={m.href} href={m.href} title={collapsed ? m.label : undefined}
+                      aria-current={active ? "page" : undefined}
+                      className={cx(
+                        "group flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition duration-200",
+                        collapsed && "justify-center px-0",
+                        active
+                          ? "bg-aurora text-white shadow-glow"
+                          : "text-slate-300 hover:bg-white/10 hover:text-white",
+                      )}>
+                      <m.icon className={cx("h-5 w-5 shrink-0 transition group-hover:scale-110", active ? "text-white" : "text-sky2/80")} />
+                      {!collapsed && <span className="truncate">{m.label}</span>}
+                      {!collapsed && active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" aria-hidden />}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
         <div className="relative border-t border-white/10 p-3">
           {!collapsed && (
@@ -264,23 +302,32 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {moreMenus.map((m) => {
-                const active = isActive(pathname, m.href);
-                return (
-                  <Link key={m.href} href={m.href}
-                    className={cx(
-                      "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-bold transition",
-                      active
-                        ? "bg-aurora text-white shadow-glow"
-                        : "bg-slate-100/80 text-slate-700 hover:bg-brand/10 hover:text-brand dark:bg-slate-800 dark:text-slate-200 dark:hover:text-sky2",
-                    )}>
-                    <m.icon className={cx("h-5 w-5 shrink-0", !active && "text-brand dark:text-sky2")} /> {m.label}
-                  </Link>
-                );
-              })}
+            <div className="max-h-[55dvh] space-y-4 overflow-y-auto pr-0.5">
+              {moreGroups.map((group) => (
+                <div key={group.label}>
+                  <p className="px-1 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
+                    {group.label}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {group.items.map((m) => {
+                      const active = isActive(pathname, m.href);
+                      return (
+                        <Link key={m.href} href={m.href}
+                          className={cx(
+                            "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-bold transition",
+                            active
+                              ? "bg-aurora text-white shadow-glow"
+                              : "bg-slate-100/80 text-slate-700 hover:bg-brand/10 hover:text-brand dark:bg-slate-800 dark:text-slate-200 dark:hover:text-sky2",
+                          )}>
+                          <m.icon className={cx("h-5 w-5 shrink-0", !active && "text-brand dark:text-sky2")} /> {m.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
               <button type="button" onClick={doLogout}
-                className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-red-50 px-3.5 py-3 text-left text-sm font-bold text-red-600 transition hover:bg-red-100 dark:bg-red-950/40 dark:text-red-400">
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-red-50 px-3.5 py-3 text-left text-sm font-bold text-red-600 transition hover:bg-red-100 dark:bg-red-950/40 dark:text-red-400">
                 <LogOut className="h-5 w-5 shrink-0" /> Keluar
               </button>
             </div>

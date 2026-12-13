@@ -133,7 +133,7 @@ function PekerjaanInner() {
 
   return (
     <Shell>
-      <PageTitle title="Catatan Pekerjaan" subtitle="Pekerjaan harian GTG Computer, dikelompokkan per hari."
+      <PageTitle title="Pekerjaan" subtitle="Pekerjaan harian GTG Computer, dikelompokkan per hari."
         action={<Btn onClick={() => setEditing({ work_date: todayISO(), status: "selesai", job_type: JOB_TYPES[0] })}><Plus className="h-4 w-4" /> Catat Pekerjaan</Btn>} />
       {completed && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3">
