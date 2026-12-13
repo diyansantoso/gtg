@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * Penskala lembar dokumen: layout dokumen selalu dirancang selebar
@@ -15,7 +15,9 @@ export function SheetStack({ targetWidth, children }: { targetWidth: number; chi
   const [scale, setScale] = useState(1);
   const [height, setHeight] = useState<number | undefined>(undefined);
 
-  useEffect(() => {
+  // useLayoutEffect: ukur sebelum paint agar lembar tidak sempat
+  // tampil skala 1 menimpa panel di sampingnya.
+  useLayoutEffect(() => {
     const outer = outerRef.current;
     const inner = innerRef.current;
     if (!outer || !inner) return;
@@ -32,11 +34,17 @@ export function SheetStack({ targetWidth, children }: { targetWidth: number; chi
     return () => ro.disconnect();
   }, [targetWidth, children]);
 
+  // Wadah flex justify-center: lembar 794px yang lebih lebar dari
+  // kolomnya tetap terpusat (margin auto pada blok yang lebih lebar
+  // dari wadah menjadi 0, sehingga skala dari titik tengah menggeser
+  // lembar ke kanan menimpa panel di sampingnya). Dengan flex,
+  // kelebihan lebar terbagi rata kiri-kanan dan hasil skala pas
+  // persis di dalam kolom.
   return (
-    <div ref={outerRef} className="sheet-scale-outer w-full min-w-0" style={{ height }}>
+    <div ref={outerRef} className="sheet-scale-outer flex w-full min-w-0 justify-center" style={{ height }}>
       <div
         ref={innerRef}
-        className="sheet-scale-inner mx-auto"
+        className="sheet-scale-inner flex-none"
         style={{ width: 794, transform: `scale(${scale})`, transformOrigin: "top center" }}
       >
         {children}

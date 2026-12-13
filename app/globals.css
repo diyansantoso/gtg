@@ -74,11 +74,21 @@ body {
   body { background: #fff !important; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
+  /* Animasi fade-up Shell mempertahankan transform (fill both) yang
+     menjadi containing block print-area absolut, sehingga lembar
+     mulai di bawah judul halaman dan tumpah ke halaman kedua.
+     Matikan animasi + padding main saat cetak agar lembar mulai
+     persis di tepi atas kertas. */
+  .animate-fade-up { animation: none !important; transform: none !important; }
+  main { padding: 0 !important; max-width: none !important; }
   .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; }
   .sheet-scale-outer { height: auto !important; }
   .sheet-scale-inner { transform: none !important; width: 100% !important; }
+  .doc-page-number { display: none !important; }
   .doc-sheet {
-    width: 210mm; height: 297mm; min-height: 0; margin: 0 auto;
+    /* 296mm, bukan 297mm persis: pembulatan subpiksel pada tinggi
+       sehalaman penuh dapat menumpahkan sisa ke halaman kosong. */
+    width: 210mm; height: 296mm; min-height: 0; margin: 0 auto;
     padding: 10mm 13mm 15mm; border-radius: 0; box-shadow: none !important;
     overflow: hidden; break-after: page; page-break-after: always;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;

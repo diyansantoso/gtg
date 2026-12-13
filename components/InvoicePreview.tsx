@@ -4,8 +4,8 @@ import {
   DOCUMENT_TITLE_DEFAULT, invoiceTemplateFromSettings,
   type Invoice, type InvoiceItem, type InvoiceTemplate, type Paper, type Settings,
 } from "../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL } from "../lib/utils";
-import { StampOnInvoice, StampWatermark, stampFromSettings, stampRenderSize, type StampConfig } from "./Stamp";
+import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang } from "../lib/utils";
+import { Stamp, StampWatermark, stampFromSettings, type StampConfig } from "./Stamp";
 import { DocumentKop, GtgLogo, HeadsetBadge, WhatsAppIcon } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 
@@ -156,32 +156,55 @@ function TotalsBlock({ ctx, variant }: { ctx: Ctx; variant: InvoiceTemplate }) {
   );
 }
 
-const TOTALS_WIDTH: Record<InvoiceTemplate, number> = {
-  klasik: 224, modern: 240, minimalis: 224, premium: 176,
-};
-
-/** Blok penutup invoice: hanya di lembar terakhir, tidak terpotong. */
+/**
+ * Blok penutup invoice, serapi RAB: terbilang + catatan/pembayaran
+ * di kiri, total/dibayar/sisa di kanan, lalu blok tanda tangan
+ * dengan cap di posisi wajar (bukan melayang absolut). Hanya di
+ * lembar terakhir dan tidak terpotong halaman.
+ */
 function InvoiceFooter({ ctx, variant, includeBank = true }: { ctx: Ctx; variant: InvoiceTemplate; includeBank?: boolean }) {
-  const { data, settings, stamp, paper } = ctx;
+  const { data, settings, stamp } = ctx;
   return (
-    <div className="invoice-footer relative mt-4 flex items-end justify-between gap-4"
-      style={{
-        breakInside: "avoid",
-        ...(stamp.enabled && stamp.layer === "depan"
-          ? { minHeight: Math.max(118, Math.round(stampRenderSize(stamp, paper) * 0.95)) }
-          : {}),
-      }}>
-      <div className="min-h-[118px] min-w-0 flex-1 break-words text-xs leading-relaxed text-slate-500">
-        {data.notes && <p className="mb-2 whitespace-pre-line">{data.notes}</p>}
-        <p className="whitespace-pre-line">{settings.invoice_footer}</p>
-        {includeBank && settings.bank_info && (
-          <p className="mt-2 whitespace-pre-line font-semibold text-slate-600">{settings.bank_info}</p>
-        )}
+    <div className="invoice-footer mt-4" style={{ breakInside: "avoid" }}>
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0 flex-1 break-words text-sm">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Terbilang</p>
+          <p className="mt-1 max-w-md font-semibold italic leading-relaxed text-navy-700">“{terbilang(data.total)}”</p>
+          <div className="mt-3 text-xs leading-relaxed text-slate-500">
+            {data.notes && <p className="mb-2 whitespace-pre-line">{data.notes}</p>}
+            <p className="whitespace-pre-line">{settings.invoice_footer}</p>
+            {includeBank && settings.bank_info && (
+              <p className="mt-2 whitespace-pre-line font-semibold text-slate-600">{settings.bank_info}</p>
+            )}
+          </div>
+        </div>
+        <TotalsBlock ctx={ctx} variant={variant} />
       </div>
-      {stamp.layer === "depan" && (
-        <StampOnInvoice config={stamp} paper={paper} totalWidth={TOTALS_WIDTH[variant]} />
-      )}
-      <TotalsBlock ctx={ctx} variant={variant} />
+
+      <div className="mb-[10px] mt-2 flex justify-between gap-5 px-16 text-[12.5px]"
+        style={{ breakInside: "avoid" }}>
+        <div className="relative w-[230px] text-center">
+          <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Diterima oleh pelanggan,</p>
+          <div className="h-[76px]" aria-hidden="true" />
+          <p className="font-extrabold text-navy-700 underline underline-offset-[3px]">( {data.clientName} )</p>
+          <p className="mt-0.5 text-xs text-slate-500">Tanda tangan &amp; nama terang</p>
+        </div>
+        <div className="relative flex w-[230px] flex-col items-center text-center">
+          <p className="mb-1 leading-5 text-slate-500">
+            Canggu, {formatDateId(data.issueDate)}<br />Hormat kami.
+          </p>
+          <div className="relative flex h-[76px] items-center justify-center self-center">
+            {stamp.enabled && stamp.layer === "depan" && (
+              <div className="pointer-events-none" aria-hidden="true"
+                style={{ transform: `translate(${stamp.offsetX}px, ${stamp.offsetY}px)` }}>
+                <Stamp config={stamp} size={84} />
+              </div>
+            )}
+          </div>
+          <p className="self-center font-extrabold text-navy-700 underline underline-offset-[3px]">Diyan Santoso</p>
+          <p className="mt-0.5 self-center text-xs text-slate-500">GTG COMPUTER</p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -368,7 +391,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     businessName: settings.business_name || "GTG COMPUTER",
   };
   const template = invoiceTemplateFromSettings(settings);
-  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? 0.45 : 0), 23, 28, 5);
+  // Cadangan penutup 8: blok terbilang/total + tanda tangan ber-cap.
+  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? 0.45 : 0), 23, 28, 8);
   const Page = template === "modern" ? ModernPage
     : template === "minimalis" ? MinimalisPage
     : template === "premium" ? PremiumPage
@@ -385,9 +409,6 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
               <div className="invoice-body relative z-10">
                 <Page ctx={ctx} items={items} first={idx === 0} last={idx === pages.length - 1} />
               </div>
-              <p className="doc-page-number" aria-hidden="true">
-                {ctx.businessName} · {invoiceNoLabel(data.no)} · Halaman {idx + 1} dari {pages.length}
-              </p>
             </div>
           ))}
         </div>

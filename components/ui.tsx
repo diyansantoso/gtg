@@ -32,7 +32,7 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
 }
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex min-w-0 flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex min-w-0 flex-wrap items-end justify-between gap-3 print:hidden">
       <div className="min-w-0 flex-1 basis-56">
         <h1 className="text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
