@@ -1,10 +1,13 @@
--- Kop surat custom: saklar tampil/sembunyi per baris kop (idempoten).
--- app_settings key-value teks; kunci kop_show_* bernilai 'true'/'false'.
+-- Kop surat custom: pilihan desain + saklar tampil/sembunyi (idempoten).
+-- app_settings key-value teks. kop_design: a|b|c|d (bawaan d, tanpa logo
+-- tagline simetris). kop_show_* bernilai 'true'/'false'.
 -- Berlaku Invoice, RAB, Tanda Terima (layar, tautan publik, cetak/PDF).
 -- RPC publik sudah mengembalikan semua app_settings.
--- Aplikasi tetap jalan sebelum SQL ini: tanpa kunci, kop tampil seperti
--- semula (tagline + WhatsApp), dan kunci dibuat otomatis saat disimpan.
+-- Aplikasi tetap jalan sebelum SQL ini: tanpa kunci, desain D dipakai dan
+-- kunci dibuat otomatis saat disimpan dari Pengaturan.
 insert into public.app_settings (key, value) values
+  ('kop_design', 'd'),
+  ('kop_show_logo', 'true'),
   ('kop_show_tagline', 'true'),
   ('kop_show_address', 'false'),
   ('kop_show_whatsapp', 'true'),

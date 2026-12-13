@@ -544,6 +544,8 @@ insert into public.app_settings (key, value) values
   ('bank_account', ''),
   ('bank_holder', ''),
   ('stamp_image', ''),
+  ('kop_design', 'd'),
+  ('kop_show_logo', 'true'),
   ('kop_show_tagline', 'true'),
   ('kop_show_address', 'false'),
   ('kop_show_whatsapp', 'true'),

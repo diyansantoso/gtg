@@ -4,16 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Trash2, Upload } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Stamp, stampFromSettings } from "../../components/Stamp";
-import { DocumentKop, kopShow } from "../../components/Brand";
+import { DocumentHeader, DocumentKop, KOP_DESIGNS, kopDesign, kopShow, type KopDesign } from "../../components/Brand";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clearAllCaches } from "../../lib/cache";
 import { invoiceNoLabel } from "../../lib/utils";
 
 const PROFILE_KEYS = ["business_name", "address", "whatsapp", "phone", "email", "invoice_footer",
-  "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
+  "kop_design", "kop_show_logo", "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
 
 const KOP_TOGGLES: { key: string; label: string; fallback: boolean }[] = [
+  { key: "kop_show_logo", label: "Logo (desain A & C)", fallback: true },
   { key: "kop_show_tagline", label: "Tagline IT Support Canggu, Bali", fallback: true },
   { key: "kop_show_address", label: "Alamat", fallback: false },
   { key: "kop_show_whatsapp", label: "WhatsApp", fallback: true },
@@ -107,6 +108,15 @@ export default function PengaturanPage() {
     else setError(res.error || "Gagal menghapus cap unggahan.");
   }
 
+  async function pickDesign(id: KopDesign) {
+    set("kop_design", id);
+    setBusy("kop"); setError("");
+    const res = await saveSettings({ kop_design: id });
+    setBusy("");
+    if (res.ok) { setSaved("kop"); setTimeout(() => setSaved(""), 3000); }
+    else setError(res.error || "Gagal menyimpan desain kop.");
+  }
+
   return (
     <Shell>
       <PageTitle title="Pengaturan" subtitle="Profil usaha, cap stempel, dan pembayaran." />
@@ -130,7 +140,27 @@ export default function PengaturanPage() {
               <Field label="Catatan kaki invoice" optional><textarea rows={2} value={form.invoice_footer || ""} onChange={(e) => set("invoice_footer", e.target.value)} className={inputCls} /></Field>
               <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
                 <p className="text-sm font-bold text-navy-700 dark:text-slate-50">Kop Surat Dokumen</p>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Pilih baris yang tampil di kop Invoice, RAB, dan Tanda Terima.</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Klik desain untuk pratinjau dan langsung dipakai di Invoice, RAB, dan Tanda Terima. Switch di bawah mengatur baris yang tampil.</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Desain kop surat">
+                  {KOP_DESIGNS.map((d) => {
+                    const active = kopDesign(form) === d.id;
+                    return (
+                      <button key={d.id} type="button" role="radio" aria-checked={active} disabled={busy === "kop"}
+                        onClick={() => void pickDesign(d.id)}
+                        className={`min-h-[48px] rounded-xl border-2 p-3 text-left transition ${active ? "border-teal-600 bg-teal-50/60 dark:bg-teal-500/10" : "border-slate-200 hover:border-slate-300 dark:border-slate-700"}`}>
+                        <span className="flex items-center justify-between gap-2 text-sm font-bold text-navy-700 dark:text-slate-50">
+                          {d.label}
+                          {active && <span className="shrink-0 text-xs font-bold text-teal-600">✓ Dipakai</span>}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{d.desc}</span>
+                        <span className="mt-2 block overflow-hidden rounded-lg bg-white p-2 ring-1 ring-slate-200">
+                          <DocumentKop settings={{ ...form, kop_design: d.id }} compact />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {saved === "kop" && <p className="mt-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">Desain kop tersimpan dan dipakai semua dokumen.</p>}
                 <div className="mt-3 space-y-2">
                   {KOP_TOGGLES.map((t) => {
                     const on = kopShow(form, t.key, t.fallback);
@@ -146,9 +176,13 @@ export default function PengaturanPage() {
                     );
                   })}
                 </div>
-                <div className="mt-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
-                  <DocumentKop settings={form} />
+                <div className="mt-3 overflow-x-auto rounded-xl bg-white p-3 ring-1 ring-slate-200">
+                  <div className="min-w-[420px]">
+                    <DocumentHeader settings={form} title="INVOICE" number="INV/00095"
+                      lines={["Tanggal: 13 Desember 2026", "Jatuh Tempo: 20 Desember 2026"]} />
+                  </div>
                 </div>
+                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">Pratinjau kepala dokumen. Switch Logo berlaku desain A &amp; C; desain B &amp; D memang tanpa logo. Switch tersimpan lewat tombol Simpan Profil.</p>
               </div>
               {saved === "profil" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Profil usaha tersimpan.</p>}
               <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy === "profil"} className="flex-1">{busy === "profil" ? "Menyimpan…" : "Simpan Profil"}</Btn></FormActions>
