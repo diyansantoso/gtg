@@ -2,17 +2,17 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, FileText, LayoutTemplate, RotateCcw, Stamp as StampIcon, Wrench } from "lucide-react";
+import { ArrowRight, FileText, RotateCcw, Stamp as StampIcon, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { InvoicePreview, type InvoiceViewData } from "../../components/InvoicePreview";
 import { Stamp, StampOnInvoice, StampWatermark, stampFromSettings, type StampConfig } from "../../components/Stamp";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import {
-  DOCUMENT_TITLE_DEFAULT, DOCUMENT_TITLE_OPTIONS, INVOICE_TEMPLATE_OPTIONS, invoiceTemplateFromSettings,
+  DOCUMENT_TITLE_DEFAULT, DOCUMENT_TITLE_OPTIONS,
   STAMP_COLOR_PRESETS, STAMP_DEFAULTS,
   STAMP_LAYER_OPTIONS, STAMP_POSITION_OPTIONS, STAMP_STYLE_OPTIONS,
-  type InvoiceTemplate, type Paper, type StampLayer, type StampStyle,
+  type Paper, type StampLayer, type StampStyle,
 } from "../../lib/types";
 import { invoiceNoLabel } from "../../lib/utils";
 
@@ -83,75 +83,6 @@ function StampInvoiceMock({ stamp }: { stamp: StampConfig }) {
   );
 }
 
-/** Kerangka visual mini tiap template invoice untuk kartu pilihan. */
-function TemplateMini({ value }: { value: InvoiceTemplate }) {
-  const bar = "rounded bg-slate-200";
-  if (value === "modern") {
-    return (
-      <div className="h-24 overflow-hidden rounded-lg border border-slate-100 bg-white p-2 text-left">
-        <div className="rounded-md p-1.5" style={{ background: "linear-gradient(120deg,#142B4A,#2563EB 60%,#38BDF8 135%)" }}>
-          <div className="h-2 w-14 rounded bg-white/90" />
-          <div className="mt-1 h-1.5 w-10 rounded bg-white/50" />
-        </div>
-        <div className={`${bar} mt-2 h-1.5 w-3/4`} />
-        <div className={`${bar} mt-1.5 h-1.5 w-2/3`} />
-        <div className="ml-auto mt-2 h-4 w-14 rounded-md" style={{ background: "linear-gradient(135deg,#142B4A,#2563EB 70%,#38BDF8 135%)" }} />
-      </div>
-    );
-  }
-  if (value === "minimalis") {
-    return (
-      <div className="h-24 overflow-hidden rounded-lg border border-slate-100 bg-white p-2.5 text-left">
-        <div className="flex items-start justify-between">
-          <div className="h-1.5 w-12 rounded bg-slate-800" />
-          <div className="text-sm font-light leading-none tracking-widest text-slate-800">INV</div>
-        </div>
-        <div className="mt-3 space-y-2 border-t border-slate-200 pt-2">
-          <div className={`${bar} h-1.5 w-2/3`} />
-          <div className={`${bar} h-1.5 w-1/2`} />
-        </div>
-        <div className="ml-auto mt-2.5 w-14 border-t border-slate-900 pt-1">
-          <div className="h-2.5 w-full rounded bg-slate-800" />
-        </div>
-      </div>
-    );
-  }
-  if (value === "premium") {
-    return (
-      <div className="flex h-24 overflow-hidden rounded-lg border border-slate-100 bg-white text-left">
-        <div className="w-1/3 shrink-0 p-2" style={{ background: "linear-gradient(165deg,#0A1829,#142B4A 60%,#1E4A73 135%)" }}>
-          <div className="h-2 w-4/5 rounded bg-white/90" />
-          <div className="mt-1.5 h-0.5 w-5 rounded" style={{ backgroundColor: "#C9A227" }} />
-          <div className="mt-2 h-1.5 w-3/4 rounded bg-white/40" />
-          <div className="mt-1 h-1.5 w-2/3 rounded bg-white/40" />
-        </div>
-        <div className="flex-1 p-2">
-          <div className="ml-auto h-2 w-10 rounded bg-navy-700/80" />
-          <div className={`${bar} mt-2.5 h-1.5 w-3/4`} />
-          <div className={`${bar} mt-1.5 h-1.5 w-2/3`} />
-          <div className="ml-auto mt-2 w-12 border-t-2 pt-1" style={{ borderColor: "#C9A227" }}>
-            <div className="h-2 w-full rounded bg-navy-700/80" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="h-24 overflow-hidden rounded-lg border border-slate-100 bg-white p-2 text-left">
-      <div className="flex items-start justify-between border-b-[3px] border-navy-700 pb-1.5">
-        <div>
-          <div className="h-2.5 w-16 rounded bg-navy-700" />
-          <div className={`${bar} mt-1 h-1.5 w-12`} />
-        </div>
-        <div className="h-2 w-10 rounded bg-brand/80" />
-      </div>
-      <div className="mt-2 h-3.5 rounded bg-navy-700" />
-      <div className={`${bar} mt-1.5 h-1.5 w-3/4`} />
-      <div className="ml-auto mt-1.5 h-2 w-12 rounded bg-navy-700/70" />
-    </div>
-  );
-}
-
 /** Data contoh tetap untuk pratinjau template invoice. */
 const TEMPLATE_SAMPLE: InvoiceViewData = {
   no: 92,
@@ -188,9 +119,6 @@ export default function PengaturanPage() {
   const [titleError, setTitleError] = useState("");
   const [titleBusy, setTitleBusy] = useState(false);
   const [customTitle, setCustomTitle] = useState<string | null>(null);
-  const [templateSaved, setTemplateSaved] = useState(false);
-  const [templateError, setTemplateError] = useState("");
-  const [templateBusy, setTemplateBusy] = useState(false);
 
   useEffect(() => { setForm(db.settings); }, [db.settings]);
 
@@ -238,17 +166,7 @@ export default function PengaturanPage() {
     else setTitleError(res.error || "Gagal menyimpan judul dokumen.");
   }
 
-  const invoiceTemplate = invoiceTemplateFromSettings(form);
   const previewPaper: Paper = form.default_paper === "A4" ? "A4" : "A5";
-
-  async function submitTemplate(e: React.FormEvent) {
-    e.preventDefault();
-    setTemplateBusy(true); setTemplateError("");
-    const res = await saveSettings({ invoice_template: invoiceTemplate });
-    setTemplateBusy(false);
-    if (res.ok) { setTemplateSaved(true); setTimeout(() => setTemplateSaved(false), 3000); }
-    else setTemplateError(res.error || "Gagal menyimpan template invoice.");
-  }
 
   async function submitStamp(e: React.FormEvent) {
     e.preventDefault();
@@ -375,52 +293,16 @@ export default function PengaturanPage() {
       </div>
 
       <Card className="mt-5">
-        <CardHeader title="Template Invoice" subtitle="Tampilan invoice di editor, detail, tautan publik, cetak, dan PDF. Data yang tampil sama, hanya gayanya yang berbeda." />
+        <CardHeader title="Desain Invoice" subtitle="Satu desain seragam seperti dokumen RAB untuk editor, detail, tautan publik, cetak, dan PDF." />
         <CardBody>
-          <form onSubmit={submitTemplate} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="group" aria-label="Pilihan template invoice">
-              {INVOICE_TEMPLATE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={invoiceTemplate === opt.value}
-                  onClick={() => set("invoice_template", opt.value)}
-                  className={`relative rounded-2xl border-2 bg-white dark:bg-slate-900 p-2.5 text-left transition ${
-                    invoiceTemplate === opt.value ? "border-brand shadow-card" : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
-                  }`}
-                >
-                  {invoiceTemplate === opt.value && (
-                    <span className="absolute -right-2 -top-2 z-10 flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-card">
-                      <Check className="h-3 w-3" /> Terpilih
-                    </span>
-                  )}
-                  <TemplateMini value={opt.value} />
-                  <span className="mt-2 block text-sm font-extrabold text-navy-700 dark:text-slate-50">{opt.label}</span>
-                  <span className="mt-0.5 block text-[11px] leading-tight text-slate-400 dark:text-slate-500">{opt.hint}</span>
-                </button>
-              ))}
+          <div className="overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 sm:p-4">
+            <div className="mx-auto w-fit max-w-full" style={{ zoom: 0.72 } as CSSProperties}>
+              <InvoicePreview data={TEMPLATE_SAMPLE} settings={form} paper={previewPaper} />
             </div>
-
-            <div className="overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 sm:p-4">
-              <div className="mx-auto w-fit max-w-full" style={{ zoom: 0.72 } as CSSProperties}>
-                <InvoicePreview
-                  data={TEMPLATE_SAMPLE}
-                  settings={{ ...form, invoice_template: invoiceTemplate }}
-                  paper={previewPaper}
-                />
-              </div>
-              <p className="mt-3 text-center text-xs text-slate-400 dark:text-slate-500">
-                Pratinjau invoice contoh template {INVOICE_TEMPLATE_OPTIONS.find((o) => o.value === invoiceTemplate)?.label} ({previewPaper}),
-                cap mengikuti pengaturan cap saat ini. Klik Simpan agar berlaku untuk semua invoice.
-              </p>
-            </div>
-
-            <ErrorBox text={templateError} />
-            {templateSaved && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Template invoice tersimpan.</p>}
-            <Btn type="submit" variant="navy" disabled={templateBusy} className="w-full py-3 sm:w-auto sm:px-8">
-              <LayoutTemplate className="h-4 w-4" /> {templateBusy ? "Menyimpan…" : "Simpan Template Invoice"}
-            </Btn>
-          </form>
+            <p className="mt-3 text-center text-xs text-slate-400 dark:text-slate-500">
+              Pratinjau invoice contoh ({previewPaper}), cap mengikuti pengaturan cap saat ini.
+            </p>
+          </div>
         </CardBody>
       </Card>
 
