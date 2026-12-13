@@ -20,7 +20,7 @@ type SignResult = { ok: boolean; message?: string; signed_name?: string; signed_
 export function SignPad({
   kind, token, clientName, signAvailable, signature, onSigned,
 }: {
-  kind: "invoice" | "rab";
+  kind: "invoice" | "rab" | "receipt";
   token: string;
   clientName: string;
   /** false bila SQL tanda tangan belum dijalankan / dokumen batal. */
@@ -40,7 +40,7 @@ export function SignPad({
   const drawingRef = useRef(false);
   const lastRef = useRef<{ x: number; y: number } | null>(null);
 
-  const docLabel = kind === "rab" ? "penawaran RAB ini" : "invoice ini";
+  const docLabel = kind === "rab" ? "penawaran RAB ini" : kind === "receipt" ? "tanda terima barang ini" : "invoice ini";
 
   // Siapkan canvas tajam (retina) saat langkah tanda tangan tampil.
   useEffect(() => {
@@ -116,11 +116,11 @@ export function SignPad({
       const raw = localStorage.getItem("gtg-kerja-demo-db-v1");
       if (raw) db = { ...db, ...JSON.parse(raw) };
     } catch { /* abaikan */ }
-    const list = kind === "invoice" ? db.invoices : db.rabs;
+    const list = kind === "invoice" ? db.invoices : kind === "rab" ? db.rabs : db.receipts;
     const doc = list.find((d) => d.share_token === token && d.share_enabled);
     if (!doc) return { ok: false, message: "Dokumen tidak ditemukan atau tautan sudah dinonaktifkan." };
     if (doc.signed_at) return { ok: false, message: "Dokumen ini sudah ditandatangani dan tidak bisa diubah lagi." };
-    if (doc.status === "batal") return { ok: false, message: "Dokumen ini sudah dibatalkan, tidak bisa ditandatangani." };
+    if ((doc as { status?: string }).status === "batal") return { ok: false, message: "Dokumen ini sudah dibatalkan, tidak bisa ditandatangani." };
     const now = Date.now();
     if (doc.sign_locked_until && new Date(doc.sign_locked_until).getTime() > now) {
       return { ok: false, message: "Terlalu banyak PIN salah. Coba lagi nanti, atau hubungi GTG Computer untuk PIN baru." };
@@ -220,7 +220,7 @@ export function SignPad({
         <button type="button" onClick={() => setOpen(true)}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3.5 text-sm font-bold text-white shadow-card transition hover:bg-navy-800">
           <PenLine className="h-5 w-5" />
-          {kind === "rab" ? "Setujui & Tanda Tangan" : "Tanda Tangan Penerimaan"}
+          {kind === "rab" ? "Setujui & Tanda Tangan" : kind === "receipt" ? "Tanda Tangan Penyerah" : "Tanda Tangan Penerimaan"}
         </button>
       ) : (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card sm:p-5">

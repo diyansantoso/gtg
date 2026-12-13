@@ -106,9 +106,13 @@ export const STATUS_LABEL: Record<string, string> = {
   selesai: "Selesai", proses: "Proses", menunggu: "Menunggu",
   lunas: "Lunas", dp: "DP", belum_lunas: "Belum Lunas", batal: "Batal", terjadwal: "Terjadwal",
   draft: "Draft", terkirim: "Terkirim", disetujui: "Disetujui",
+  diterima: "Diterima", siap_diambil: "Siap Diambil", sudah_diambil: "Sudah Diambil",
 };
 export function rabNoLabel(no: number): string {
   return "RAB/" + String(no).padStart(5, "0");
+}
+export function receiptNoLabel(no: number): string {
+  return "TT/" + String(no).padStart(5, "0");
 }
 export function rabTotals(rab: Pick<RabDocument, "discount" | "tax_percent">, items: RabItem[]) {
   const subtotal = items.reduce((s, i) => s + Math.round(i.volume * i.unit_price), 0);

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
+import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
@@ -21,6 +21,7 @@ interface Store {
   db: DB;
   schedulesError: string | null;
   rabsError: string | null;
+  receiptsError: string | null;
   login: (email: string, password: string) => Promise<Result>;
   register: (name: string, email: string, password: string) => Promise<Result>;
   logout: () => Promise<void>;
@@ -52,7 +53,7 @@ interface Store {
   setShare: (invoiceId: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
   /** Ganti PIN tanda tangan (sekaligus membuka kunci percobaan).
    * Hanya untuk dokumen yang belum ditandatangani. */
-  resetSignPin: (kind: "invoice" | "rab", id: string) => Promise<Result & { pin?: string }>;
+  resetSignPin: (kind: "invoice" | "rab" | "receipt", id: string) => Promise<Result & { pin?: string }>;
   saveService: (s: Partial<Service> & { name: string }) => Promise<Result & { id?: string }>;
   saveSchedule: (s: Partial<Schedule> & { title: string; scheduled_date: string }) => Promise<Result & { id?: string }>;
   setScheduleStatus: (id: string, status: ScheduleStatus, workRecordId?: string | null) => Promise<Result>;
@@ -67,6 +68,15 @@ interface Store {
   setRabStatus: (id: string, status: RabStatus) => Promise<Result>;
   setRabShare: (id: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
   convertRabToInvoice: (id: string) => Promise<Result & { id?: string }>;
+  saveReceipt: (input: {
+    id?: string; client_id: string | null; item_name: string;
+    accessories: string | null; condition: string | null; complaint: string | null;
+    purpose: string | null; received_date: string; estimated_done: string | null;
+    photo_data: string | null; status: ReceiptStatus; notes: string | null;
+  }) => Promise<Result & { id?: string }>;
+  deleteReceipt: (id: string) => Promise<Result>;
+  setReceiptStatus: (id: string, status: ReceiptStatus) => Promise<Result>;
+  setReceiptShare: (id: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
   demoUpdateUser: (id: string, patch: Partial<Profile> & { password?: string }) => Promise<Result>;
@@ -89,6 +99,7 @@ function loadDemoDB(): DB {
       merged.rabs = Array.isArray(parsed.rabs) ? parsed.rabs.map(normalizeRab) : seed.rabs;
       merged.invoices = (merged.invoices || []).map(normalizeInvoice);
       merged.rabItems = Array.isArray(parsed.rabItems) ? parsed.rabItems.map(normalizeRabItem) : seed.rabItems;
+      merged.receipts = Array.isArray(parsed.receipts) ? parsed.receipts.map(normalizeReceipt) : seed.receipts;
       merged.items = (merged.items || []).map((i) => ({ ...i, warranty: i.warranty ?? null }));
       merged.products = (merged.products || []).map((x) => ({ ...x, warranty: x.warranty ?? null }));
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
@@ -170,6 +181,25 @@ function normalizeRabItem(i: RabItem): RabItem {
     volume: num(i.volume), unit: i.unit || "unit", unit_price: num(i.unit_price), subtotal: num(i.subtotal),
   };
 }
+function normalizeReceipt(r: Receipt): Receipt {
+  return {
+    ...r, no: num(r.no), status: r.status || "diterima",
+    received_date: String(r.received_date || "").slice(0, 10),
+    estimated_done: r.estimated_done ? String(r.estimated_done).slice(0, 10) : null,
+    photo_data: r.photo_data ?? null,
+    share_enabled: r.share_enabled !== false,
+    sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null,
+    signed_at: r.signed_at ?? null, signature_data: r.signature_data ?? null,
+    sign_ip: r.sign_ip ?? null, sign_attempts: num(r.sign_attempts),
+    sign_locked_until: r.sign_locked_until ?? null,
+  };
+}
+function receiptTableError(message: string): string {
+  if (/receipts|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
+    return "Tabel tanda terima (receipts) belum ada di database. Jalankan SQL supabase/tanda-terima.sql di Supabase SQL Editor, lalu muat ulang halaman.";
+  }
+  return `Tanda terima gagal dimuat: ${message}`;
+}
 function rabTableError(message: string): string {
   if (/rabs|rab_items|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
     return "Tabel RAB (rabs & rab_items) belum ada di database. Jalankan SQL RAB di Supabase SQL Editor (file supabase/rab.sql / bagian RAB di supabase/schema.sql), lalu muat ulang halaman.";
@@ -232,6 +262,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(() => seedDB());
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
+  const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -244,7 +275,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings, rabs, rabItems] = await Promise.all([
+    const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("products").select("*").order("name"),
@@ -257,6 +288,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("app_settings").select("*"),
       sb.from("rabs").select("*").order("no", { ascending: false }),
       sb.from("rab_items").select("*").order("created_at"),
+      sb.from("receipts").select("*").order("no", { ascending: false }),
     ]);
     // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
     // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
@@ -264,6 +296,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // RAB bersifat tambahan: tabel belum dibuat tidak merusak aplikasi.
     const rabError = rabs.error || rabItems.error;
     setRabsError(rabError ? rabTableError(rabError.message) : null);
+    // Tanda terima tambahan: tabel belum dibuat tidak merusak aplikasi.
+    setReceiptsError(receipts.error ? receiptTableError(receipts.error.message) : null);
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
     const settingsObj: Settings = { ...DEFAULT_SETTINGS };
@@ -280,6 +314,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
       rabs: rabs.error ? [] : ((rabs.data || []) as RabDocument[]).map(normalizeRab),
       rabItems: rabItems.error ? [] : ((rabItems.data || []) as RabItem[]).map(normalizeRabItem),
+      receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
       settings: settingsObj,
     };
   }, []);
@@ -952,21 +987,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const patch = { sign_pin: pin, sign_attempts: 0, sign_locked_until: null };
     if (isDemo) {
       const d = dbRef.current;
-      const doc = kind === "invoice" ? d.invoices.find((i) => i.id === id) : d.rabs.find((r) => r.id === id);
+      const doc = kind === "invoice" ? d.invoices.find((i) => i.id === id)
+        : kind === "rab" ? d.rabs.find((r) => r.id === id)
+        : d.receipts.find((r) => r.id === id);
       if (!doc) return { ok: false, error: "Dokumen tidak ditemukan." };
       if (doc.signed_at) return { ok: false, error: "Dokumen sudah ditandatangani, PIN tidak bisa diganti." };
       persistDemo(kind === "invoice"
         ? { ...d, invoices: d.invoices.map((i) => (i.id === id ? { ...i, ...patch } : i)) }
-        : { ...d, rabs: d.rabs.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+        : kind === "rab"
+          ? { ...d, rabs: d.rabs.map((r) => (r.id === id ? { ...r, ...patch } : r)) }
+          : { ...d, receipts: d.receipts.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
       return { ok: true, pin };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    const { error } = await sb.from(kind === "invoice" ? "invoices" : "rabs")
+    const { error } = await sb.from(kind === "invoice" ? "invoices" : kind === "rab" ? "rabs" : "receipts")
       .update(patch).eq("id", id).is("signed_at", null);
     if (error) {
       if (/sign_pin|signed_at|column|schema cache|PGRST204|42703/i.test(error.message)) {
-        return { ok: false, error: "Kolom PIN tanda tangan belum ada di database. Jalankan SQL supabase/tanda-tangan-pin.sql di Supabase SQL Editor, lalu coba lagi." };
+        return { ok: false, error: kind === "receipt" ? receiptTableError(error.message) : "Kolom PIN tanda tangan belum ada di database. Jalankan SQL supabase/tanda-tangan-pin.sql di Supabase SQL Editor, lalu coba lagi." };
       }
       return { ok: false, error: error.message };
     }
@@ -1196,6 +1235,86 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true, id: res.id };
   };
 
+  // --- Tanda terima barang titipan ---
+  const saveReceipt: Store["saveReceipt"] = async (input) => {
+    if (!input.item_name.trim()) return { ok: false, error: "Nama barang wajib diisi." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.received_date)) return { ok: false, error: "Tanggal terima wajib diisi." };
+    if (input.photo_data && input.photo_data.length > 900000) return { ok: false, error: "Foto barang terlalu besar. Pakai foto yang lebih kecil." };
+    const existing = input.id ? dbRef.current.receipts.find((r) => r.id === input.id) : undefined;
+    if (input.id && !existing) return { ok: false, error: "Tanda terima tidak ditemukan." };
+    const header = {
+      client_id: input.client_id, item_name: input.item_name.trim(),
+      accessories: input.accessories, condition: input.condition,
+      complaint: input.complaint, purpose: input.purpose,
+      received_date: input.received_date, estimated_done: input.estimated_done,
+      photo_data: input.photo_data, status: input.status, notes: input.notes,
+    };
+    if (isDemo) {
+      const d = dbRef.current;
+      const receipt: Receipt = existing
+        ? { ...existing, ...header, updated_at: new Date().toISOString() }
+        : {
+            id: uid(), no: Math.max(0, ...d.receipts.map((r) => r.no)) + 1, ...header,
+            share_token: randomToken(), share_enabled: true, sign_pin: randomPin(),
+            created_by: user?.id || null, created_at: new Date().toISOString(),
+          };
+      persistDemo({
+        ...d,
+        receipts: existing ? d.receipts.map((r) => (r.id === receipt.id ? receipt : r)) : [receipt, ...d.receipts],
+      });
+      return { ok: true, id: receipt.id };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    if (existing) {
+      const { error } = await sb.from("receipts").update(header).eq("id", existing.id);
+      if (error) return { ok: false, error: receiptTableError(error.message) };
+      await reload();
+      return { ok: true, id: existing.id };
+    }
+    const { data, error } = await sb.from("receipts")
+      .insert({ ...header, created_by: user?.id || null }).select().single();
+    if (error || !data) return { ok: false, error: receiptTableError(error?.message || "Gagal membuat tanda terima.") };
+    await reload();
+    return { ok: true, id: data.id as string };
+  };
+
+  const deleteReceipt: Store["deleteReceipt"] = async (id) => {
+    const res = await deleteRow("receipts", id, (d) => ({
+      ...d, receipts: d.receipts.filter((r) => r.id !== id),
+    }));
+    if (!res.ok && !isDemo) return { ok: false, error: receiptTableError(res.error || "Gagal menghapus tanda terima.") };
+    return res;
+  };
+
+  const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, status } : r)) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("receipts").update({ status }).eq("id", id);
+    if (error) return { ok: false, error: receiptTableError(error.message) };
+    await reload();
+    return { ok: true };
+  };
+
+  const setReceiptShare: Store["setReceiptShare"] = async (id, enabled, regenerate) => {
+    const patch: Partial<Receipt> = { share_enabled: enabled };
+    if (regenerate) patch.share_token = randomToken();
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("receipts").update(patch).eq("id", id);
+    if (error) return { ok: false, error: receiptTableError(error.message) };
+    await reload();
+    return { ok: true };
+  };
+
   const saveSettings: Store["saveSettings"] = async (patch) => {
     const next = { ...dbRef.current.settings, ...patch };
     if (isDemo) { persistDemo({ ...dbRef.current, settings: next }); return { ok: true }; }
@@ -1234,12 +1353,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshProfiles = useCallback(async () => { await reload(); }, [reload]);
 
   const value = useMemo<Store>(() => ({
-    ready, isDemo, user, db, schedulesError, rabsError, login, register, logout, reload,
+    ready, isDemo, user, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
     saveClient, saveProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
-    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice,
+    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, setReceiptShare,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, db, schedulesError, rabsError]);
+  }), [ready, isDemo, user, db, schedulesError, rabsError, receiptsError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

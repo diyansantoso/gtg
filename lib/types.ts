@@ -13,6 +13,13 @@ export type Paper = "A4" | "A5";
 export type ScheduleStatus = "terjadwal" | "selesai" | "batal";
 export type RabStatus = "draft" | "terkirim" | "disetujui" | "batal";
 export type RabGroup = "perangkat" | "jasa" | "lain";
+export type ReceiptStatus = "diterima" | "proses" | "siap_diambil" | "sudah_diambil";
+export const RECEIPT_STATUS_OPTIONS: Array<{ value: ReceiptStatus; label: string }> = [
+  { value: "diterima", label: "Diterima" },
+  { value: "proses", label: "Proses" },
+  { value: "siap_diambil", label: "Siap Diambil" },
+  { value: "sudah_diambil", label: "Sudah Diambil" },
+];
 export const RAB_GROUP_OPTIONS: Array<{ value: RabGroup; label: string }> = [
   { value: "perangkat", label: "Perangkat" },
   { value: "jasa", label: "Jasa" },
@@ -59,6 +66,22 @@ export interface RabDocument {
   invoice_id: string | null; created_by: string | null;
   created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (lihat Invoice). */
+  sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
+  signature_data?: string | null; sign_ip?: string | null;
+  sign_attempts?: number; sign_locked_until?: string | null;
+}
+/** Tanda terima barang titipan pelanggan (laptop/printer/dll). */
+export interface Receipt {
+  id: string; no: number; client_id: string | null;
+  item_name: string; accessories: string | null; condition: string | null;
+  complaint: string | null; purpose: string | null;
+  received_date: string; estimated_done: string | null;
+  /** Foto barang opsional (data URL hasil kompres di browser). */
+  photo_data?: string | null;
+  status: ReceiptStatus;
+  share_token: string; share_enabled: boolean; notes: string | null;
+  created_by: string | null; created_at: string; updated_at?: string;
+  /** Tanda tangan elektronik penyerah + PIN (lihat Invoice). */
   sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
   signature_data?: string | null; sign_ip?: string | null;
   sign_attempts?: number; sign_locked_until?: string | null;

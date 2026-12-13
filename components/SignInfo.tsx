@@ -15,7 +15,7 @@ import { formatDateTimeId } from "../lib/utils";
 export function SignInfo({
   kind, id, pin, signedName, signedAt, signIp, lockedUntil,
 }: {
-  kind: "invoice" | "rab";
+  kind: "invoice" | "rab" | "receipt";
   id: string;
   pin?: string | null;
   signedName?: string | null;
@@ -41,7 +41,7 @@ export function SignInfo({
         </p>
         <p className="mt-0.5 text-xs opacity-80">
           Tanda tangan terkunci dan tampil di dokumen
-          {kind === "rab" ? "; status RAB otomatis Disetujui." : "; invoice tercatat diterima pelanggan."}
+          {kind === "rab" ? "; status RAB otomatis Disetujui." : kind === "receipt" ? "; penyerahan barang tercatat." : "; invoice tercatat diterima pelanggan."}
         </p>
       </div>
     );
@@ -55,7 +55,7 @@ export function SignInfo({
         </p>
         <p className="mt-1">
           Jalankan SQL <span className="font-mono text-xs">supabase/tanda-tangan-pin.sql</span> sekali
-          di Supabase SQL Editor. Setelah itu setiap invoice/RAB punya PIN
+          di Supabase SQL Editor. Setelah itu setiap invoice/RAB/tanda terima punya PIN
           6 angka otomatis untuk tanda tangan elektronik pelanggan.
         </p>
       </div>

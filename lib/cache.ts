@@ -41,6 +41,8 @@ function sanitize(db: DB): DB {
     ...db,
     invoices: db.invoices.map((i) => strip(i as unknown as Record<string, unknown>) as unknown as typeof i),
     rabs: db.rabs.map((r) => strip(r as unknown as Record<string, unknown>) as unknown as typeof r),
+    // Foto barang tidak ikut cache (besar); tampil lagi setelah segar.
+    receipts: (db.receipts || []).map((r) => ({ ...strip(r as unknown as Record<string, unknown>), photo_data: null }) as unknown as typeof r),
   };
 }
 

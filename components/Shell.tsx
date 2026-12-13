@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Briefcase, Calculator, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
-  Package, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
+  Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { cx } from "../lib/utils";
@@ -27,6 +27,7 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
     items: [
       { href: "/rab", label: "RAB", icon: Calculator },
       { href: "/invoice", label: "Invoice", icon: FileText },
+      { href: "/tanda-terima", label: "Tanda Terima", icon: PackageCheck },
     ],
   },
   {
@@ -64,11 +65,11 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 
 const APP_SEGMENTS = new Set(["baru", "detail", "edit"]);
 
-/** Rute tanpa sidebar: login/daftar dan tautan publik invoice/RAB. */
+/** Rute tanpa sidebar: login/daftar dan tautan publik invoice/RAB/tanda terima. */
 function isPublicPath(pathname: string): boolean {
   if (pathname === "/login" || pathname === "/daftar") return true;
   const seg = pathname.split("/").filter(Boolean);
-  return (seg[0] === "invoice" || seg[0] === "rab") && seg.length === 2 && !APP_SEGMENTS.has(seg[1]);
+  return (seg[0] === "invoice" || seg[0] === "rab" || seg[0] === "tanda-terima") && seg.length === 2 && !APP_SEGMENTS.has(seg[1]);
 }
 
 /**

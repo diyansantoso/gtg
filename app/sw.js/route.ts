@@ -24,13 +24,13 @@ const KNOWN_CACHES = [SHELL_CACHE, STATIC_CACHE, FONT_CACHE];
 // Kerangka aplikasi yang di-precache. Tautan publik invoice/RAB
 // TIDAK masuk daftar ini dan tidak pernah di-cache (selalu segar).
 const PRECACHE = ["/", "/login", "/manifest.webmanifest", "/icon.svg"];
-const APP_ROUTES = ["/", "/login", "/daftar", "/pekerjaan", "/jadwal", "/rab", "/invoice", "/produk", "/jasa", "/pelanggan", "/laporan", "/pengguna", "/pengaturan"];
+const APP_ROUTES = ["/", "/login", "/daftar", "/pekerjaan", "/jadwal", "/rab", "/invoice", "/tanda-terima", "/produk", "/jasa", "/pelanggan", "/laporan", "/pengguna", "/pengaturan"];
 
 function isAppRoute(pathname) {
   if (APP_ROUTES.includes(pathname)) return true;
   // Sub-rute aplikasi: /invoice/baru, /invoice/detail/x, /rab/edit/x, dst.
   // Token publik (/invoice/<token>, /rab/<token>) bukan rute aplikasi.
-  return /^\\/(invoice|rab)\\/(baru|detail|edit)(\\/|$)/.test(pathname);
+  return /^\\/(invoice|rab|tanda-terima)\\/(baru|detail|edit)(\\/|$)/.test(pathname);
 }
 
 self.addEventListener("install", (event) => {
