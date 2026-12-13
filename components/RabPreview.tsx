@@ -197,7 +197,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                             <td className="px-3 py-2.5">
                               <span className="font-semibold">{i.description}</span>
                               {i.detail && <span className="block text-xs text-slate-500">{i.detail}</span>}
-                              {i.warranty && <span className="block text-xs font-semibold text-slate-600">{i.warranty}</span>}
+                              {i.warranty && <span className="block text-[11px] italic leading-snug text-slate-600">Garansi: {i.warranty.replace(/^garansi\s*:?\s*/i, "")}</span>}
                             </td>
                             <td className="px-3 py-2.5 text-center">{i.volume}</td>
                             <td className="px-3 py-2.5 text-center">{i.unit}</td>
