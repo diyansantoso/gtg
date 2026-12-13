@@ -3,6 +3,16 @@ export type WorkStatus = "selesai" | "proses" | "menunggu";
 export type InvoiceStatus = "belum_lunas" | "dp" | "lunas" | "batal";
 export type Paper = "A4" | "A5";
 export type ScheduleStatus = "terjadwal" | "selesai" | "batal";
+export type RabStatus = "draft" | "terkirim" | "disetujui" | "batal";
+export type RabGroup = "perangkat" | "jasa" | "lain";
+export const RAB_GROUP_OPTIONS: Array<{ value: RabGroup; label: string }> = [
+  { value: "perangkat", label: "Perangkat" },
+  { value: "jasa", label: "Jasa" },
+  { value: "lain", label: "Lain-lain" },
+];
+export const RAB_GROUP_LABEL: Record<RabGroup, string> = {
+  perangkat: "A. Perangkat", jasa: "B. Jasa", lain: "C. Lain-lain",
+};
 
 export interface Profile { id: string; name: string; email: string; role: Role; is_active: boolean; created_at: string; }
 export interface Client { id: string; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
@@ -25,6 +35,29 @@ export interface Schedule {
   location: string | null; status: ScheduleStatus; work_record_id: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
 }
+/** Dokumen Rencana Anggaran Biaya (penawaran, bukan tagihan). */
+export interface RabDocument {
+  id: string; no: number; client_id: string | null; title: string;
+  issue_date: string; valid_until: string | null;
+  discount: number; tax_percent: number; dp_amount: number; status: RabStatus;
+  share_token: string; share_enabled: boolean; notes: string | null;
+  invoice_id: string | null; created_by: string | null;
+  created_at: string; updated_at?: string;
+}
+export interface RabItem {
+  id: string; rab_id: string; product_id: string | null;
+  group_name: RabGroup;
+  description: string; detail: string | null;
+  volume: number; unit: string; unit_price: number; subtotal: number;
+  created_at?: string;
+}
+export const RAB_UNITS = ["paket", "unit", "pcs", "titik", "meter", "set", "hari", "jam", "kunjungan", "lot"];
+export const RAB_STATUS_OPTIONS: Array<{ value: RabStatus; label: string }> = [
+  { value: "draft", label: "Draft" },
+  { value: "terkirim", label: "Terkirim" },
+  { value: "disetujui", label: "Disetujui" },
+  { value: "batal", label: "Batal" },
+];
 export type Settings = Record<string, string>;
 
 export type StampStyle = "klasik" | "modern" | "segel";
@@ -58,8 +91,8 @@ export const STAMP_DEFAULTS: Settings = {
   stamp_style: "klasik",
   stamp_color: "#2563EB",
   stamp_top: "GTG COMPUTER",
-  stamp_bottom: "Badung • Bali",
-  stamp_center: "GTG",
+  stamp_bottom: "Canggu, Bali",
+  stamp_center: "G",
   stamp_position: "kiri",
   stamp_offset_x: "0",
   stamp_offset_y: "0",

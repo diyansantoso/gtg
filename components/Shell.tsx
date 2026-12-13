@@ -4,18 +4,20 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BarChart3, Briefcase, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
+  BarChart3, Briefcase, Calculator, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
   Package, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { cx } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
+import { GtgLogo } from "./Brand";
 
 const MENUS = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/pekerjaan", label: "Catatan Pekerjaan", icon: Briefcase },
   { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
   { href: "/invoice", label: "Invoice", icon: FileText },
+  { href: "/rab", label: "RAB", icon: Calculator },
   { href: "/produk", label: "Produk", icon: Package },
   { href: "/jasa", label: "Jasa", icon: Wrench },
   { href: "/pelanggan", label: "Pelanggan", icon: Users },
@@ -27,6 +29,7 @@ const BOTTOM = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/pekerjaan", label: "Pekerjaan", icon: Briefcase },
   { href: "/invoice", label: "Invoice", icon: FileText },
+  { href: "/rab", label: "RAB", icon: Calculator },
   { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
 ];
 
@@ -104,13 +107,11 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="absolute inset-0 bg-gradient-to-b from-navy-800/40 via-transparent to-navy-950/70" />
         </div>
         <div className={cx("relative flex items-center gap-3 px-5 pb-4 pt-6", collapsed && "justify-center px-2")}>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-aurora shadow-glow ring-1 ring-white/25">
-            <Wrench className="h-6 w-6" />
-          </span>
+          <GtgLogo size={44} />
           {!collapsed && (
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-lg font-extrabold tracking-tight">GTG COMPUTER</span>
-              <span className="block text-[11px] font-semibold tracking-widest text-sky2/90">CATATAN KERJA &amp; INVOICE</span>
+              <span className="block text-[11px] font-semibold tracking-widest text-sky2/90">IT SUPPORT CANGGU, BALI</span>
             </span>
           )}
         </div>
@@ -164,9 +165,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="glass sticky top-0 z-40 border-b border-slate-200/70 dark:border-slate-800 print:hidden">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6 md:px-8">
             <span className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-aurora text-white shadow-glow sm:h-10 sm:w-10">
-                <Wrench className="h-5 w-5" />
-              </span>
+              <GtgLogo size={38} />
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-[13px] font-extrabold tracking-tight text-navy-700 dark:text-slate-50 min-[400px]:text-[15px]">GTG COMPUTER</span>
                 <span className="block truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">{pageTitle}</span>

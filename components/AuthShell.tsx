@@ -1,8 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CalendarDays, FileText, ShieldCheck, Wrench } from "lucide-react";
+import { CalendarDays, FileText, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
+import { GtgLogo } from "./Brand";
 
 const HIGHLIGHTS = [
   { icon: FileText, title: "Invoice digital", text: "Buat, cetak A4/A5, dan bagikan tautan invoice ke pelanggan." },
@@ -30,14 +31,12 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
             <div className="absolute inset-0 bg-gradient-to-b from-navy-800/30 via-transparent to-navy-950/70" />
           </div>
           <div className="relative">
-            <span className="flex h-14 w-14 items-center justify-center rounded-3xl bg-aurora shadow-glow ring-1 ring-white/25">
-              <Wrench className="h-8 w-8" />
-            </span>
+            <GtgLogo size={56} />
             <h2 className="mt-6 text-3xl font-extrabold leading-tight tracking-tight lg:text-4xl">
               GTG COMPUTER
             </h2>
             <p className="mt-2 max-w-md text-[15px] leading-relaxed text-slate-300">
-              Catatan pekerjaan harian dan invoice digital untuk usaha jasa komputer yang rapi dan profesional.
+              IT Support Canggu, Bali — catatan pekerjaan, RAB, dan invoice digital yang rapi dan profesional.
             </p>
             <ul className="mt-9 space-y-4">
               {HIGHLIGHTS.map((h) => (
@@ -57,9 +56,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 
         {/* Kartu formulir */}
         <section className="glass mx-auto w-full max-w-md animate-fade-up rounded-[32px] border border-white/60 p-6 shadow-lift dark:border-slate-800 sm:p-8">
-          <span className="flex h-14 w-14 items-center justify-center rounded-3xl bg-aurora text-white shadow-glow md:hidden">
-            <Wrench className="h-8 w-8" />
-          </span>
+          <span className="md:hidden"><GtgLogo size={56} /></span>
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 md:mt-0">{title}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{subtitle}</p>
           {children}

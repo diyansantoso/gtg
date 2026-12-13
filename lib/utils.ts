@@ -1,4 +1,4 @@
-import type { Invoice, InvoiceItem, InvoiceStatus, Payment } from "./types";
+import type { Invoice, InvoiceItem, InvoiceStatus, Payment, RabDocument, RabItem } from "./types";
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
@@ -90,7 +90,37 @@ export function deriveStatus(inv: Invoice, items: InvoiceItem[], payments: Payme
 export const STATUS_LABEL: Record<string, string> = {
   selesai: "Selesai", proses: "Proses", menunggu: "Menunggu",
   lunas: "Lunas", dp: "DP", belum_lunas: "Belum Lunas", batal: "Batal", terjadwal: "Terjadwal",
+  draft: "Draft", terkirim: "Terkirim", disetujui: "Disetujui",
 };
+export function rabNoLabel(no: number): string {
+  return "RAB/" + String(no).padStart(5, "0");
+}
+export function rabTotals(rab: Pick<RabDocument, "discount" | "tax_percent">, items: RabItem[]) {
+  const subtotal = items.reduce((s, i) => s + Math.round(i.volume * i.unit_price), 0);
+  const afterDiscount = Math.max(subtotal - (rab.discount || 0), 0);
+  const tax = Math.round(afterDiscount * (rab.tax_percent || 0) / 100);
+  return { subtotal, tax, total: afterDiscount + tax };
+}
+/** Terbilang rupiah sederhana untuk dokumen RAB/invoice. */
+export function terbilang(n: number): string {
+  const kata = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas"];
+  const sebut = (x: number): string => {
+    if (x < 12) return kata[x];
+    if (x < 20) return sebut(x - 10) + " belas";
+    if (x < 100) return sebut(Math.floor(x / 10)) + " puluh" + (x % 10 ? " " + sebut(x % 10) : "");
+    if (x < 200) return "seratus" + (x % 100 ? " " + sebut(x % 100) : "");
+    if (x < 1000) return sebut(Math.floor(x / 100)) + " ratus" + (x % 100 ? " " + sebut(x % 100) : "");
+    if (x < 2000) return "seribu" + (x % 1000 ? " " + sebut(x % 1000) : "");
+    if (x < 1e6) return sebut(Math.floor(x / 1000)) + " ribu" + (x % 1000 ? " " + sebut(x % 1000) : "");
+    if (x < 1e9) return sebut(Math.floor(x / 1e6)) + " juta" + (x % 1e6 ? " " + sebut(x % 1e6) : "");
+    if (x < 1e12) return sebut(Math.floor(x / 1e9)) + " miliar" + (x % 1e9 ? " " + sebut(x % 1e9) : "");
+    return sebut(Math.floor(x / 1e12)) + " triliun" + (x % 1e12 ? " " + sebut(x % 1e12) : "");
+  };
+  const v = Math.round(Math.abs(n || 0));
+  if (v === 0) return "nol rupiah";
+  const teks = sebut(v).replace(/\s+/g, " ").trim();
+  return teks.charAt(0).toUpperCase() + teks.slice(1) + " rupiah";
+}
 export function waNumber(raw: string | null | undefined): string {
   let n = String(raw || "").replace(/[^\d]/g, "");
   if (n.startsWith("0")) n = "62" + n.slice(1);

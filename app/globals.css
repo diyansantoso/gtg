@@ -51,40 +51,44 @@ body {
   background: rgba(10, 24, 41, 0.72);
 }
 
-/* Proporsi pratinjau invoice di layar — lembar invoice selalu terang,
-   termasuk saat mode gelap, agar sama persis dengan hasil cetak. */
-.invoice-sheet { width: 100%; padding: 28px; border-radius: 16px; display: flex; flex-direction: column; color-scheme: light; }
-.invoice-body { flex: 1; display: flex; flex-direction: column; }
-.invoice-a4 { max-width: 794px; min-height: 1000px; }
-.invoice-a5 { max-width: 559px; min-height: 760px; }
-@media (max-width: 640px) {
-  .invoice-sheet { padding: 18px; }
-  .invoice-a4, .invoice-a5 { min-height: 0; }
+/* Lembar dokumen (invoice & RAB) — dirancang selebar 794px = A4
+   pada 96dpi. A5 memakai layout yang sama diskalakan proporsional
+   0,704 (148/210) oleh SheetStack di layar dan zoom saat cetak,
+   sehingga font/spasi/kolom mengecil merata dan tetap terbaca. */
+.doc-sheet {
+  width: 794px; min-height: 1123px; padding: 38px 49px 56px;
+  border-radius: 6px; display: flex; flex-direction: column; color-scheme: light;
 }
-/* Layar HP saja (bukan cetak): blok total & panel Premium diperkecil
-   agar pratinjau muat tanpa terpotong; hasil cetak tidak berubah. */
-@media screen and (max-width: 640px) {
-  .invoice-sheet .invoice-totals { width: 168px; }
-  .invoice-sheet .invoice-totals-premium { width: 118px; }
-  .invoice-sheet .invoice-footer { gap: 12px; }
-  .invoice-sheet .invoice-premium-side { width: 28%; padding: 12px; }
-  .invoice-sheet .invoice-premium-main { padding: 12px; }
-  /* Jangkar cap "kiri" berbasis lebar total keluar lembar di HP sempit;
-     di layar HP cap ditempel ke tepi kiri area kaki agar utuh terlihat. */
-  .invoice-sheet .invoice-stamp-front[data-position="kiri"] { left: 0; right: auto !important; }
-  .invoice-sheet .invoice-items th, .invoice-sheet .invoice-items td { padding-left: 6px; padding-right: 6px; }
+.invoice-body, .rab-body { flex: 1; display: flex; flex-direction: column; }
+.doc-page-number {
+  position: absolute; left: 49px; right: 49px; bottom: 18px;
+  display: flex; justify-content: space-between;
+  font-size: 10px; font-weight: 600; color: #94a3b8;
+  border-top: 1px solid #e2e8f0; padding-top: 8px;
 }
 
-/* Cetak: hanya invoice yang tercetak */
+/* Cetak/PDF: hanya lembar dokumen yang keluar, satu lembar per
+   halaman kertas, ukuran mm persis dengan margin aman di dalam
+   lembar (halaman @page tanpa margin). */
 @media print {
   body { background: #fff !important; }
   body * { visibility: hidden; }
-  .invoice-sheet, .invoice-sheet * { visibility: visible; }
-  .invoice-sheet {
-    position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none;
-    min-height: 0; padding: 10mm; border-radius: 0; box-shadow: none !important;
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; }
+  .sheet-scale-outer { height: auto !important; }
+  .sheet-scale-inner { transform: none !important; width: 100% !important; }
+  .doc-sheet {
+    width: 210mm; height: 297mm; min-height: 0; margin: 0 auto;
+    padding: 10mm 13mm 15mm; border-radius: 0; box-shadow: none !important;
+    overflow: hidden; break-after: page; page-break-after: always;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
+  .doc-sheet:last-child { break-after: auto; page-break-after: auto; }
+  /* A5 148x210mm: lembar A4 diskalakan 0,704 lewat zoom */
+  .doc-sheet.invoice-a5, .doc-sheet.rab-a5 { zoom: 0.704; }
+  .doc-page-number { left: 13mm; right: 13mm; bottom: 8mm; }
+  .invoice-items thead, .rab-items thead { display: table-header-group; }
+  .invoice-items tr, .rab-items tr { break-inside: avoid; }
 }
 
 /* Animasi grafik laporan */

@@ -1,0 +1,141 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { Check, Copy, Download, FilePlus2, Link2, Link2Off, MessageCircle, Pencil, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { Shell } from "../../../../components/Shell";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
+import { RabPreview } from "../../../../components/RabPreview";
+import { rabSummary, useStore } from "../../../../lib/store";
+import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
+import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, waNumber } from "../../../../lib/utils";
+
+export default function RabDetailPage() {
+  const { db, user, deleteRab, setRabStatus, setRabShare, convertRabToInvoice } = useStore();
+  const params = useParams();
+  const router = useRouter();
+  const id = String(params.id || "");
+  const rab = db.rabs.find((r) => r.id === id);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (!rab) {
+    return <Shell><PageTitle title="RAB tidak ditemukan" /><Card><Empty text="RAB ini tidak ada atau sudah dihapus." /></Card></Shell>;
+  }
+  const sum = rabSummary(db, rab);
+  const client = db.clients.find((c) => c.id === rab.client_id) || null;
+  const invoice = rab.invoice_id ? db.invoices.find((i) => i.id === rab.invoice_id) : null;
+  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/rab/${rab.share_token}` : `/rab/${rab.share_token}`;
+  const waText = encodeURIComponent(
+    `Halo ${client?.name || ""}, berikut penawaran RAB ${rabNoLabel(rab.no)} dari GTG Computer untuk ${rab.title} sebesar ${formatRp(sum.total)}` +
+    `${rab.valid_until ? `, berlaku s.d. ${formatDateId(rab.valid_until)}` : ""}. Lihat RAB: ${shareUrl}`
+  );
+  const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
+
+  async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
+    setBusy(true); setError("");
+    const res = await fn();
+    setBusy(false);
+    if (!res.ok) setError(res.error || "Gagal.");
+    return res;
+  }
+
+  return (
+    <Shell>
+      <PageTitle title={`RAB ${rabNoLabel(rab.no)}`} subtitle={`${rab.title} · ${client?.name || "-"}`}
+        action={<StatusBadge status={rab.status} />} />
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Dokumen A4 · 210 × 297 mm</span>
+            <div className="flex flex-1 gap-2 sm:flex-none">
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak A4</Btn>
+              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
+            </div>
+          </div>
+          <RabPreview settings={db.settings} data={{
+            no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
+            discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
+            clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            items: sum.items,
+          }} />
+          <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">
+            Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", kertas A4, skala 100%, matikan "Headers and footers", nyalakan "Background graphics".
+          </p>
+        </div>
+
+        <div className="grid min-w-0 items-start gap-5 print:hidden md:grid-cols-2 xl:grid-cols-1">
+          <Card>
+            <CardHeader title="Bagikan ke Pelanggan" subtitle={rab.share_enabled ? "Tautan aktif — pelanggan bisa membuka tanpa login." : "Tautan nonaktif."} />
+            <CardBody className="space-y-3">
+              <div className="flex gap-2">
+                <input readOnly value={shareUrl} className={`${inputCls} min-w-0 flex-1 font-mono text-xs`} aria-label="Tautan RAB" />
+                <Btn variant="outline" disabled={!rab.share_enabled} onClick={() => {
+                  void navigator.clipboard?.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+                }}>{copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copied ? "Tersalin" : "Salin"}</Btn>
+              </div>
+              <a href={waHref} target="_blank" rel="noreferrer"
+                onClick={() => { if (rab.status === "draft") void setRabStatus(rab.id, "terkirim"); }}
+                className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!rab.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
+                <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
+              </a>
+              <div className="flex flex-wrap gap-2">
+                {rab.share_enabled ? (
+                  <Btn variant="outline" disabled={busy} onClick={() => void act(() => setRabShare(rab.id, false))}><Link2Off className="h-4 w-4" /> Nonaktifkan Tautan</Btn>
+                ) : (
+                  <Btn variant="outline" disabled={busy} onClick={() => void act(() => setRabShare(rab.id, true))}><Link2 className="h-4 w-4" /> Aktifkan Tautan</Btn>
+                )}
+                <Btn variant="outline" disabled={busy} onClick={() => { if (confirm("Ganti tautan? Tautan lama berhenti berfungsi.")) void act(() => setRabShare(rab.id, true, true)); }}>
+                  <RefreshCw className="h-4 w-4" /> Ganti Tautan
+                </Btn>
+              </div>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Status & Tindakan" subtitle={`Total ${formatRp(sum.total)}${sum.dp > 0 ? ` · DP ${formatRp(sum.dp)} · sisa ${formatRp(sum.remaining)}` : ""}`} />
+            <CardBody className="space-y-3">
+              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Status RAB (internal, tidak tampil di dokumen)
+                <select value={rab.status} disabled={busy}
+                  onChange={(e) => void act(() => setRabStatus(rab.id, e.target.value as RabStatus))}
+                  className={`${inputCls} mt-1.5`}>
+                  {RAB_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/rab/edit/${rab.id}`}><Btn variant="navy"><Pencil className="h-4 w-4" /> Edit RAB</Btn></Link>
+                {invoice ? (
+                  <Link href={`/invoice/detail/${invoice.id}`}>
+                    <Btn variant="outline"><FilePlus2 className="h-4 w-4" /> Lihat Invoice {invoiceNoLabel(invoice.no)}</Btn>
+                  </Link>
+                ) : (
+                  <Btn disabled={busy} onClick={() => {
+                    if (confirm("Jadikan RAB ini invoice? Item RAB disalin menjadi invoice baru dan status RAB menjadi Disetujui.")) {
+                      void act(async () => {
+                        const r = await convertRabToInvoice(rab.id);
+                        if (r.ok && r.id) router.push(`/invoice/detail/${r.id}`);
+                        return r;
+                      });
+                    }
+                  }}><FilePlus2 className="h-4 w-4" /> Jadikan Invoice</Btn>
+                )}
+                {user?.role === "admin" && (
+                  <Btn variant="danger" disabled={busy} onClick={() => {
+                    if (confirm("Hapus RAB ini permanen beserta itemnya?")) {
+                      void act(async () => { const r = await deleteRab(rab.id); if (r.ok) router.push("/rab"); return r; });
+                    }
+                  }}><Trash2 className="h-4 w-4" /> Hapus RAB</Btn>
+                )}
+              </div>
+              <ErrorBox text={error} />
+              <Link href="/rab" className="inline-flex items-center rounded-xl px-2 py-1 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Kembali ke daftar RAB</Link>
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+    </Shell>
+  );
+}

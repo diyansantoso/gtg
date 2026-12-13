@@ -181,6 +181,16 @@ export function Stamp({ config, size = 112, className = "" }: { config: StampCon
   const arcTop = `M ${100 - textRadius} 100 A ${textRadius} ${textRadius} 0 0 1 ${100 + textRadius} 100`;
   const arcBottom = `M ${100 - textRadius} 100 A ${textRadius} ${textRadius} 0 0 0 ${100 + textRadius} 100`;
 
+  // Simbol G yang sama dengan logo, versi tinta satu warna.
+  const gSymbol = (scale = 1.15) => (
+    <g transform={`translate(${100 - 24 * scale} ${100 - 24 * scale}) scale(${scale})`}>
+      <path d="M40.5 17.5 A17 17 0 1 0 40.5 30.5" fill="none" stroke={color} strokeWidth="5.2" strokeLinecap="round" />
+      <path d="M25 24 H41" fill="none" stroke={color} strokeWidth="5.2" strokeLinecap="round" />
+      <path d="M41 24 V31" fill="none" stroke={color} strokeWidth="5.2" strokeLinecap="round" />
+    </g>
+  );
+  const isG = center === "G";
+
   const arcText = (fontSize: number, letterSpacing: number) => (
     <>
       <text fontSize={arcFont(top, fontSize)} fontWeight={800} letterSpacing={letterSpacing} fill={color}>
@@ -222,8 +232,8 @@ export function Stamp({ config, size = 112, className = "" }: { config: StampCon
           <circle cx="100" cy="100" r="95" strokeWidth="3" />
           <circle cx="100" cy="100" r="87" strokeWidth="1.2" />
           <circle cx="100" cy="100" r="57" strokeWidth="1.6" />
-          <line x1="64" y1="80" x2="136" y2="80" strokeWidth="1.6" />
-          <line x1="64" y1="120" x2="136" y2="120" strokeWidth="1.6" />
+          {!isG && <line x1="64" y1="80" x2="136" y2="80" strokeWidth="1.6" />}
+          {!isG && <line x1="64" y1="120" x2="136" y2="120" strokeWidth="1.6" />}
         </g>
       )}
       {style === "klasik" && (
@@ -231,10 +241,12 @@ export function Stamp({ config, size = 112, className = "" }: { config: StampCon
           <polygon points={starPoints(28, 100, 6.5, 2.7)} fill={color} />
           <polygon points={starPoints(172, 100, 6.5, 2.7)} fill={color} />
           {arcText(15.5, 2.4)}
-          <text x="100" y="101" textAnchor="middle" dominantBaseline="middle"
-            fontSize={centerFont(center)} fontWeight={900} letterSpacing="1.5" fill={color}>
-            {center}
-          </text>
+          {isG ? gSymbol() : (
+            <text x="100" y="101" textAnchor="middle" dominantBaseline="middle"
+              fontSize={centerFont(center)} fontWeight={900} letterSpacing="1.5" fill={color}>
+              {center}
+            </text>
+          )}
         </>
       )}
 
@@ -247,11 +259,15 @@ export function Stamp({ config, size = 112, className = "" }: { config: StampCon
       {style === "modern" && (
         <>
           {arcText(15.5, 3.6)}
-          <path d="M106 52 L82 94 h15 L92 120 L120 78 h-16 z" fill={`url(#${gradId})`} />
-          <text x="100" y="140" textAnchor="middle" dominantBaseline="middle"
-            fontSize={Math.min(centerFont(center), 27)} fontWeight={900} letterSpacing="2" fill={color}>
-            {center}
-          </text>
+          {isG ? gSymbol() : (
+            <>
+              <path d="M106 52 L82 94 h15 L92 120 L120 78 h-16 z" fill={`url(#${gradId})`} />
+              <text x="100" y="140" textAnchor="middle" dominantBaseline="middle"
+                fontSize={Math.min(centerFont(center), 27)} fontWeight={900} letterSpacing="2" fill={color}>
+                {center}
+              </text>
+            </>
+          )}
         </>
       )}
 
@@ -267,11 +283,15 @@ export function Stamp({ config, size = 112, className = "" }: { config: StampCon
           <polygon points={starPoints(28, 100, 5.5, 2.3)} fill={color} />
           <polygon points={starPoints(172, 100, 5.5, 2.3)} fill={color} />
           {arcText(15, 2.4)}
-          <polygon points={starPoints(100, 76, 12, 5)} fill={color} />
-          <text x="100" y="117" textAnchor="middle" dominantBaseline="middle"
-            fontSize={Math.min(centerFont(center), 30)} fontWeight={900} letterSpacing="1.5" fill={color}>
-            {center}
-          </text>
+          {isG ? gSymbol() : (
+            <>
+              <polygon points={starPoints(100, 76, 12, 5)} fill={color} />
+              <text x="100" y="117" textAnchor="middle" dominantBaseline="middle"
+                fontSize={Math.min(centerFont(center), 30)} fontWeight={900} letterSpacing="1.5" fill={color}>
+                {center}
+              </text>
+            </>
+          )}
         </>
       )}
     </svg>

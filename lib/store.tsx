@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, Schedule, ScheduleStatus, Service, Settings, WorkRecord } from "./types";
+import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomToken, todayISO, uid } from "./utils";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
@@ -19,6 +19,7 @@ interface Store {
   user: Profile | null;
   db: DB;
   schedulesError: string | null;
+  rabsError: string | null;
   login: (email: string, password: string) => Promise<Result>;
   register: (name: string, email: string, password: string) => Promise<Result>;
   logout: () => Promise<void>;
@@ -52,6 +53,15 @@ interface Store {
   setScheduleStatus: (id: string, status: ScheduleStatus, workRecordId?: string | null) => Promise<Result>;
   completeSchedule: (id: string, workRecordId: string) => Promise<Result>;
   saveSettings: (patch: Settings) => Promise<Result>;
+  saveRab: (input: {
+    id?: string; client_id: string | null; title: string; issue_date: string; valid_until: string | null;
+    discount: number; tax_percent: number; dp_amount: number; status: RabStatus; notes: string | null;
+    items: Array<{ product_id: string | null; group_name: RabGroup; description: string; detail: string | null; volume: number; unit: string; unit_price: number }>;
+  }) => Promise<Result & { id?: string }>;
+  deleteRab: (id: string) => Promise<Result>;
+  setRabStatus: (id: string, status: RabStatus) => Promise<Result>;
+  setRabShare: (id: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
+  convertRabToInvoice: (id: string) => Promise<Result & { id?: string }>;
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
   demoUpdateUser: (id: string, patch: Partial<Profile> & { password?: string }) => Promise<Result>;
@@ -71,6 +81,8 @@ function loadDemoDB(): DB {
       merged.services = (merged.services || []).map(normalizeService);
       merged.payments = (merged.payments || []).map(normalizePayment);
       merged.schedules = Array.isArray(parsed.schedules) ? parsed.schedules.map(normalizeSchedule) : seed.schedules;
+      merged.rabs = Array.isArray(parsed.rabs) ? parsed.rabs.map(normalizeRab) : seed.rabs;
+      merged.rabItems = Array.isArray(parsed.rabItems) ? parsed.rabItems.map(normalizeRabItem) : seed.rabItems;
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -121,6 +133,26 @@ function normalizeSchedule(s: Schedule): Schedule {
 /** Kolom bukti pembayaran mungkin belum ada di database lama. */
 function normalizePayment(p: Payment): Payment {
   return { ...p, amount: num(p.amount), proof_path: p.proof_path ?? null, proof_name: p.proof_name ?? null };
+}
+
+function normalizeRab(r: RabDocument): RabDocument {
+  return {
+    ...r, no: num(r.no), discount: num(r.discount), tax_percent: num(r.tax_percent),
+    dp_amount: num(r.dp_amount), status: r.status || "draft",
+    share_enabled: r.share_enabled !== false, invoice_id: r.invoice_id ?? null,
+  };
+}
+function normalizeRabItem(i: RabItem): RabItem {
+  return {
+    ...i, group_name: i.group_name === "jasa" || i.group_name === "lain" ? i.group_name : "perangkat",
+    volume: num(i.volume), unit: i.unit || "unit", unit_price: num(i.unit_price), subtotal: num(i.subtotal),
+  };
+}
+function rabTableError(message: string): string {
+  if (/rabs|rab_items|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
+    return "Tabel RAB (rabs & rab_items) belum ada di database. Jalankan SQL RAB di Supabase SQL Editor (file supabase/rab.sql / bagian RAB di supabase/schema.sql), lalu muat ulang halaman.";
+  }
+  return `RAB gagal dimuat: ${message}`;
 }
 
 export const PROOF_BUCKET = "payment-proofs";
@@ -177,6 +209,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Profile | null>(null);
   const [db, setDb] = useState<DB>(() => seedDB());
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
+  const [rabsError, setRabsError] = useState<string | null>(null);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -189,7 +222,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings] = await Promise.all([
+    const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings, rabs, rabItems] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("products").select("*").order("name"),
@@ -200,10 +233,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("services").select("*").order("sort_order"),
       sb.from("schedules").select("*").order("scheduled_date").order("start_time", { ascending: true, nullsFirst: true }),
       sb.from("app_settings").select("*"),
+      sb.from("rabs").select("*").order("no", { ascending: false }),
+      sb.from("rab_items").select("*").order("created_at"),
     ]);
     // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
     // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
     setSchedulesError(schedules.error ? scheduleTableError(schedules.error.message) : null);
+    // RAB bersifat tambahan: tabel belum dibuat tidak merusak aplikasi.
+    const rabError = rabs.error || rabItems.error;
+    setRabsError(rabError ? rabTableError(rabError.message) : null);
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
     const settingsObj: Settings = { ...DEFAULT_SETTINGS };
@@ -218,6 +256,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       payments: ((payments.data || []) as Payment[]).map(normalizePayment),
       services: ((services.data || []) as Service[]).map(normalizeService),
       schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
+      rabs: rabs.error ? [] : ((rabs.data || []) as RabDocument[]).map(normalizeRab),
+      rabItems: rabItems.error ? [] : ((rabItems.data || []) as RabItem[]).map(normalizeRabItem),
       settings: settingsObj,
     };
   }, []);
@@ -850,6 +890,143 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const completeSchedule: Store["completeSchedule"] = async (id, workRecordId) =>
     setScheduleStatus(id, "selesai", workRecordId);
 
+
+  // --- RAB (Rencana Anggaran Biaya / penawaran) ---
+  const saveRab: Store["saveRab"] = async (input) => {
+    if (!input.title.trim()) return { ok: false, error: "Perihal/judul RAB wajib diisi." };
+    if (input.items.length === 0) return { ok: false, error: "RAB harus punya minimal satu item." };
+    if (input.items.some((i) => !i.description.trim())) return { ok: false, error: "Semua item RAB wajib punya uraian." };
+    const existing = input.id ? dbRef.current.rabs.find((r) => r.id === input.id) : undefined;
+    if (input.id && !existing) return { ok: false, error: "RAB tidak ditemukan." };
+    const header = {
+      client_id: input.client_id, title: input.title.trim(), issue_date: input.issue_date,
+      valid_until: input.valid_until, discount: input.discount, tax_percent: input.tax_percent,
+      dp_amount: input.dp_amount, status: input.status, notes: input.notes,
+    };
+    if (isDemo) {
+      const d = dbRef.current;
+      const rab: RabDocument = existing
+        ? { ...existing, ...header, updated_at: new Date().toISOString() }
+        : {
+            id: uid(), no: Math.max(0, ...d.rabs.map((r) => r.no)) + 1, ...header,
+            share_token: randomToken(), share_enabled: true, invoice_id: null,
+            created_by: user?.id || null, created_at: new Date().toISOString(),
+          };
+      const rabItems: RabItem[] = input.items.map((i) => ({
+        id: uid(), rab_id: rab.id, ...i, subtotal: Math.round(i.volume * i.unit_price),
+      }));
+      persistDemo({
+        ...d,
+        rabs: existing ? d.rabs.map((r) => (r.id === rab.id ? rab : r)) : [rab, ...d.rabs],
+        rabItems: [...rabItems, ...d.rabItems.filter((i) => i.rab_id !== rab.id)],
+      });
+      return { ok: true, id: rab.id };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    let rabId = input.id;
+    if (existing) {
+      const { error } = await sb.from("rabs").update(header).eq("id", existing.id);
+      if (error) return { ok: false, error: rabTableError(error.message) };
+    } else {
+      const { data, error } = await sb.from("rabs")
+        .insert({ ...header, created_by: user?.id || null }).select().single();
+      if (error || !data) return { ok: false, error: rabTableError(error?.message || "Gagal membuat RAB.") };
+      rabId = data.id as string;
+    }
+    const oldItems = dbRef.current.rabItems.filter((i) => i.rab_id === rabId);
+    const { error: delError } = await sb.from("rab_items").delete().eq("rab_id", rabId);
+    if (delError) return { ok: false, error: rabTableError(delError.message) };
+    const { error: insError } = await sb.from("rab_items").insert(
+      input.items.map((i) => ({ rab_id: rabId, ...i }))
+    );
+    if (insError) {
+      // Pulihkan item lama agar RAB tidak kosong.
+      if (oldItems.length) {
+        await sb.from("rab_items").insert(oldItems.map((i) => ({
+          id: i.id, rab_id: rabId, product_id: i.product_id, group_name: i.group_name,
+          description: i.description, detail: i.detail, volume: i.volume, unit: i.unit,
+          unit_price: i.unit_price, ...(i.created_at ? { created_at: i.created_at } : {}),
+        })));
+      }
+      await reload();
+      return { ok: false, error: rabTableError(insError.message) };
+    }
+    await reload();
+    return { ok: true, id: rabId };
+  };
+
+  const deleteRab: Store["deleteRab"] = async (id) => {
+    const res = await deleteRow("rabs", id, (d) => ({
+      ...d, rabs: d.rabs.filter((r) => r.id !== id), rabItems: d.rabItems.filter((i) => i.rab_id !== id),
+    }));
+    if (!res.ok && !isDemo) return { ok: false, error: rabTableError(res.error || "Gagal menghapus RAB.") };
+    return res;
+  };
+
+  const setRabStatus: Store["setRabStatus"] = async (id, status) => {
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, rabs: dbRef.current.rabs.map((r) => (r.id === id ? { ...r, status } : r)) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("rabs").update({ status }).eq("id", id);
+    if (error) return { ok: false, error: rabTableError(error.message) };
+    await reload();
+    return { ok: true };
+  };
+
+  const setRabShare: Store["setRabShare"] = async (id, enabled, regenerate) => {
+    const patch: Partial<RabDocument> = { share_enabled: enabled };
+    if (regenerate) patch.share_token = randomToken();
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, rabs: dbRef.current.rabs.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("rabs").update(patch).eq("id", id);
+    if (error) return { ok: false, error: rabTableError(error.message) };
+    await reload();
+    return { ok: true };
+  };
+
+  const convertRabToInvoice: Store["convertRabToInvoice"] = async (id) => {
+    const d = dbRef.current;
+    const rab = d.rabs.find((r) => r.id === id);
+    if (!rab) return { ok: false, error: "RAB tidak ditemukan." };
+    if (rab.invoice_id) return { ok: false, error: "RAB ini sudah dijadikan invoice.", id: rab.invoice_id };
+    const items = d.rabItems.filter((i) => i.rab_id === id);
+    if (items.length === 0) return { ok: false, error: "RAB belum punya item." };
+    const res = await createInvoice({
+      client_id: rab.client_id, work_record_id: null, issue_date: todayISO(),
+      due_date: null, discount: rab.discount,
+      notes: `Dari RAB ${rab.title}`,
+      items: items.map((i) => ({
+        product_id: i.product_id, description: i.description,
+        detail: [i.detail, i.unit !== "unit" ? `${i.volume} ${i.unit}` : null].filter(Boolean).join(" · ") || null,
+        qty: i.volume, unit_price: i.unit_price,
+      })),
+      initialPayment: 0, paymentMethod: "Tunai",
+    });
+    if (!res.ok || !res.id) return res;
+    if (isDemo) {
+      const fresh = dbRef.current;
+      persistDemo({
+        ...fresh,
+        rabs: fresh.rabs.map((r) => (r.id === id ? { ...r, invoice_id: res.id!, status: "disetujui" } : r)),
+      });
+    } else {
+      const sb = getSupabase();
+      if (sb) {
+        await sb.from("rabs").update({ invoice_id: res.id, status: "disetujui" }).eq("id", id);
+        await reload();
+      }
+    }
+    return { ok: true, id: res.id };
+  };
+
   const saveSettings: Store["saveSettings"] = async (patch) => {
     const next = { ...dbRef.current.settings, ...patch };
     if (isDemo) { persistDemo({ ...dbRef.current, settings: next }); return { ok: true }; }
@@ -888,12 +1065,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshProfiles = useCallback(async () => { await reload(); }, [reload]);
 
   const value = useMemo<Store>(() => ({
-    ready, isDemo, user, db, schedulesError, login, register, logout, reload,
+    ready, isDemo, user, db, schedulesError, rabsError, login, register, logout, reload,
     saveClient, saveProduct, saveWork, deleteWork, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
-    setInvoiceStatus, deleteInvoice, setShare, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings,
+    setInvoiceStatus, deleteInvoice, setShare, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, db, schedulesError]);
+  }), [ready, isDemo, user, db, schedulesError, rabsError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -910,4 +1087,14 @@ export function invoiceSummary(db: DB, inv: Invoice) {
   const total = invoiceTotal(inv, items);
   const paid = paidTotal(payments);
   return { items, payments, total, paid, remaining: Math.max(total - paid, 0), status: deriveStatus(inv, items, payments) };
+}
+
+export function rabSummary(db: DB, rab: RabDocument) {
+  const items = db.rabItems.filter((i) => i.rab_id === rab.id);
+  const subtotal = items.reduce((sum, i) => sum + Math.round(i.volume * i.unit_price), 0);
+  const afterDiscount = Math.max(subtotal - rab.discount, 0);
+  const tax = Math.round((afterDiscount * rab.tax_percent) / 100);
+  const total = afterDiscount + tax;
+  const dp = Math.min(Math.max(rab.dp_amount, 0), total);
+  return { items, subtotal, tax, total, dp, remaining: total - dp };
 }

@@ -1,10 +1,10 @@
-import { STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type Profile, type Schedule, type Service, type Settings, type WorkRecord } from "./types";
+import { STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type Profile, type RabDocument, type RabItem, type Schedule, type Service, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
   profiles: Profile[]; clients: Client[]; products: Product[]; work: WorkRecord[];
-  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; settings: Settings;
+  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; settings: Settings;
 }
 
 export const DEMO_USERS: DemoUser[] = [
@@ -89,9 +89,17 @@ export function seedDB(): DB {
     { id: "sch-selesai", client_id: "c-ayu", title: "Service Laptop", description: "Sudah dikerjakan dan dicatat.", scheduled_date: addDaysISO(t, -1), start_time: "15:00", duration_minutes: 60, location: "Kerobokan, Badung", status: "selesai", work_record_id: "w3", created_by: "demo-admin", created_at: now },
     { id: "sch-batal", client_id: "c-budi", title: "Home Service", description: "Dibatalkan pelanggan (contoh).", scheduled_date: addDaysISO(t, 2), start_time: "16:00", duration_minutes: 60, location: "Denpasar", status: "batal", work_record_id: null, created_by: "demo-admin", created_at: now },
   ];
+  const rabs: RabDocument[] = [
+    { id: "rab-1", no: 1, client_id: "c-villa", title: "Instalasi CCTV 4 Titik Villa Contoh", issue_date: t, valid_until: addDaysISO(t, 14), discount: 0, tax_percent: 0, dp_amount: 1000000, status: "terkirim", share_token: "contoh-rab-token", share_enabled: true, notes: "Harga belum termasuk pekerjaan sipil tambahan.", invoice_id: null, created_by: "demo-admin", created_at: now },
+  ];
+  const rabItems: RabItem[] = [
+    { id: "ri1", rab_id: "rab-1", product_id: null, group_name: "perangkat", description: "Kamera CCTV outdoor 2MP", detail: "Garansi distributor 1 tahun", volume: 4, unit: "unit", unit_price: 450000, subtotal: 1800000 },
+    { id: "ri2", rab_id: "rab-1", product_id: null, group_name: "jasa", description: "Jasa instalasi & setting CCTV", detail: "Per titik, termasuk setting aplikasi HP", volume: 4, unit: "titik", unit_price: 150000, subtotal: 600000 },
+    { id: "ri3", rab_id: "rab-1", product_id: "p-cat6", group_name: "lain", description: "Kabel UTP CAT6", detail: null, volume: 80, unit: "meter", unit_price: 8000, subtotal: 640000 },
+  ];
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, products, work, invoices, items, payments, services, schedules,
+    clients, products, work, invoices, items, payments, services, schedules, rabs, rabItems,
     settings: { ...DEFAULT_SETTINGS },
   };
 }

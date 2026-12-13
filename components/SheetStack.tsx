@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+/**
+ * Penskala lembar dokumen: layout dokumen selalu dirancang selebar
+ * 794px (A4 pada 96dpi). Di layar, tumpukan lembar diskalakan agar
+ * pas dengan lebar wadah (A5 = target 559px, proporsional 0,704).
+ * Saat cetak skala layar dimatikan lewat CSS print di globals.css
+ * dan ukuran kertas mm yang menentukan.
+ */
+export function SheetStack({ targetWidth, children }: { targetWidth: number; children: ReactNode }) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const [height, setHeight] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    const inner = innerRef.current;
+    if (!outer || !inner) return;
+    const measure = () => {
+      const available = outer.clientWidth || targetWidth;
+      const next = Math.min(targetWidth, available) / 794;
+      setScale(next);
+      setHeight(inner.scrollHeight * next);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(outer);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [targetWidth, children]);
+
+  return (
+    <div ref={outerRef} className="sheet-scale-outer w-full min-w-0" style={{ height }}>
+      <div
+        ref={innerRef}
+        className="sheet-scale-inner mx-auto"
+        style={{ width: 794, transform: `scale(${scale})`, transformOrigin: "top center" }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Bagi item ke halaman-halaman dokumen. `heightOf` mengembalikan
+ * tinggi relatif satu item (1 = satu baris biasa). Halaman pertama
+ * lebih sempit karena ada kop; halaman terakhir menyisakan ruang
+ * untuk blok penutup (total/tanda tangan/cap) agar tidak terpotong.
+ */
+export function paginateItems<T>(
+  items: T[],
+  heightOf: (item: T) => number,
+  firstCapacity: number,
+  middleCapacity: number,
+  closingReserve: number,
+): T[][] {
+  if (items.length === 0) return [[]];
+  const pages: T[][] = [];
+  let current: T[] = [];
+  let used = 0;
+  let capacity = firstCapacity;
+  for (const item of items) {
+    const h = heightOf(item);
+    if (current.length > 0 && used + h > capacity) {
+      pages.push(current);
+      current = [];
+      used = 0;
+      capacity = middleCapacity;
+    }
+    current.push(item);
+    used += h;
+  }
+  pages.push(current);
+  // Halaman terakhir harus muat blok penutup; bila terlalu penuh,
+  // pindahkan item ekor ke lembar baru.
+  let guard = 0;
+  while (guard++ < 50) {
+    const last = pages[pages.length - 1];
+    const lastCap = pages.length === 1 ? firstCapacity : middleCapacity;
+    const lastUsed = last.reduce((s, i) => s + heightOf(i), 0);
+    if (last.length <= 1 || lastUsed + closingReserve <= lastCap) break;
+    const moved = last.pop()!;
+    if (pages.length === 1 || lastUsed - heightOf(moved) + closingReserve > lastCap) {
+      pages.push([moved]);
+    } else {
+      pages.push([moved]);
+    }
+  }
+  return pages;
+}

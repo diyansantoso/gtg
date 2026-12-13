@@ -1,0 +1,253 @@
+"use client";
+
+import { useState } from "react";
+import { Package, Plus, Trash2, Wrench } from "lucide-react";
+import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
+import { ClientPicker } from "./ClientPicker";
+import { RabPreview, rabViewTotals, type RabViewItem } from "./RabPreview";
+import { useStore } from "../lib/store";
+import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type RabGroup, type RabStatus } from "../lib/types";
+import { formatRp, parseNum } from "../lib/utils";
+
+export interface RabDraftItem {
+  product_id: string | null;
+  group_name: RabGroup;
+  description: string;
+  detail: string | null;
+  volume: number;
+  unit: string;
+  unit_price: number;
+}
+
+export interface RabEditorValues {
+  client_id: string | null;
+  title: string;
+  issue_date: string;
+  valid_until: string | null;
+  discount: number;
+  tax_percent: number;
+  dp_amount: number;
+  status: RabStatus;
+  notes: string | null;
+  items: RabDraftItem[];
+}
+
+export interface RabEditorInitial {
+  clientId: string;
+  title: string;
+  issueDate: string;
+  validUntil: string;
+  discount: number;
+  taxPercent: number;
+  dpAmount: number;
+  status: RabStatus;
+  notes: string;
+  items: RabDraftItem[];
+}
+
+export function RabEditor({
+  initial, previewNo, submitLabel, onSubmit,
+}: {
+  initial: RabEditorInitial;
+  previewNo: number;
+  submitLabel: string;
+  onSubmit: (values: RabEditorValues) => Promise<{ ok: boolean; error?: string }>;
+}) {
+  const { db } = useStore();
+  const [clientId, setClientId] = useState(initial.clientId);
+  const [title, setTitle] = useState(initial.title);
+  const [issueDate, setIssueDate] = useState(initial.issueDate);
+  const [validUntil, setValidUntil] = useState(initial.validUntil);
+  const [items, setItems] = useState<RabDraftItem[]>(initial.items);
+  const [discount, setDiscount] = useState(initial.discount);
+  const [taxPercent, setTaxPercent] = useState(initial.taxPercent);
+  const [dpAmount, setDpAmount] = useState(initial.dpAmount);
+  const [status, setStatus] = useState<RabStatus>(initial.status);
+  const [notes, setNotes] = useState(initial.notes);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const client = db.clients.find((c) => c.id === clientId);
+  const viewItems: RabViewItem[] = items.map((i) => ({ ...i, subtotal: Math.round(i.volume * i.unit_price) }));
+  const totals = rabViewTotals({
+    no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
+    discount, taxPercent, dpAmount, notes: notes || null,
+    clientName: client?.name || "-", items: viewItems,
+  });
+
+  const patchItem = (idx: number, patch: Partial<RabDraftItem>) =>
+    setItems(items.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
+
+  function addProduct(productId: string) {
+    const p = db.products.find((x) => x.id === productId);
+    if (!p) return;
+    setItems((prev) => [...prev, {
+      product_id: p.id, group_name: "perangkat", description: p.name, detail: p.description,
+      volume: 1, unit: p.unit || "unit", unit_price: p.sell_price,
+    }]);
+  }
+  function addService(serviceId: string) {
+    const s = db.services.find((x) => x.id === serviceId);
+    if (!s) return;
+    setItems((prev) => [...prev, {
+      product_id: null, group_name: "jasa", description: s.name, detail: s.description,
+      volume: 1, unit: s.unit || "paket", unit_price: s.price,
+    }]);
+  }
+
+  async function submit() {
+    setBusy(true); setError("");
+    const res = await onSubmit({
+      client_id: clientId || null, title, issue_date: issueDate,
+      valid_until: validUntil || null, discount, tax_percent: taxPercent,
+      dp_amount: dpAmount, status, notes: notes || null, items,
+    });
+    setBusy(false);
+    if (!res.ok) setError(res.error || "Gagal menyimpan RAB.");
+  }
+
+  return (
+    <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+      <div className="min-w-0 space-y-5">
+        <Card>
+          <CardHeader title="Data RAB" subtitle="Penawaran harga untuk pelanggan, bukan tagihan." />
+          <CardBody className="space-y-4">
+            <ClientPicker value={clientId} onChange={setClientId} />
+            <Field label="Perihal / judul pekerjaan">
+              <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls}
+                placeholder="cth. Penggantian harddisk 500GB" />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Tanggal"><input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} /></Field>
+              <Field label="Masa berlaku s.d."><input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className={inputCls} /></Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Status (internal)">
+                <select value={status} onChange={(e) => setStatus(e.target.value as RabStatus)} className={inputCls}>
+                  {RAB_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Catatan (opsional)">
+                <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan khusus RAB ini" />
+              </Field>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Item RAB" subtitle="Kelompok Perangkat / Jasa / Lain-lain. Ambil dari katalog atau tambah manual." />
+          <CardBody className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200"><Package className="h-4 w-4 text-brand" /> Tambah dari Produk</span>
+                <select value="" onChange={(e) => { addProduct(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah dari produk">
+                  <option value="">— Pilih produk —</option>
+                  {db.products.filter((p) => p.is_active).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {formatRp(p.sell_price)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200"><Wrench className="h-4 w-4 text-brand" /> Tambah Jasa</span>
+                <select value="" onChange={(e) => { addService(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah jasa">
+                  <option value="">— Pilih jasa —</option>
+                  {db.services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name} · {formatRp(s.price)}/{s.unit}</option>)}
+                </select>
+              </label>
+            </div>
+
+            {items.map((item, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+                <div className="flex gap-2">
+                  <select value={item.group_name} aria-label="Kelompok item"
+                    onChange={(e) => patchItem(idx, { group_name: e.target.value as RabGroup })}
+                    className={`${inputCls} w-32 shrink-0`}>
+                    {RAB_GROUP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <input value={item.description} aria-label="Uraian item"
+                    onChange={(e) => patchItem(idx, { description: e.target.value })}
+                    className={inputCls} placeholder="Uraian item" />
+                  <button type="button" aria-label="Hapus item" onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                    className="shrink-0 rounded-lg border border-red-200 dark:border-red-900 px-2.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
+                </div>
+                <input value={item.detail || ""} aria-label="Detail item"
+                  onChange={(e) => patchItem(idx, { detail: e.target.value || null })}
+                  className={`${inputCls} mt-2`} placeholder="Detail (spesifikasi/garansi, opsional)" />
+                <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Volume
+                    <input inputMode="decimal" value={item.volume} onChange={(e) => patchItem(idx, { volume: parseNum(e.target.value) })} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Satuan
+                    <input list="rab-units" value={item.unit} onChange={(e) => patchItem(idx, { unit: e.target.value })} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga satuan (Rp)
+                    <input inputMode="numeric" value={item.unit_price} onChange={(e) => patchItem(idx, { unit_price: parseNum(e.target.value) })} className={`${inputCls} mt-1`} />
+                  </label>
+                  <div className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Jumlah
+                    <p className="mt-1 truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                      {formatRp(Math.round(item.volume * item.unit_price))}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ))}
+            <datalist id="rab-units">
+              {RAB_UNITS.map((u) => <option key={u} value={u} />)}
+            </datalist>
+            <div className="flex flex-wrap gap-2">
+              {RAB_GROUP_OPTIONS.map((o) => (
+                <Btn key={o.value} variant="outline" onClick={() => setItems([...items, {
+                  product_id: null, group_name: o.value, description: "", detail: null,
+                  volume: 1, unit: o.value === "jasa" ? "paket" : "unit", unit_price: 0,
+                }])}>
+                  <Plus className="h-4 w-4" /> Item {o.label}
+                </Btn>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <Field label="Diskon (Rp)"><input inputMode="numeric" value={discount || ""} onChange={(e) => setDiscount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
+              <Field label="PPN (%)"><input inputMode="decimal" value={taxPercent || ""} onChange={(e) => setTaxPercent(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
+              <Field label="DP (Rp)"><input inputMode="numeric" value={dpAmount || ""} onChange={(e) => setDpAmount(parseNum(e.target.value))} className={inputCls} placeholder="0" /></Field>
+            </div>
+            <div className="space-y-1 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-sm">
+              <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Subtotal</span><b>{formatRp(totals.subtotal)}</b></p>
+              {discount > 0 && <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Diskon</span><b>-{formatRp(discount)}</b></p>}
+              {totals.tax > 0 && <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">PPN {taxPercent}%</span><b>{formatRp(totals.tax)}</b></p>}
+              <p className="flex justify-between gap-3 text-base font-extrabold text-navy-700 dark:text-slate-50"><span>Total</span><span className="whitespace-nowrap">{formatRp(totals.total)}</span></p>
+              {totals.dp > 0 && (
+                <>
+                  <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">DP</span><b>{formatRp(totals.dp)}</b></p>
+                  <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Sisa pembayaran</span><b>{formatRp(totals.remaining)}</b></p>
+                </>
+              )}
+            </div>
+            <ErrorBox text={error} />
+            <div className="glass sticky bottom-[5.75rem] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+              <div className="mb-1.5 flex items-center justify-between px-2 text-sm lg:hidden">
+                <span className="font-semibold text-slate-500 dark:text-slate-400">Total</span>
+                <span className="font-extrabold text-navy-700 dark:text-slate-50">{formatRp(totals.total)}</span>
+              </div>
+              <Btn disabled={busy || items.length === 0} onClick={() => void submit()} className="w-full py-3.5 text-[15px]">
+                {busy ? "Menyimpan…" : submitLabel}
+              </Btn>
+            </div>
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau RAB A4</h2>
+          <span className="text-xs font-semibold text-slate-400">210 × 297 mm</span>
+        </div>
+        <RabPreview settings={db.settings} data={{
+          no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
+          discount, taxPercent, dpAmount, notes: notes || null,
+          clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+          items: viewItems,
+        }} />
+      </div>
+    </div>
+  );
+}

@@ -64,15 +64,15 @@ export function Btn({ children, onClick, variant = "primary", disabled, type = "
 }
 export function StatusBadge({ status }: { status: string }) {
   const color =
-    status === "lunas" || status === "selesai" ? "bg-emerald-100 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300" :
+    status === "lunas" || status === "selesai" || status === "disetujui" ? "bg-emerald-100 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300" :
     status === "dp" || status === "proses" ? "bg-amber-100 text-amber-700 ring-amber-600/25 dark:bg-amber-950/60 dark:text-amber-300" :
-    status === "terjadwal" ? "bg-sky-100 text-sky-700 ring-sky-600/20 dark:bg-sky-950/60 dark:text-sky-300" :
+    status === "terjadwal" || status === "terkirim" ? "bg-sky-100 text-sky-700 ring-sky-600/20 dark:bg-sky-950/60 dark:text-sky-300" :
     status === "belum_lunas" ? "bg-red-100 text-red-700 ring-red-600/20 dark:bg-red-950/60 dark:text-red-300" :
     "bg-slate-100 text-slate-600 ring-slate-500/20 dark:bg-slate-800 dark:text-slate-300";
   const dot =
-    status === "lunas" || status === "selesai" ? "bg-emerald-500" :
+    status === "lunas" || status === "selesai" || status === "disetujui" ? "bg-emerald-500" :
     status === "dp" || status === "proses" ? "bg-amber-500" :
-    status === "terjadwal" ? "bg-sky-500" :
+    status === "terjadwal" || status === "terkirim" ? "bg-sky-500" :
     status === "belum_lunas" ? "bg-red-500" :
     "bg-slate-400";
   return (
