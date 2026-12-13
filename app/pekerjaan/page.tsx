@@ -3,13 +3,13 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, CardBody, Empty, ErrorBox, Field, inputCls, Modal, PageTitle, StatusBadge } from "../../components/ui";
+import { Btn, Card, Empty, ErrorBox, Field, inputCls, Modal, PageTitle, StatusBadge } from "../../components/ui";
 import { ClientPicker } from "../../components/ClientPicker";
 import { useStore } from "../../lib/store";
-import { JOB_TYPES, PAYMENT_METHODS, type WorkRecord, type WorkStatus } from "../../lib/types";
-import { addDaysISO, formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
+import { JOB_TYPES, PAYMENT_METHODS, WORK_STATUS_OPTIONS, type WorkRecord, type WorkStatus } from "../../lib/types";
+import { formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -22,12 +22,35 @@ function jobTypeFromSchedule(title: string): string {
   return "Lainnya";
 }
 
+type BoardStatus = Exclude<WorkStatus, "batal">;
+
+const COLUMNS: Array<{
+  status: BoardStatus; label: string;
+  head: string; pill: string; ring: string;
+}> = [
+  { status: "menunggu", label: "Menunggu", head: "text-amber-600 dark:text-amber-400", pill: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300", ring: "ring-amber-400/60 bg-amber-50/60 dark:bg-amber-950/20" },
+  { status: "proses", label: "Proses", head: "text-sky-600 dark:text-sky-400", pill: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300", ring: "ring-sky-400/60 bg-sky-50/60 dark:bg-sky-950/20" },
+  { status: "selesai", label: "Selesai", head: "text-emerald-600 dark:text-emerald-400", pill: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300", ring: "ring-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20" },
+];
+
+const PREV: Partial<Record<WorkStatus, { status: BoardStatus; label: string }>> = {
+  proses: { status: "menunggu", label: "Menunggu" },
+  selesai: { status: "proses", label: "Proses" },
+};
+const NEXT: Partial<Record<WorkStatus, { status: BoardStatus; label: string }>> = {
+  menunggu: { status: "proses", label: "Mulai Proses" },
+  proses: { status: "selesai", label: "Selesaikan" },
+};
+
 function PekerjaanInner() {
-  const { db, schedulesError, saveWork, deleteWork, completeSchedule } = useStore();
+  const { db, schedulesError, saveWork, deleteWork, setWorkStatus, completeSchedule } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [tab, setTab] = useState<BoardStatus>("menunggu");
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropCol, setDropCol] = useState<BoardStatus | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Partial<WorkRecord> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,23 +98,33 @@ function PekerjaanInner() {
 
   const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
   const filtered = useMemo(() => db.work.filter((w) => {
-    if (statusFilter && w.status !== statusFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return [w.description, w.job_type, w.device || "", clientName(w.client_id)].join(" ").toLowerCase().includes(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [db.work, db.clients, search, statusFilter]);
+  }), [db.work, db.clients, search]);
 
-  const groups = useMemo(() => {
-    const map = new Map<string, WorkRecord[]>();
-    [...filtered].sort((a, b) => b.work_date.localeCompare(a.work_date)).forEach((w) => {
-      map.set(w.work_date, [...(map.get(w.work_date) || []), w]);
-    });
-    return Array.from(map.entries());
+  const byStatus = useMemo(() => {
+    const map: Record<WorkStatus, WorkRecord[]> = { menunggu: [], proses: [], selesai: [], batal: [] };
+    filtered.forEach((w) => { (map[w.status] || map.menunggu).push(w); });
+    // Antrean: yang paling lama menunggu/proses di atas; selesai: terbaru di atas.
+    const asc = (a: WorkRecord, b: WorkRecord) =>
+      a.work_date.localeCompare(b.work_date) || a.created_at.localeCompare(b.created_at);
+    map.menunggu.sort(asc);
+    map.proses.sort(asc);
+    map.selesai.sort((a, b) => -asc(a, b));
+    map.batal.sort((a, b) => -asc(a, b));
+    return map;
   }, [filtered]);
 
-  const groupLabel = (date: string) =>
-    date === todayISO() ? "Hari Ini" : date === addDaysISO(todayISO(), -1) ? "Kemarin" : formatDateId(date);
+  async function move(w: WorkRecord, status: WorkStatus) {
+    if (w.status === status || movingId) return;
+    setMovingId(w.id); setError("");
+    const res = await setWorkStatus(w.id, status);
+    setMovingId(null);
+    if (!res.ok) setError(res.error || "Gagal mengubah status pekerjaan.");
+    else if (status !== "batal") setTab(status);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -107,8 +140,6 @@ function PekerjaanInner() {
       const done = await completeSchedule(scheduleId, res.id);
       setBusy(false);
       if (!done.ok) {
-        // Catatan sudah tersimpan; simpan id-nya agar percobaan ulang
-        // memperbarui catatan yang sama, bukan membuat duplikat.
         setEditing({ ...editing, id: res.id });
         setError(`Catatan pekerjaan tersimpan, tetapi jadwal belum berhasil ditandai selesai: ${done.error || "kesalahan tidak dikenal"}. Klik Simpan lagi untuk mencoba menandai jadwal.`);
         return;
@@ -119,6 +150,7 @@ function PekerjaanInner() {
     } else {
       setBusy(false);
     }
+    if (editing.status && editing.status !== "batal") setTab(editing.status);
     setEditing(null);
     router.replace("/pekerjaan");
   }
@@ -131,12 +163,69 @@ function PekerjaanInner() {
     if (params.get("schedule") || params.get("baru")) router.replace("/pekerjaan");
   }
 
+  function renderCard(w: WorkRecord) {
+    const prev = PREV[w.status];
+    const next = NEXT[w.status];
+    return (
+      <div key={w.id} draggable
+        onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }}
+        onDragEnd={() => { setDragId(null); setDropCol(null); }}
+        className={`min-w-0 cursor-grab rounded-3xl border border-slate-200/70 bg-white p-4 shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "pointer-events-none opacity-60" : ""}`}>
+        <div className="min-w-0">
+          <p className="break-words font-semibold leading-snug text-slate-800 dark:text-slate-100">{w.description}</p>
+          <p className="mt-1 break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+            {formatDateId(w.work_date)}{w.payment_method ? ` · ${w.payment_method}` : ""}
+          </p>
+          {w.notes && <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
+          <StatusBadge status={w.status} />
+          <div className="shrink-0 text-right">
+            <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
+            <p className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
+          </div>
+        </div>
+        {(prev || next) && (
+          <div className="mt-3 flex gap-2">
+            {prev && (
+              <button type="button" disabled={!!movingId} onClick={() => void move(w, prev.status)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+                <ArrowLeft className="h-3.5 w-3.5" /> {prev.label}
+              </button>
+            )}
+            {next && (
+              <button type="button" disabled={!!movingId} onClick={() => void move(w, next.status)}
+                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold text-white disabled:opacity-50 ${next.status === "selesai" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-sky-600 hover:bg-sky-500"}`}>
+                {next.status === "selesai" ? <Check className="h-3.5 w-3.5" /> : null} {next.label} {next.status === "proses" ? <ArrowRight className="h-3.5 w-3.5" /> : null}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="mt-2 flex gap-2">
+          <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+            <FileText className="h-3.5 w-3.5" /> Buat Invoice
+          </Link>
+          <button type="button" onClick={() => setEditing(w)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+            <Pencil className="h-3.5 w-3.5" /> Edit
+          </button>
+          <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 px-2.5 py-2 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Shell>
-      <PageTitle title="Pekerjaan" subtitle="Pekerjaan harian GTG Computer, dikelompokkan per hari."
-        action={<Btn onClick={() => setEditing({ work_date: todayISO(), status: "selesai", job_type: JOB_TYPES[0] })}><Plus className="h-4 w-4" /> Catat Pekerjaan</Btn>} />
+      <PageTitle title="Pekerjaan" subtitle="Papan proses kerja: Menunggu → Proses → Selesai. Geser kartu atau pakai tombol pindah status."
+        action={<Btn onClick={() => setEditing({ work_date: todayISO(), status: "menunggu", job_type: JOB_TYPES[0] })}><Plus className="h-4 w-4" /> Pekerjaan Baru</Btn>} />
       {completed && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:bg-emerald-950/40">
           <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
             Jadwal “{completed.title}” selesai dan catatan pekerjaan sudah tersimpan.
           </p>
@@ -146,76 +235,117 @@ function PekerjaanInner() {
               <FileText className="h-3.5 w-3.5" /> Buat Invoice
             </Link>
             <Link href="/jadwal"
-              className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100">
+              className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:text-emerald-200">
               Lihat Jadwal
             </Link>
           </span>
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
-      <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row">
-        <label className="relative min-w-0 flex-1">
+      <div className="glass sticky top-[4.25rem] z-30 mb-4 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark">
+        <label className="relative block min-w-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari pekerjaan, pelanggan, perangkat…" className={`${inputCls} pl-9`} />
         </label>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inputCls} sm:w-48`} aria-label="Filter status">
-          <option value="">Semua status</option>
-          <option value="selesai">Selesai</option>
-          <option value="proses">Proses</option>
-          <option value="menunggu">Menunggu</option>
-        </select>
+        {/* Tab status khusus HP */}
+        <div className="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800 lg:hidden" role="tablist" aria-label="Status pekerjaan">
+          {COLUMNS.map((c) => (
+            <button key={c.status} type="button" role="tab" aria-selected={tab === c.status}
+              onClick={() => setTab(c.status)}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-bold transition ${tab === c.status ? "bg-white text-navy-700 shadow-card dark:bg-slate-900 dark:text-slate-50" : "text-slate-500 dark:text-slate-400"}`}>
+              {c.label}
+              <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${c.pill}`}>{byStatus[c.status].length}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
-      {groups.length === 0 && <Card><Empty text="Tidak ada catatan pekerjaan yang cocok." /></Card>}
-      <div className="space-y-5">
-        {groups.map(([date, rows]) => (
-          <Card key={date}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-slate-100 dark:border-slate-800 px-4 py-3 sm:px-5">
-              <h2 className="font-extrabold text-navy-700 dark:text-slate-50">{groupLabel(date)}</h2>
-              <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">{formatDateId(date)} · {rows.length} pekerjaan · {formatRp(rows.reduce((s, w) => s + w.total, 0))}</span>
-            </div>
-            <CardBody className="grid gap-3 md:grid-cols-2">
-              {rows.map((w) => (
-                <div key={w.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
-                  <div className="min-w-0">
-                    <p className="break-words font-semibold leading-snug text-slate-800 dark:text-slate-100">{w.description}</p>
-                    <p className="mt-1 break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
-                      {w.payment_method ? ` · ${w.payment_method}` : ""}
-                    </p>
-                    {w.notes && <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
-                    <StatusBadge status={w.status} />
-                    <div className="shrink-0 text-right">
-                      <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
-                      <p className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600 sm:flex-none sm:px-4">
-                      <FileText className="h-3.5 w-3.5" /> Buat Invoice
-                    </Link>
-                    <button type="button" onClick={() => setEditing(w)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </button>
-                    <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 dark:border-red-900 px-2.5 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </CardBody>
-          </Card>
-        ))}
+      {filtered.length === 0 && <Card><Empty text="Tidak ada catatan pekerjaan yang cocok." /></Card>}
+
+      {/* Papan tiga kolom (desktop) / satu kolom tab terpilih (HP) */}
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        {COLUMNS.map((c) => {
+          const rows = byStatus[c.status];
+          const total = rows.reduce((s, w) => s + w.total, 0);
+          return (
+            <section key={c.status} aria-label={`Kolom ${c.label}`}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropCol(c.status); }}
+              onDragLeave={() => setDropCol((v) => (v === c.status ? null : v))}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData("text/plain") || dragId;
+                const w = db.work.find((x) => x.id === id);
+                setDragId(null); setDropCol(null);
+                if (w) void move(w, c.status);
+              }}
+              className={`${tab === c.status ? "block" : "hidden"} min-w-0 rounded-3xl border border-slate-200/80 bg-slate-50/70 p-3 transition dark:border-slate-800 dark:bg-slate-900/50 lg:block ${dropCol === c.status && dragId ? `ring-2 ring-inset ${c.ring}` : ""}`}>
+              <div className="flex items-center justify-between gap-2 px-1 pb-3">
+                <h2 className={`flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide ${c.head}`}>
+                  {c.label}
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold normal-case tracking-normal ${c.pill}`}>{rows.length}</span>
+                </h2>
+                <button type="button" aria-label={`Tambah pekerjaan ${c.label}`}
+                  onClick={() => setEditing({ work_date: todayISO(), status: c.status, job_type: JOB_TYPES[0] })}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid min-h-[120px] content-start gap-3">
+                {rows.map(renderCard)}
+                {rows.length === 0 && (
+                  <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
+                    Tidak ada pekerjaan {c.label.toLowerCase()}.
+                  </p>
+                )}
+              </div>
+              {rows.length > 0 && (
+                <p className="px-1 pt-3 text-right text-xs font-semibold text-slate-400 dark:text-slate-500">
+                  Total {formatRp(total)}
+                </p>
+              )}
+            </section>
+          );
+        })}
       </div>
+
+      {/* Batal: di luar papan, tetap bisa dipulihkan */}
+      {byStatus.batal.length > 0 && (
+        <section aria-label="Pekerjaan batal" className="mt-5 rounded-3xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
+          <h2 className="flex items-center gap-2 px-1 pb-3 text-sm font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Batal
+            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-extrabold normal-case tracking-normal text-slate-600 dark:bg-slate-800 dark:text-slate-300">{byStatus.batal.length}</span>
+          </h2>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {byStatus.batal.map((w) => (
+              <div key={w.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-white p-4 opacity-75 dark:border-slate-800 dark:bg-slate-900">
+                <p className="break-words font-semibold leading-snug text-slate-600 line-through dark:text-slate-300">{w.description}</p>
+                <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">
+                  {clientName(w.client_id)} · {w.job_type} · {formatDateId(w.work_date)}
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button type="button" disabled={!!movingId} onClick={() => void move(w, "menunggu")}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+                    Pulihkan ke Menunggu
+                  </button>
+                  <button type="button" onClick={() => setEditing(w)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </button>
+                  <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 px-2.5 py-2 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {editing && (
-        <Modal title={scheduleId ? "Selesaikan Jadwal" : editing.id ? "Edit Pekerjaan" : "Catat Pekerjaan"} onClose={closeEditing}>
+        <Modal title={scheduleId ? "Selesaikan Jadwal" : editing.id ? "Edit Pekerjaan" : "Pekerjaan Baru"} onClose={closeEditing}>
           <form onSubmit={submit} className="space-y-4">
             {scheduleId && (
-              <p className="rounded-xl bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm font-semibold text-sky-800 dark:text-sky-200">
+              <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
                 Formulir terisi dari jadwal “{scheduleTitle}”. Setelah catatan disimpan, jadwal otomatis berstatus selesai dan terhubung ke catatan ini.
               </p>
             )}
@@ -224,8 +354,8 @@ function PekerjaanInner() {
                 <input type="date" required value={editing.work_date || todayISO()} onChange={(e) => setEditing({ ...editing, work_date: e.target.value })} className={inputCls} />
               </Field>
               <Field label="Status">
-                <select value={editing.status || "selesai"} onChange={(e) => setEditing({ ...editing, status: e.target.value as WorkStatus })} className={inputCls}>
-                  <option value="selesai">Selesai</option><option value="proses">Proses</option><option value="menunggu">Menunggu</option>
+                <select value={editing.status || "menunggu"} onChange={(e) => setEditing({ ...editing, status: e.target.value as WorkStatus })} className={inputCls}>
+                  {WORK_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
             </div>

@@ -83,7 +83,9 @@ create table if not exists public.work_records (
   job_type text not null default 'Lainnya',
   description text not null default '',
   device text,
-  status text not null default 'selesai' check (status in ('selesai', 'proses', 'menunggu')),
+  status text not null default 'menunggu' check (status in ('menunggu', 'proses', 'selesai', 'batal')),
+  started_at timestamptz,
+  completed_at timestamptz,
   service_fee numeric(14,0) not null default 0,
   parts_cost numeric(14,0) not null default 0,
   total numeric(14,0) generated always as (service_fee + parts_cost) stored,
@@ -93,6 +95,16 @@ create table if not exists public.work_records (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Papan proses kerja untuk database yang sudah ada (idempoten).
+alter table public.work_records add column if not exists started_at timestamptz;
+alter table public.work_records add column if not exists completed_at timestamptz;
+alter table public.work_records drop constraint if exists work_records_status_check;
+alter table public.work_records
+  add constraint work_records_status_check
+  check (status in ('menunggu', 'proses', 'selesai', 'batal'));
+create index if not exists work_records_status_idx
+  on public.work_records(status, work_date);
 
 -- ---------- Jadwal pekerjaan ----------
 create table if not exists public.schedules (

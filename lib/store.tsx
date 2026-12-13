@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord } from "./types";
+import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
@@ -28,6 +28,7 @@ interface Store {
   saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
+  setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
   createInvoice: (input: {
     client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
@@ -389,6 +390,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Kolom garansi per item/katalog mungkin belum ditambah (SQL belum
       // dijalankan): simpan tanpa garansi bila memang kosong; bila garansi
       // diisi, jangan diam-diam membuangnya — minta SQL dijalankan.
+      if (/started_at|completed_at/i.test(error.message)) {
+        const { started_at: _s, completed_at: _c2, ...rest } = row as Record<string, unknown>;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) { await reload(); return { ok: true }; }
+        return { ok: false, error: /check|constraint/i.test(retry.error.message) ? "Status Batal belum aktif di database. Jalankan SQL supabase/proses-kerja.sql di Supabase SQL Editor, lalu coba lagi." : retry.error.message };
+      }
       if (/warranty|column|schema cache|PGRST204|42703/i.test(error.message)) {
         const warranty = (row as { warranty?: string | null }).warranty;
         if (!warranty) {
@@ -398,6 +405,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: retry.error.message };
         }
         return { ok: false, error: "Kolom garansi (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi." };
+      }
+      if (/check|constraint/i.test(error.message) && table === "work_records") {
+        return { ok: false, error: "Status Batal belum aktif di database. Jalankan SQL supabase/proses-kerja.sql di Supabase SQL Editor, lalu coba lagi." };
       }
       return { ok: false, error: error.message };
     }
@@ -476,7 +486,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       job_type: w.job_type || existing?.job_type || "Lainnya",
       description: (w.description ?? existing?.description ?? "").trim(),
       device: w.device !== undefined ? w.device : existing?.device ?? null,
-      status: w.status || existing?.status || "selesai",
+      status: w.status || existing?.status || "menunggu",
+      started_at: (w.status || existing?.status) === "proses" || (w.status || existing?.status) === "selesai"
+        ? existing?.started_at || new Date().toISOString() : existing?.started_at ?? null,
+      completed_at: (w.status || existing?.status) === "selesai"
+        ? existing?.completed_at || new Date().toISOString() : null,
       service_fee: service, parts_cost: parts, total: service + parts,
       payment_method: w.payment_method !== undefined ? w.payment_method : existing?.payment_method ?? null,
       notes: w.notes !== undefined ? w.notes : existing?.notes ?? null,
@@ -491,6 +505,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteWork: Store["deleteWork"] = async (id) =>
     deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
+
+  const setWorkStatus: Store["setWorkStatus"] = async (id, status) => {
+    const existing = dbRef.current.work.find((x) => x.id === id);
+    if (!existing) return { ok: false, error: "Pekerjaan tidak ditemukan." };
+    const now = new Date().toISOString();
+    const patch: Partial<WorkRecord> = {
+      status,
+      started_at: status === "proses" || status === "selesai" ? existing.started_at || now : existing.started_at ?? null,
+      completed_at: status === "selesai" ? existing.completed_at || now : null,
+    };
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, work: dbRef.current.work.map((x) => x.id === id ? { ...x, ...patch } : x) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    let res = await sb.from("work_records").update(patch).eq("id", id);
+    if (res.error && /started_at|completed_at/i.test(res.error.message)) {
+      // Kolom waktu belum ada: status tetap bisa diubah.
+      res = await sb.from("work_records").update({ status }).eq("id", id);
+    }
+    if (res.error) {
+      return { ok: false, error: /check|constraint/i.test(res.error.message)
+        ? "Status Batal belum aktif di database. Jalankan SQL supabase/proses-kerja.sql di Supabase SQL Editor, lalu coba lagi."
+        : res.error.message };
+    }
+    await reload();
+    return { ok: true };
+  };
 
   const createInvoice: Store["createInvoice"] = async (input) => {
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
@@ -1157,7 +1200,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => ({
     ready, isDemo, user, db, schedulesError, rabsError, login, register, logout, reload,
-    saveClient, saveProduct, saveWork, deleteWork, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    saveClient, saveProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps

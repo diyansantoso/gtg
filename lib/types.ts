@@ -1,5 +1,13 @@
 export type Role = "admin" | "teknisi";
-export type WorkStatus = "selesai" | "proses" | "menunggu";
+export type WorkStatus = "menunggu" | "proses" | "selesai" | "batal";
+export const WORK_STATUS_OPTIONS: Array<{ value: WorkStatus; label: string }> = [
+  { value: "menunggu", label: "Menunggu" },
+  { value: "proses", label: "Proses" },
+  { value: "selesai", label: "Selesai" },
+  { value: "batal", label: "Batal" },
+];
+/** Urutan tampil: yang masih harus dikerjakan di atas. */
+export const WORK_STATUS_ORDER: Record<WorkStatus, number> = { proses: 0, menunggu: 1, selesai: 2, batal: 3 };
 export type InvoiceStatus = "belum_lunas" | "dp" | "lunas" | "batal";
 export type Paper = "A4" | "A5";
 export type ScheduleStatus = "terjadwal" | "selesai" | "batal";
@@ -17,7 +25,9 @@ export const RAB_GROUP_LABEL: Record<RabGroup, string> = {
 export interface Profile { id: string; name: string; email: string; role: Role; is_active: boolean; created_at: string; }
 export interface Client { id: string; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
 export interface Product { id: string; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
-export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string; }
+export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
+  /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */
+  started_at?: string | null; completed_at?: string | null; }
 export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (kolom opsional: database
    * lama sebelum SQL tanda-tangan-pin dijalankan belum punya kolom ini). */
