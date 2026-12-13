@@ -50,7 +50,9 @@ export default function NotaDetailPage() {
   const sum = invoiceSummary(db, inv);
   const client = db.clients.find((c) => c.id === inv.client_id) || null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/invoice/${inv.share_token}` : `/invoice/${inv.share_token}`;
-  const waText = encodeURIComponent(`Halo ${client?.name || ""}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} (status: ${sum.status === "lunas" ? "Lunas" : sum.status === "dp" ? `DP, sisa ${formatRp(sum.remaining)}` : "Belum Lunas"}). Lihat invoice: ${shareUrl}` +
+  const waText = encodeURIComponent((sum.status === "lunas"
+    ? `Halo ${client?.name || ""}, pembayaran invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} sudah kami terima. Terima kasih.\n\nLihat invoice: ${shareUrl}`
+    : `Halo ${client?.name || ""}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)}${inv.due_date ? `, jatuh tempo ${formatDateId(inv.due_date)}` : ""}.\n\nLihat invoice: ${shareUrl}`) +
     (inv.sign_pin && !inv.signed_at
       ? `\n\nUntuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: ${inv.sign_pin}`
       : ""));
