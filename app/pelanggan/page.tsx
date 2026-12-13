@@ -5,9 +5,12 @@ import Link from "next/link";
 import { Pencil, Plus, Search, UserX, UserCheck } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
+import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { invoiceSummary, useStore } from "../../lib/store";
 import type { Client } from "../../lib/types";
-import { formatRp } from "../../lib/utils";
+import { cx, formatRp } from "../../lib/utils";
+
+type Row = { c: Client; workCount: number; invoiceCount: number; remaining: number };
 
 export default function PelangganPage() {
   const { db, saveClient } = useStore();
@@ -16,8 +19,9 @@ export default function PelangganPage() {
   const [editing, setEditing] = useState<Partial<Client> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [viewMode, setViewMode] = useViewMode("pelanggan");
 
-  const rows = useMemo(() => db.clients
+  const rows = useMemo<Row[]>(() => db.clients
     .filter((c) => showInactive || c.is_active)
     .filter((c) => {
       const q = search.trim().toLowerCase();
@@ -42,6 +46,37 @@ export default function PelangganPage() {
     else setError(res.error || "Gagal menyimpan.");
   }
 
+  const actions = (c: Client, compact = false) => (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} title="Edit"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+        <Pencil className="h-3.5 w-3.5" />{!compact && " Edit"}
+      </button>
+      <button type="button" onClick={() => void saveClient({ ...c, is_active: !c.is_active })}
+        aria-label={`${c.is_active ? "Nonaktifkan" : "Aktifkan"} ${c.name}`} title={c.is_active ? "Nonaktifkan" : "Aktifkan"}
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+        {c.is_active ? <><UserX className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><UserCheck className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+      </button>
+    </div>
+  );
+
+  const clientCard = ({ c, workCount, invoiceCount, remaining }: Row, big: boolean) => (
+    <div key={c.id} className={cx("min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70", big ? "p-6" : "p-4")}>
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Link href={`/pelanggan/${c.id}`} className={cx("min-w-0 break-words font-bold text-navy-700 hover:underline dark:text-slate-50", big && "text-lg")}>{c.name}</Link>
+          {!c.is_active && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Nonaktif</span>}
+        </p>
+        <p className={cx("mt-0.5 truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
+        <p className={cx("text-slate-400 dark:text-slate-500", big ? "text-sm" : "text-xs")}>{workCount} pekerjaan · {invoiceCount} invoice</p>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
+        {remaining > 0 && <span className="mr-auto whitespace-nowrap text-sm font-bold text-red-600 dark:text-red-400">sisa {formatRp(remaining)}</span>}
+        {actions(c)}
+      </div>
+    </div>
+  );
+
   return (
     <Shell>
       <PageTitle title="Pelanggan" subtitle="Data pelanggan GTG Computer beserta riwayat dan sisa tagihannya."
@@ -51,38 +86,66 @@ export default function PelangganPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / WhatsApp / alamat…" className={`${inputCls} pl-9`} />
         </label>
-        <label className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-          <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4" />
-          Tampilkan nonaktif
-        </label>
+        <div className="flex items-center gap-2">
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300 sm:flex-none">
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4" />
+            Tampilkan nonaktif
+          </label>
+          <ViewModePicker mode={viewMode} onChange={setViewMode} label="Pelanggan" />
+        </div>
       </div>
-      <Card>
-        <CardBody className="grid gap-3 md:grid-cols-2">
+
+      {(viewMode === "kartu" || viewMode === "kartu-besar") && (
+        <Card><CardBody className={cx("grid gap-3", viewMode === "kartu" ? "md:grid-cols-2" : "lg:grid-cols-2")}>
+          {rows.map((r) => clientCard(r, viewMode === "kartu-besar"))}
+          {rows.length === 0 && <Empty text="Tidak ada pelanggan yang cocok." />}
+        </CardBody></Card>
+      )}
+      {viewMode === "daftar" && (
+        <Card><CardBody className="divide-y divide-slate-100 !p-0 dark:divide-slate-800">
           {rows.map(({ c, workCount, invoiceCount, remaining }) => (
-            <div key={c.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Link href={`/pelanggan/${c.id}`} className="min-w-0 break-words font-bold text-navy-700 dark:text-slate-50 hover:underline">{c.name}</Link>
-                  {!c.is_active && <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">Nonaktif</span>}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
-                <p className="text-xs text-slate-400 dark:text-slate-500">{workCount} pekerjaan · {invoiceCount} invoice</p>
+            <div key={c.id} className="flex min-w-0 items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <Link href={`/pelanggan/${c.id}`} className="block truncate font-bold text-navy-700 hover:underline dark:text-slate-50">{c.name}{!c.is_active ? " · Nonaktif" : ""}</Link>
+                <p className="truncate text-xs text-slate-500 dark:text-slate-400">{c.whatsapp || "-"} · {workCount} pekerjaan · {invoiceCount} invoice</p>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
-                {remaining > 0 && <span className="mr-auto whitespace-nowrap text-sm font-bold text-red-600 dark:text-red-400">sisa {formatRp(remaining)}</span>}
-                <button type="button" onClick={() => setEditing(c)} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                  <Pencil className="h-3.5 w-3.5" /> Edit
-                </button>
-                <button type="button" onClick={() => void saveClient({ ...c, is_active: !c.is_active })}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                  {c.is_active ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
-                </button>
-              </div>
+              {remaining > 0 && <p className="shrink-0 whitespace-nowrap text-sm font-bold text-red-600 dark:text-red-400">sisa {formatRp(remaining)}</p>}
+              <div className="shrink-0">{actions(c, true)}</div>
             </div>
           ))}
           {rows.length === 0 && <Empty text="Tidak ada pelanggan yang cocok." />}
-        </CardBody>
-      </Card>
+        </CardBody></Card>
+      )}
+      {viewMode === "tabel" && (
+        <Card><div className="overflow-x-hidden">
+          <table className="w-full table-fixed text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
+                <th className="w-[34%] px-3 py-3 font-extrabold sm:px-4">Pelanggan</th>
+                <th className="hidden w-[20%] px-3 py-3 font-extrabold md:table-cell">WhatsApp</th>
+                <th className="w-[20%] px-2 py-3 font-extrabold sm:px-3">Riwayat</th>
+                <th className="w-[20%] px-2 py-3 text-right font-extrabold sm:px-3">Sisa</th>
+                <th className="w-[104px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {rows.map(({ c, workCount, invoiceCount, remaining }) => (
+                <tr key={c.id} className="align-middle">
+                  <td className="min-w-0 px-3 py-3 sm:px-4">
+                    <Link href={`/pelanggan/${c.id}`} className="block break-words font-bold leading-snug text-navy-700 hover:underline dark:text-slate-50">{c.name}</Link>
+                    <span className="block break-words text-xs text-slate-500 dark:text-slate-400">{!c.is_active ? "Nonaktif · " : ""}<span className="md:hidden">{c.whatsapp || "-"}</span></span>
+                  </td>
+                  <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{c.whatsapp || "-"}</td>
+                  <td className="break-words px-2 py-3 text-slate-600 dark:text-slate-300 sm:px-3">{workCount} kerja · {invoiceCount} inv</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right font-bold text-red-600 dark:text-red-400 sm:px-3">{remaining > 0 ? formatRp(remaining) : "-"}</td>
+                  <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{actions(c, true)}</div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length === 0 && <Empty text="Tidak ada pelanggan yang cocok." />}
+        </div></Card>
+      )}
 
       {editing && (
         <Modal title={editing.id ? "Edit Pelanggan" : "Tambah Pelanggan"} onClose={() => setEditing(null)}>

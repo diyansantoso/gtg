@@ -5,21 +5,61 @@ import Link from "next/link";
 import { Pencil, Plus, Search } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
+import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { invoiceSummary, useStore } from "../../lib/store";
-import { formatDateId, formatRp, invoiceNoLabel } from "../../lib/utils";
+import type { Invoice } from "../../lib/types";
+import { cx, formatDateId, formatRp, invoiceNoLabel } from "../../lib/utils";
+
+type Row = { inv: Invoice; sum: ReturnType<typeof invoiceSummary> };
 
 export default function NotaPage() {
   const { db } = useStore();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [viewMode, setViewMode] = useViewMode("invoice");
   const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
-  const rows = useMemo(() => db.invoices
+  const rows = useMemo<Row[]>(() => db.invoices
     .map((inv) => ({ inv, sum: invoiceSummary(db, inv) }))
     .filter(({ inv, sum }) => {
       if (status && sum.status !== status) return false;
       const q = search.trim().toLowerCase();
       return !q || [invoiceNoLabel(inv.no), String(inv.no), clientName(inv.client_id)].join(" ").toLowerCase().includes(q);
     }), [db, search, status]);
+
+  const editAction = ({ inv, sum }: Row, compact = false) => sum.status !== "batal" ? (
+    <Link href={`/invoice/edit/${inv.id}`} aria-label={`Edit invoice ${invoiceNoLabel(inv.no)}`} title="Edit invoice"
+      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
+      <Pencil className="h-4 w-4" />{!compact && " Edit"}
+    </Link>
+  ) : (
+    <span title="Aktifkan invoice dulu untuk mengedit" aria-label={`Invoice ${invoiceNoLabel(inv.no)} batal, aktifkan dulu untuk mengedit`}
+      className="inline-flex min-h-[44px] shrink-0 cursor-not-allowed items-center gap-1.5 rounded-2xl border border-slate-200 px-3.5 py-2 text-sm font-bold text-slate-400 opacity-60 dark:border-slate-700 dark:text-slate-500">
+      <Pencil className="h-4 w-4" />{!compact && " Edit"}
+    </span>
+  );
+
+  const invoiceCard = (row: Row, big: boolean) => {
+    const { inv, sum } = row;
+    return (
+      <div key={inv.id} className={cx("min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70", big ? "p-6" : "p-4")}>
+        <div className="flex items-start justify-between gap-3">
+          <Link href={`/invoice/detail/${inv.id}`} className="min-w-0 flex-1 hover:opacity-80">
+            <p className={cx("font-mono font-extrabold text-navy-700 dark:text-slate-50", big && "text-lg")}>{invoiceNoLabel(inv.no)}</p>
+            <p className={cx("mt-0.5 truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{clientName(inv.client_id)}</p>
+            <p className={cx("truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{formatDateId(inv.issue_date)}{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
+          </Link>
+          {editAction(row)}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
+          <StatusBadge status={sum.status} />
+          <div className="shrink-0 text-right">
+            <p className={cx("whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50", big && "text-xl")}>{formatRp(sum.total)}</p>
+            {sum.remaining > 0 && sum.status !== "batal" && <p className="whitespace-nowrap text-xs font-semibold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</p>}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <Shell>
@@ -30,46 +70,80 @@ export default function NotaPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nomor invoice / pelanggan…" className={`${inputCls} pl-9`} />
         </label>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} sm:w-48`} aria-label="Filter status">
-          <option value="">Semua status</option>
-          <option value="lunas">Lunas</option><option value="dp">DP</option>
-          <option value="belum_lunas">Belum Lunas</option><option value="batal">Batal</option>
-        </select>
+        <div className="flex items-center gap-2">
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} min-w-0 flex-1 sm:w-48 sm:flex-none`} aria-label="Filter status">
+            <option value="">Semua status</option>
+            <option value="lunas">Lunas</option><option value="dp">DP</option>
+            <option value="belum_lunas">Belum Lunas</option><option value="batal">Batal</option>
+          </select>
+          <ViewModePicker mode={viewMode} onChange={setViewMode} label="Invoice" />
+        </div>
       </div>
-      <Card>
-        <CardBody className="grid gap-3 md:grid-cols-2">
-          {rows.map(({ inv, sum }) => (
-            <div key={inv.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
-              <div className="flex items-start justify-between gap-3">
+
+      {(viewMode === "kartu" || viewMode === "kartu-besar") && (
+        <Card><CardBody className={cx("grid gap-3", viewMode === "kartu" ? "md:grid-cols-2" : "lg:grid-cols-2")}>
+          {rows.map((r) => invoiceCard(r, viewMode === "kartu-besar"))}
+          {rows.length === 0 && <Empty text="Tidak ada invoice yang cocok." />}
+        </CardBody></Card>
+      )}
+      {viewMode === "daftar" && (
+        <Card><CardBody className="divide-y divide-slate-100 !p-0 dark:divide-slate-800">
+          {rows.map((row) => {
+            const { inv, sum } = row;
+            return (
+              <div key={inv.id} className="flex min-w-0 items-center gap-3 px-4 py-3">
                 <Link href={`/invoice/detail/${inv.id}`} className="min-w-0 flex-1 hover:opacity-80">
-                  <p className="font-mono font-extrabold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)}</p>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{formatDateId(inv.issue_date)}{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
+                  <p className="truncate font-mono font-extrabold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · {formatDateId(inv.issue_date)}</p>
                 </Link>
-                {sum.status !== "batal" ? (
-                  <Link href={`/invoice/edit/${inv.id}`} aria-label={`Edit invoice ${invoiceNoLabel(inv.no)}`} title="Edit invoice"
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-sm font-bold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <Pencil className="h-4 w-4" /> Edit
-                  </Link>
-                ) : (
-                  <span title="Aktifkan invoice dulu untuk mengedit" aria-label={`Invoice ${invoiceNoLabel(inv.no)} batal, aktifkan dulu untuk mengedit`}
-                    className="inline-flex min-h-[44px] shrink-0 cursor-not-allowed items-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm font-bold text-slate-400 dark:text-slate-500 opacity-60">
-                    <Pencil className="h-4 w-4" /> Edit
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
-                <StatusBadge status={sum.status} />
+                <span className="hidden shrink-0 sm:block"><StatusBadge status={sum.status} /></span>
                 <div className="shrink-0 text-right">
-                  <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</p>
+                  <p className="whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</p>
                   {sum.remaining > 0 && sum.status !== "batal" && <p className="whitespace-nowrap text-xs font-semibold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</p>}
                 </div>
+                {editAction(row, true)}
               </div>
-            </div>
-          ))}
+            );
+          })}
           {rows.length === 0 && <Empty text="Tidak ada invoice yang cocok." />}
-        </CardBody>
-      </Card>
+        </CardBody></Card>
+      )}
+      {viewMode === "tabel" && (
+        <Card><div className="overflow-x-hidden">
+          <table className="w-full table-fixed text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
+                <th className="w-[30%] px-3 py-3 font-extrabold sm:px-4">Invoice</th>
+                <th className="hidden w-[20%] px-3 py-3 font-extrabold md:table-cell">Pelanggan</th>
+                <th className="w-[22%] px-2 py-3 font-extrabold sm:px-3">Status</th>
+                <th className="w-[24%] px-2 py-3 text-right font-extrabold sm:px-3">Total</th>
+                <th className="w-[60px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {rows.map((row) => {
+                const { inv, sum } = row;
+                return (
+                  <tr key={inv.id} className="align-middle">
+                    <td className="min-w-0 px-3 py-3 sm:px-4">
+                      <Link href={`/invoice/detail/${inv.id}`} className="block break-words font-mono font-extrabold leading-snug text-navy-700 hover:underline dark:text-slate-50">{invoiceNoLabel(inv.no)}</Link>
+                      <span className="block break-words text-xs text-slate-500 dark:text-slate-400">{formatDateId(inv.issue_date)}<span className="md:hidden"> · {clientName(inv.client_id)}</span></span>
+                    </td>
+                    <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(inv.client_id)}</td>
+                    <td className="px-2 py-3 sm:px-3"><StatusBadge status={sum.status} /></td>
+                    <td className="px-2 py-3 text-right sm:px-3">
+                      <span className="block whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</span>
+                      {sum.remaining > 0 && sum.status !== "batal" && <span className="block whitespace-nowrap text-xs font-semibold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</span>}
+                    </td>
+                    <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(row, true)}</div></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {rows.length === 0 && <Empty text="Tidak ada invoice yang cocok." />}
+        </div></Card>
+      )}
     </Shell>
   );
 }
