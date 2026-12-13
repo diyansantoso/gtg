@@ -170,7 +170,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                           </table>
                           {(data.status === "lunas" || (data.total > 0 && data.remaining <= 0)) && (
                             <div aria-hidden="true"
-                              className="pointer-events-none absolute left-1/2 top-[48%] z-10 -translate-x-1/2 -translate-y-1/2 -rotate-12 select-none rounded-lg border-4 border-double border-[#16a34a] px-3 py-0.5 text-xl font-black uppercase tracking-[2px] text-[#16a34a] opacity-85"
+                              className="pointer-events-none absolute left-1/2 top-[48%] z-10 -translate-x-1/2 -translate-y-1/2 -rotate-12 select-none rounded-lg border-4 border-double border-[#16a34a] px-4 py-1 text-2xl font-black uppercase tracking-[3px] text-[#16a34a] opacity-85"
                               style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
                               Lunas
                             </div>
