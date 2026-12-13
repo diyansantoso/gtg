@@ -264,19 +264,19 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                           <p className="font-extrabold underline underline-offset-[3px] text-navy-700">( {data.clientName} )</p>
                           <p className="mt-0.5 text-xs text-slate-500">Tanda tangan &amp; nama terang</p>
                         </div>
-                        <div className="relative flex w-[230px] flex-col items-end text-right">
+                        <div className="relative flex w-[230px] flex-col items-center text-center">
                           <p className="mb-1 leading-5 text-slate-500">
                             Canggu, {formatDateId(data.issueDate)}<br />Hormat kami.
                           </p>
-                          <div className="relative flex h-[76px] items-center justify-end self-end">
+                          <div className="relative flex h-[76px] items-center justify-center self-center">
                             {stamp.enabled && (
                               <div className="pointer-events-none" aria-hidden="true">
                                 <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={84} />
                               </div>
                             )}
                           </div>
-                          <p className="self-end font-extrabold underline underline-offset-[3px] text-navy-700">Diyan Santoso</p>
-                          <p className="mt-0.5 self-end text-xs text-slate-500">GTG COMPUTER</p>
+                          <p className="self-center font-extrabold underline underline-offset-[3px] text-navy-700">Diyan Santoso</p>
+                          <p className="mt-0.5 self-center text-xs text-slate-500">GTG COMPUTER</p>
                         </div>
                       </div>
                     </div>
