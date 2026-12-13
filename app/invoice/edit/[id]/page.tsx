@@ -61,7 +61,7 @@ export default function NotaEditPage() {
           discount: inv.discount,
           notes: inv.notes || "",
           items: sum.items.map((i) => ({
-            product_id: i.product_id, description: i.description, detail: i.detail,
+            product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty ?? null,
             qty: i.qty, unit_price: i.unit_price,
           })),
         }}

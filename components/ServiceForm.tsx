@@ -85,7 +85,11 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
       <Field label="Deskripsi / detail (tampil di invoice)">
         <textarea rows={3} value={form.description || ""}
           onChange={(e) => setForm({ ...form, description: e.target.value || null })}
-          className={inputCls} placeholder="cth. Pengecekan DVR, kamera, dan kabel. Garansi servis 7 hari." />
+          className={inputCls} placeholder="cth. Pengecekan DVR, kamera, dan kabel." />
+      </Field>
+      <Field label="Garansi (opsional)">
+        <input value={form.warranty || ""} onChange={(e) => setForm({ ...form, warranty: e.target.value || null })} className={inputCls}
+          placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
       </Field>
 
       {duplicate && (

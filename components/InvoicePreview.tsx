@@ -4,7 +4,7 @@ import {
   DOCUMENT_TITLE_DEFAULT,
   type Invoice, type InvoiceItem, type Paper, type Settings,
 } from "../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang } from "../lib/utils";
+import { formatDateId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { Stamp, stampFromSettings } from "./Stamp";
 import { DocumentKop } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
@@ -12,7 +12,7 @@ import { SheetStack, paginateItems } from "./SheetStack";
 export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
   notes: string | null; clientName: string; clientAddress?: string | null; clientWhatsapp?: string | null;
-  items: Array<Pick<InvoiceItem, "description" | "detail" | "qty" | "unit_price" | "subtotal">>;
+  items: Array<Pick<InvoiceItem, "description" | "detail" | "warranty" | "qty" | "unit_price" | "subtotal">>;
   total: number; paid: number; remaining: number;
 }
 
@@ -48,7 +48,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   const docTitle = (settings.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
   const itemsTotal = data.items.reduce((s, i) => s + i.subtotal, 0);
   // Cadangan penutup 11: terbilang/total + ketentuan + tanda tangan.
-  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? 0.45 : 0), 20, 28, 11);
+  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? 0.45 : 0) + (i.warranty ? 0.4 : 0), 20, 28, 11);
 
   const terms: string[] = [
     data.dueDate
@@ -57,7 +57,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     settings.bank_info
       ? `Pembayaran transfer ke: ${settings.bank_info.replace(/\s*\n\s*/g, " · ")}. Konfirmasi bukti transfer melalui WhatsApp.`
       : "Konfirmasi pembayaran melalui WhatsApp setelah transfer dilakukan.",
-    "Garansi hasil pengerjaan 7 hari sejak pekerjaan selesai. Perangkat mengikuti garansi distributor/resmi masing-masing.",
+    WARRANTY_TERMS,
   ];
 
   return (
@@ -118,6 +118,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                           <td className="px-3 py-2.5">
                             <span className="font-semibold">{i.description}</span>
                             {i.detail && <span className="block text-xs text-slate-500">{i.detail}</span>}
+                            {i.warranty && <span className="block text-xs font-semibold text-slate-600">{i.warranty}</span>}
                           </td>
                           <td className="px-3 py-2.5 text-center">{i.qty}</td>
                           <td className="px-3 py-2.5 text-center">unit</td>

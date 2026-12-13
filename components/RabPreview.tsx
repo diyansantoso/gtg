@@ -1,7 +1,7 @@
 "use client";
 
 import { RAB_GROUP_LABEL, type RabGroup, type Settings } from "../lib/types";
-import { formatDateId, formatRp, rabNoLabel, terbilang } from "../lib/utils";
+import { formatDateId, formatRp, rabNoLabel, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { DocumentKop } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
@@ -10,6 +10,7 @@ export interface RabViewItem {
   group_name: RabGroup;
   description: string;
   detail: string | null;
+  warranty?: string | null;
   volume: number;
   unit: string;
   unit_price: number;
@@ -57,7 +58,7 @@ function buildRows(items: RabViewItem[]): Row[] {
     rows.push({ kind: "group", group, continued: false, height: 0.8 });
     for (const item of groupItems) {
       number += 1;
-      rows.push({ kind: "item", item, number, height: 1 + (item.detail ? 0.45 : 0) });
+      rows.push({ kind: "item", item, number, height: 1 + (item.detail ? 0.45 : 0) + (item.warranty ? 0.4 : 0) });
     }
     rows.push({
       kind: "subtotal", group,
@@ -91,7 +92,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
       ? `Pembayaran: DP ${formatRp(totals.dp)} sebelum pengerjaan, sisa ${formatRp(totals.remaining)} setelah pekerjaan selesai dan diuji bersama.`
       : "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
     "Pengerjaan dimulai setelah penawaran disetujui dan jadwal disepakati. Estimasi waktu disampaikan sebelum mulai.",
-    "Garansi hasil pengerjaan 7 hari sejak pekerjaan selesai. Perangkat mengikuti garansi distributor/resmi masing-masing.",
+    WARRANTY_TERMS,
     "Pekerjaan atau perangkat di luar rincian RAB ini dihitung terpisah dan dikonfirmasi terlebih dahulu sebelum dikerjakan.",
   ];
 
@@ -196,6 +197,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                             <td className="px-3 py-2.5">
                               <span className="font-semibold">{i.description}</span>
                               {i.detail && <span className="block text-xs text-slate-500">{i.detail}</span>}
+                              {i.warranty && <span className="block text-xs font-semibold text-slate-600">{i.warranty}</span>}
                             </td>
                             <td className="px-3 py-2.5 text-center">{i.volume}</td>
                             <td className="px-3 py-2.5 text-center">{i.unit}</td>

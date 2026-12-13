@@ -121,6 +121,30 @@ export function terbilang(n: number): string {
   const teks = sebut(v).replace(/\s+/g, " ").trim();
   return teks.charAt(0).toUpperCase() + teks.slice(1) + " rupiah";
 }
+/** Redaksi garansi bersyarat: tidak ada janji garansi global.
+ * Garansi hanya berlaku bila tertulis per item. */
+export const WARRANTY_TERMS =
+  "Garansi berlaku sesuai ketentuan pada masing-masing barang dan jasa yang tercantum. Barang mengikuti garansi distributor/resmi, jasa mengikuti ketentuan yang disepakati sebelum pengerjaan.";
+
+/** Pisahkan kalimat garansi dari detail katalog lama, mis.
+ * "SSD SATA 256GB. Garansi distributor 1 tahun." ->
+ * detail "SSD SATA 256GB." + warranty "Garansi distributor 1 tahun".
+ * Bila field garansi katalog sudah ada, field itu yang dipakai. */
+export function splitWarranty(
+  detail: string | null | undefined,
+  warranty?: string | null
+): { detail: string | null; warranty: string | null } {
+  const w = (warranty || "").trim();
+  const text = (detail || "").trim();
+  if (!text) return { detail: null, warranty: w || null };
+  const sentences = text.split(/(?<=\.)\s+/).map((x) => x.trim()).filter(Boolean);
+  const idx = sentences.findIndex((x) => /garansi/i.test(x));
+  if (idx === -1) return { detail: text, warranty: w || null };
+  const found = sentences[idx].replace(/\.+$/, "").trim();
+  const rest = sentences.filter((_, i) => i !== idx).join(" ").trim();
+  return { detail: rest || null, warranty: w || found || null };
+}
+
 export function waNumber(raw: string | null | undefined): string {
   let n = String(raw || "").replace(/[^\d]/g, "");
   if (n.startsWith("0")) n = "62" + n.slice(1);

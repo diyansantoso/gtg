@@ -37,6 +37,7 @@ create table if not exists public.rab_items (
     check (group_name in ('perangkat', 'jasa', 'lain')),
   description text not null default '',
   detail text,
+  warranty text,
   volume numeric(12,2) not null default 1,
   unit text not null default 'unit',
   unit_price numeric(14,0) not null default 0,
@@ -44,6 +45,7 @@ create table if not exists public.rab_items (
   created_at timestamptz not null default now()
 );
 create index if not exists rab_items_rab_idx on public.rab_items(rab_id);
+alter table public.rab_items add column if not exists warranty text;
 
 -- updated_at otomatis (fungsi set_updated_at sudah ada dari skema utama)
 drop trigger if exists trg_rabs_updated on public.rabs;
@@ -91,6 +93,7 @@ begin
            'group_name', group_name,
            'description', description,
            'detail', detail,
+           'warranty', warranty,
            'volume', volume,
            'unit', unit,
            'unit_price', unit_price,

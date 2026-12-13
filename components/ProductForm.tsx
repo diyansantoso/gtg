@@ -67,8 +67,12 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
           <Field label="Stok minimum"><input inputMode="numeric" value={form.min_stock ?? ""} onChange={(e) => setForm({ ...form, min_stock: parseNum(e.target.value) })} className={inputCls} /></Field>
         </div>
       )}
-      <Field label="Deskripsi / detail (spesifikasi, garansi)">
+      <Field label="Deskripsi / detail (spesifikasi)">
         <textarea rows={3} value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value || null })} className={inputCls} />
+      </Field>
+      <Field label="Garansi (opsional)">
+        <input value={form.warranty || ""} onChange={(e) => setForm({ ...form, warranty: e.target.value || null })} className={inputCls}
+          placeholder="cth. Garansi distributor 1 tahun — kosong = tidak bergaransi" />
       </Field>
       <ErrorBox text={error} />
       <div className="flex gap-2">

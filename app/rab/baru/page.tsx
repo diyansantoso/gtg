@@ -22,8 +22,8 @@ export default function RabBaruPage() {
           clientId: "", title: "", issueDate: today, validUntil: addDaysISO(today, 14),
           discount: 0, taxPercent: 0, dpAmount: 0, status: "draft", notes: "",
           items: [
-            { product_id: null, group_name: "perangkat", description: "", detail: null, volume: 1, unit: "unit", unit_price: 0 },
-            { product_id: null, group_name: "jasa", description: "", detail: null, volume: 1, unit: "paket", unit_price: 0 },
+            { product_id: null, group_name: "perangkat", description: "", detail: null, warranty: null, volume: 1, unit: "unit", unit_price: 0 },
+            { product_id: null, group_name: "jasa", description: "", detail: null, warranty: null, volume: 1, unit: "paket", unit_price: 0 },
           ],
         }}
         onSubmit={async (values) => {

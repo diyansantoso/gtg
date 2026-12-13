@@ -29,7 +29,7 @@ export default function RabEditPage() {
           dpAmount: rab.dp_amount, status: rab.status, notes: rab.notes || "",
           items: items.map((i) => ({
             product_id: i.product_id, group_name: i.group_name, description: i.description,
-            detail: i.detail, volume: i.volume, unit: i.unit, unit_price: i.unit_price,
+            detail: i.detail, warranty: i.warranty ?? null, volume: i.volume, unit: i.unit, unit_price: i.unit_price,
           })),
         }}
         onSubmit={async (values) => {

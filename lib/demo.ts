@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whatsapp: "0856-1630-990",
   phone: "085738127969",
   email: "admin@gtgcomputer.my.id",
-  invoice_footer: "Terima kasih atas kepercayaan Anda. Garansi servis 7 hari sejak tanggal invoice.",
+  invoice_footer: "Terima kasih atas kepercayaan Anda.",
   bank_info: "",
   default_paper: "A5",
   document_title: "INVOICE",
@@ -35,12 +35,12 @@ export function seedDB(): DB {
     { id: "c-villa", name: "Villa Contoh Canggu", whatsapp: "081200000003", address: "Canggu, Badung", notes: "Pengecekan CCTV berkala", is_active: true, created_at: now },
     { id: "c-ayu", name: "Ayu Lestari (contoh)", whatsapp: "081200000004", address: "Kerobokan, Badung", notes: null, is_active: true, created_at: now },
   ];
-  const prod = (id: string, name: string, sku: string, category: string, sell: number, cost: number, unit: string, track: boolean, stock: number, min: number, desc: string): Product =>
-    ({ id, name, sku, category, sell_price: sell, cost_price: cost, unit, track_stock: track, stock, min_stock: min, description: desc, is_active: true, created_at: now });
+  const prod = (id: string, name: string, sku: string, category: string, sell: number, cost: number, unit: string, track: boolean, stock: number, min: number, desc: string, warranty: string | null = null): Product =>
+    ({ id, name, sku, category, sell_price: sell, cost_price: cost, unit, track_stock: track, stock, min_stock: min, description: desc, warranty, is_active: true, created_at: now });
   const products: Product[] = [
-    prod("p-ram", "RAM Kingston 8GB DDR3L SODIMM", "RAM-K8-D3L", "Sparepart", 350000, 260000, "pcs", true, 4, 2, "SODIMM DDR3L 1600MHz untuk laptop. Garansi toko 30 hari."),
-    prod("p-ssd256", "SSD 256GB SATA", "SSD-256", "Sparepart", 450000, 340000, "pcs", true, 6, 2, "SSD SATA 2.5 inci 256GB. Garansi distributor 1 tahun."),
-    prod("p-ssd128", "SSD 128GB SATA", "SSD-128", "Sparepart", 300000, 220000, "pcs", true, 1, 2, "SSD SATA 2.5 inci 128GB. Garansi distributor 1 tahun."),
+    prod("p-ram", "RAM Kingston 8GB DDR3L SODIMM", "RAM-K8-D3L", "Sparepart", 350000, 260000, "pcs", true, 4, 2, "SODIMM DDR3L 1600MHz untuk laptop.", "Garansi toko 30 hari"),
+    prod("p-ssd256", "SSD 256GB SATA", "SSD-256", "Sparepart", 450000, 340000, "pcs", true, 6, 2, "SSD SATA 2.5 inci 256GB.", "Garansi distributor 1 tahun"),
+    prod("p-ssd128", "SSD 128GB SATA", "SSD-128", "Sparepart", 300000, 220000, "pcs", true, 1, 2, "SSD SATA 2.5 inci 128GB.", "Garansi distributor 1 tahun"),
     prod("p-mouse", "Mouse Wireless", "ACC-MOUSE", "Aksesori", 120000, 75000, "pcs", true, 10, 3, "Mouse wireless 2.4GHz, baterai AA."),
     prod("p-kb", "Keyboard USB", "ACC-KB", "Aksesori", 150000, 95000, "pcs", true, 5, 2, "Keyboard USB kabel, layout US."),
     prod("p-adaptor", "Adaptor Laptop Universal", "ACC-ADP", "Sparepart", 185000, 120000, "pcs", true, 3, 2, "Adaptor universal multi-connector 65W."),
@@ -54,7 +54,7 @@ export function seedDB(): DB {
     { id: "s3", name: "Instal Ulang Lengkap", price: 150000, description: "Windows + Office + backup/restore data + optimasi.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 3 },
     { id: "s4", name: "Add-on Software Design", price: 50000, description: "Tambahan instalasi software desain.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 4 },
     { id: "s5", name: "Home Service (> 6 km)", price: 25000, description: "Biaya kunjungan home service di atas 6 km.", category: "Service", unit: "kunjungan", is_active: true, sort_order: 5 },
-    { id: "s6", name: "Service CCTV", price: 250000, description: "Pengecekan DVR/NVR, kamera, kabel, dan hasil rekaman. Garansi servis 7 hari.", category: "CCTV", unit: "kunjungan", is_active: true, sort_order: 6 },
+    { id: "s6", name: "Service CCTV", price: 250000, description: "Pengecekan DVR/NVR, kamera, kabel, dan hasil rekaman.", warranty: "Garansi servis 7 hari", category: "CCTV", unit: "kunjungan", is_active: true, sort_order: 6 },
     { id: "s7", name: "Instalasi CCTV", price: 150000, description: "Pemasangan dan setting kamera CCTV per titik, belum termasuk perangkat & kabel.", category: "CCTV", unit: "titik", is_active: true, sort_order: 7 },
   ];
   const work: WorkRecord[] = [
@@ -70,7 +70,7 @@ export function seedDB(): DB {
   ];
   const items: InvoiceItem[] = [
     { id: "i1", invoice_id: "inv-90", product_id: null, description: "Service printhead Epson L14150", detail: "Deep cleaning + kalibrasi hasil cetak", qty: 1, unit_price: 512820, subtotal: 512820 },
-    { id: "i2", invoice_id: "inv-91", product_id: "p-ssd256", description: "SSD 256GB SATA", detail: "SSD SATA 2.5 inci 256GB. Garansi distributor 1 tahun.", qty: 1, unit_price: 450000, subtotal: 450000 },
+    { id: "i2", invoice_id: "inv-91", product_id: "p-ssd256", description: "SSD 256GB SATA", detail: "SSD SATA 2.5 inci 256GB.", warranty: "Garansi distributor 1 tahun", qty: 1, unit_price: 450000, subtotal: 450000 },
     { id: "i3", invoice_id: "inv-91", product_id: null, description: "Jasa pasang SSD + migrasi data", detail: null, qty: 1, unit_price: 100000, subtotal: 100000 },
     { id: "i4", invoice_id: "inv-92", product_id: null, description: "Instal Ulang Standar", detail: "Windows + Office + aplikasi harian", qty: 1, unit_price: 100000, subtotal: 100000 },
   ];
@@ -93,7 +93,7 @@ export function seedDB(): DB {
     { id: "rab-1", no: 1, client_id: "c-villa", title: "Instalasi CCTV 4 Titik Villa Contoh", issue_date: t, valid_until: addDaysISO(t, 14), discount: 0, tax_percent: 0, dp_amount: 1000000, status: "terkirim", share_token: "contoh-rab-token", share_enabled: true, notes: "Harga belum termasuk pekerjaan sipil tambahan.", invoice_id: null, created_by: "demo-admin", created_at: now },
   ];
   const rabItems: RabItem[] = [
-    { id: "ri1", rab_id: "rab-1", product_id: null, group_name: "perangkat", description: "Kamera CCTV outdoor 2MP", detail: "Garansi distributor 1 tahun", volume: 4, unit: "unit", unit_price: 450000, subtotal: 1800000 },
+    { id: "ri1", rab_id: "rab-1", product_id: null, group_name: "perangkat", description: "Kamera CCTV outdoor 2MP", detail: null, warranty: "Garansi distributor 1 tahun", volume: 4, unit: "unit", unit_price: 450000, subtotal: 1800000 },
     { id: "ri2", rab_id: "rab-1", product_id: null, group_name: "jasa", description: "Jasa instalasi & setting CCTV", detail: "Per titik, termasuk setting aplikasi HP", volume: 4, unit: "titik", unit_price: 150000, subtotal: 600000 },
     { id: "ri3", rab_id: "rab-1", product_id: "p-cat6", group_name: "lain", description: "Kabel UTP CAT6", detail: null, volume: 80, unit: "meter", unit_price: 8000, subtotal: 640000 },
   ];

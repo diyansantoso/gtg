@@ -7,13 +7,14 @@ import { ClientPicker } from "./ClientPicker";
 import { RabPreview, rabViewTotals, type RabViewItem } from "./RabPreview";
 import { useStore } from "../lib/store";
 import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type RabGroup, type RabStatus } from "../lib/types";
-import { formatRp, parseNum } from "../lib/utils";
+import { formatRp, parseNum, splitWarranty } from "../lib/utils";
 
 export interface RabDraftItem {
   product_id: string | null;
   group_name: RabGroup;
   description: string;
   detail: string | null;
+  warranty: string | null;
   volume: number;
   unit: string;
   unit_price: number;
@@ -81,7 +82,7 @@ export function RabEditor({
   // Item yang belum diisi sama sekali (baris awal form / baris tambahan yang
   // dibiarkan kosong) bukan item sungguhan: abaikan saat simpan.
   const isBlankItem = (i: RabDraftItem) =>
-    !i.description.trim() && !(i.detail || "").trim() && !i.product_id && i.unit_price === 0;
+    !i.description.trim() && !(i.detail || "").trim() && !(i.warranty || "").trim() && !i.product_id && i.unit_price === 0;
 
   function appendOrFill(item: RabDraftItem) {
     setItems((prev) => {
@@ -93,16 +94,18 @@ export function RabEditor({
   function addProduct(productId: string) {
     const p = db.products.find((x) => x.id === productId);
     if (!p) return;
+    const split = splitWarranty(p.description, p.warranty);
     appendOrFill({
-      product_id: p.id, group_name: "perangkat", description: p.name, detail: p.description,
+      product_id: p.id, group_name: "perangkat", description: p.name, detail: split.detail, warranty: split.warranty,
       volume: 1, unit: p.unit || "unit", unit_price: p.sell_price,
     });
   }
   function addService(serviceId: string) {
     const s = db.services.find((x) => x.id === serviceId);
     if (!s) return;
+    const split = splitWarranty(s.description, s.warranty);
     appendOrFill({
-      product_id: null, group_name: "jasa", description: s.name, detail: s.description,
+      product_id: null, group_name: "jasa", description: s.name, detail: split.detail, warranty: split.warranty,
       volume: 1, unit: s.unit || "paket", unit_price: s.price,
     });
   }
@@ -201,7 +204,12 @@ export function RabEditor({
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
                   <input value={item.detail || ""} aria-label="Detail item (opsional)"
                     onChange={(e) => patchItem(idx, { detail: e.target.value || null })}
-                    className={`${inputCls} mt-1`} placeholder="Spesifikasi/garansi, boleh dikosongkan" />
+                    className={`${inputCls} mt-1`} placeholder="Spesifikasi, boleh dikosongkan" />
+                </label>
+                <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Garansi (opsional)
+                  <input value={item.warranty || ""} aria-label="Garansi item (opsional)" list="rab-warranty"
+                    onChange={(e) => patchItem(idx, { warranty: e.target.value || null })}
+                    className={`${inputCls} mt-1`} placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
                 </label>
                 <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Volume
@@ -221,13 +229,18 @@ export function RabEditor({
                 </div>
               </div>
             ))}
+            <datalist id="rab-warranty">
+              <option value="Garansi pengerjaan 7 hari" />
+              <option value="Garansi distributor 1 tahun" />
+              <option value="Garansi toko 30 hari" />
+            </datalist>
             <datalist id="rab-units">
               {RAB_UNITS.map((u) => <option key={u} value={u} />)}
             </datalist>
             <div className="flex flex-wrap gap-2">
               {RAB_GROUP_OPTIONS.map((o) => (
                 <Btn key={o.value} variant="outline" onClick={() => setItems([...items, {
-                  product_id: null, group_name: o.value, description: "", detail: null,
+                  product_id: null, group_name: o.value, description: "", detail: null, warranty: null,
                   volume: 1, unit: o.value === "jasa" ? "paket" : "unit", unit_price: 0,
                 }])}>
                   <Plus className="h-4 w-4" /> Item {o.label}

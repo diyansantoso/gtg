@@ -7,12 +7,13 @@ import { ClientPicker } from "./ClientPicker";
 import { InvoicePreview, PaperToggle } from "./InvoicePreview";
 import { useStore } from "../lib/store";
 import { PAYMENT_METHODS, type Paper, type Service } from "../lib/types";
-import { formatRp, parseNum } from "../lib/utils";
+import { formatRp, parseNum, splitWarranty } from "../lib/utils";
 
 export interface InvoiceDraftItem {
   product_id: string | null;
   description: string;
   detail: string | null;
+  warranty: string | null;
   qty: number;
   unit_price: number;
 }
@@ -39,8 +40,9 @@ export interface InvoiceEditorInitial {
 
 /** Item invoice dari katalog jasa: nama + deskripsi (detail kecil di invoice) + harga. */
 export function serviceDraft(s: Service): InvoiceDraftItem {
-  const parts = [s.description?.trim() || null, s.unit && s.unit !== "paket" ? `Harga per ${s.unit}` : null].filter(Boolean);
-  return { product_id: null, description: s.name, detail: parts.length ? parts.join(" · ") : null, qty: 1, unit_price: s.price };
+  const split = splitWarranty(s.description, s.warranty);
+  const parts = [split.detail, s.unit && s.unit !== "paket" ? `Harga per ${s.unit}` : null].filter(Boolean);
+  return { product_id: null, description: s.name, detail: parts.length ? parts.join(" · ") : null, warranty: split.warranty, qty: 1, unit_price: s.price };
 }
 
 export function InvoiceEditor({
@@ -102,7 +104,8 @@ export function InvoiceEditor({
   function addProduct(productId: string) {
     const p = db.products.find((x) => x.id === productId);
     if (!p) return;
-    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: p.description, qty: 1, unit_price: p.sell_price }]);
+    const split = splitWarranty(p.description, p.warranty);
+    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: split.detail, warranty: split.warranty, qty: 1, unit_price: p.sell_price }]);
   }
   function addService(serviceId: string) {
     const s = db.services.find((x) => x.id === serviceId);
@@ -186,7 +189,12 @@ export function InvoiceEditor({
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
                   <input value={item.detail || ""} aria-label="Detail item (opsional)"
                     onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
-                    className={`${inputCls} mt-1`} placeholder="Spesifikasi/garansi, boleh dikosongkan" />
+                    className={`${inputCls} mt-1`} placeholder="Spesifikasi, boleh dikosongkan" />
+                </label>
+                <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Garansi (opsional)
+                  <input value={item.warranty || ""} aria-label="Garansi item (opsional)" list="invoice-warranty"
+                    onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, warranty: e.target.value || null } : x))}
+                    className={`${inputCls} mt-1`} placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
                 </label>
                 <div className="mt-2 grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.15fr)_minmax(0,1.15fr)] gap-2">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
@@ -201,7 +209,12 @@ export function InvoiceEditor({
                 </div>
               </div>
             ))}
-            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, qty: 1, unit_price: 0 }])}>
+            <datalist id="invoice-warranty">
+              <option value="Garansi pengerjaan 7 hari" />
+              <option value="Garansi distributor 1 tahun" />
+              <option value="Garansi toko 30 hari" />
+            </datalist>
+            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, warranty: null, qty: 1, unit_price: 0 }])}>
               <Plus className="h-4 w-4" /> Item Manual
             </Btn>
 

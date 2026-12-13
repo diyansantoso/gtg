@@ -95,7 +95,7 @@ const TEMPLATE_SAMPLE: InvoiceViewData = {
   clientAddress: "Beraban, Kediri, Tabanan, Bali",
   clientWhatsapp: "0812-0000-0001",
   items: [
-    { description: "Service Head Printer Epson L14150", detail: "Deep cleaning + kalibrasi warna. Garansi servis 7 hari.", qty: 1, unit_price: 512820, subtotal: 512820 },
+    { description: "Service Head Printer Epson L14150", detail: "Deep cleaning + kalibrasi warna.", warranty: "Garansi servis 7 hari", qty: 1, unit_price: 512820, subtotal: 512820 },
     { description: "Instal Ulang Lengkap", detail: "Windows + Office + backup/restore data + optimasi.", qty: 1, unit_price: 150000, subtotal: 150000 },
   ],
   total: 662820,
