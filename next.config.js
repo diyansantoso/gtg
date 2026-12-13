@@ -2,6 +2,23 @@
 const nextConfig = {
   eslint: { ignoreDuringBuilds: true },
   reactStrictMode: true,
+  // Service worker & manifest tidak boleh di-cache browser agar
+  // update aplikasi selalu terdeteksi saat dibuka.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-store, no-cache, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+      {
+        source: "/manifest.webmanifest",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+    ];
+  },
   // Rute lama /nota diganti /invoice (masih tahap trial); redirect
   // permanen agar tautan lama yang terlanjur dibagikan tetap sampai.
   async redirects() {

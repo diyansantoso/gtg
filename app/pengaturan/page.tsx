@@ -6,6 +6,7 @@ import { Shell } from "../../components/Shell";
 import { Stamp, stampFromSettings } from "../../components/Stamp";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
+import { clearAllCaches } from "../../lib/cache";
 import { invoiceNoLabel } from "../../lib/utils";
 
 const PROFILE_KEYS = ["business_name", "address", "whatsapp", "phone", "email", "invoice_footer"];
@@ -174,6 +175,20 @@ export default function PengaturanPage() {
                 {saved === "pembayaran" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Pembayaran tersimpan.</p>}
                 <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy === "pembayaran"} className="flex-1">{busy === "pembayaran" ? "Menyimpan…" : "Simpan Pembayaran"}</Btn></FormActions>
               </form>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Cache Aplikasi" subtitle="Cache membuat aplikasi cepat dibuka dan otomatis diperbarui tiap ada update. Bersihkan bila tampilan terasa aneh; sesi login tidak ikut terhapus." />
+            <CardBody className="space-y-3">
+              <Btn type="button" variant="outline" disabled={busy === "cache"}
+                onClick={async () => {
+                  setBusy("cache");
+                  await clearAllCaches();
+                  window.location.reload();
+                }}>
+                <Trash2 className="h-4 w-4" /> {busy === "cache" ? "Membersihkan…" : "Bersihkan Cache"}
+              </Btn>
             </CardBody>
           </Card>
         </div>

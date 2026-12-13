@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { StoreProvider } from "../lib/store";
 import { AppShell } from "../components/Shell";
+import { ServiceWorker } from "../components/ServiceWorker";
 
 export const metadata: Metadata = {
   title: {
@@ -9,6 +10,9 @@ export const metadata: Metadata = {
     template: "%s — GTG COMPUTER",
   },
   description: "Sistem operasional GTG Computer: pekerjaan, RAB, invoice, dan katalog.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  appleWebApp: { capable: true, title: "GTG COMPUTER", statusBarStyle: "default" },
   openGraph: {
     title: "GTG COMPUTER",
     description: "IT Support Canggu, Bali.",
@@ -42,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <StoreProvider><AppShell>{children}</AppShell></StoreProvider>
+        <ServiceWorker />
       </body>
     </html>
   );

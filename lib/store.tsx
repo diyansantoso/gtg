@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getSupabase, isSupabaseConfigured } from "./supabase";
+import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
@@ -283,10 +284,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const userIdRef = useRef<string | null>(null);
+
   const reload = useCallback(async () => {
     if (isDemo) { setDb(loadDemoDB()); return; }
     const fresh = await loadSupabase();
-    if (fresh) setDb(fresh);
+    if (fresh) {
+      setDb(fresh);
+      // Segarkan cache data terakhir milik user yang sedang masuk.
+      if (userIdRef.current) saveDataCache(userIdRef.current, fresh);
+    }
   }, [isDemo, loadSupabase]);
 
   // Muat sesi awal
@@ -309,15 +316,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!sb) { setReady(true); return; }
       const { data } = await sb.auth.getSession();
       if (data.session?.user && !cancelled) {
+        const uid = data.session.user.id;
+        // Stale-while-revalidate: tampilkan data terakhir dari cache
+        // dulu agar aplikasi langsung terisi, lalu segarkan dari
+        // server di latar (status pembayaran/tanda tangan selalu
+        // dari hasil segar ini, tidak pernah dari cache).
+        const cached = loadDataCache(uid);
+        if (cached && !cancelled) {
+          const cachedProfile = cached.profiles.find((p) => p.id === uid);
+          if (cachedProfile?.is_active) {
+            setDb(cached);
+            setUser(cachedProfile);
+            userIdRef.current = uid;
+            setReady(true);
+          }
+        }
         try {
           const fresh = await loadSupabase();
           if (fresh && !cancelled) {
             setDb(fresh);
-            const profile = fresh.profiles.find((p) => p.id === data.session!.user.id);
-            if (profile?.is_active) setUser(profile);
-            else await sb.auth.signOut();
+            const profile = fresh.profiles.find((p) => p.id === uid);
+            if (profile?.is_active) {
+              setUser(profile);
+              userIdRef.current = uid;
+              saveDataCache(uid, fresh);
+            } else {
+              clearDataCache();
+              userIdRef.current = null;
+              setUser(null);
+              await sb.auth.signOut();
+            }
           }
-        } catch { /* data belum termuat; halaman login menampilkan sesi */ }
+        } catch { /* offline: tampilan cache terakhir tetap dipakai */ }
       }
       if (!cancelled) setReady(true);
     })();
@@ -352,6 +382,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!profile.is_active) { await sb.auth.signOut(); return { ok: false, error: "Akun ini nonaktif. Hubungi admin." }; }
       setDb(fresh);
       setUser(profile);
+      userIdRef.current = profile.id;
+      saveDataCache(profile.id, fresh);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: `Gagal memuat data: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}. Pastikan SQL skema sudah dijalankan.` };
@@ -377,6 +409,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function logout(): Promise<void> {
     if (isDemo) { try { localStorage.removeItem(SESSION_KEY); } catch { /* abaikan */ } }
     else { const sb = getSupabase(); if (sb) await sb.auth.signOut(); }
+    // Cache data pelanggan tidak boleh tertinggal setelah keluar akun.
+    clearDataCache();
+    userIdRef.current = null;
     setUser(null);
   }
 
