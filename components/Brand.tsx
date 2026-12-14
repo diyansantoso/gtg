@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import type { Settings } from "../lib/types";
+import { formatPhoneId } from "../lib/utils";
 
 /**
  * Identitas visual GTG COMPUTER yang seragam untuk semua dokumen
@@ -69,6 +70,25 @@ export function WhatsAppIcon({ size = 14, color = "#25D366" }: { size?: number; 
       style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact", flexShrink: 0 }}>
       <path fill={color} d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91 0-2.65-1.03-5.14-2.9-7.01A9.83 9.83 0 0 0 12.04 2m0 18.03a8.1 8.1 0 0 1-4.13-1.13l-.3-.18-3.07.81.82-3-.2-.3a8.08 8.08 0 0 1-1.24-4.32c0-4.47 3.64-8.11 8.12-8.11 2.17 0 4.2.85 5.73 2.38a8.05 8.05 0 0 1 2.37 5.74c0 4.47-3.64 8.11-8.1 8.11m4.45-6.08c-.25-.12-1.44-.71-1.66-.79-.22-.08-.39-.12-.55.13-.16.24-.63.79-.77.95-.14.16-.29.18-.54.06-.25-.12-1.03-.38-1.96-1.21-.72-.65-1.21-1.44-1.35-1.69-.14-.24-.02-.37.11-.5.11-.11.24-.29.37-.43.12-.15.16-.25.24-.41.08-.17.04-.31-.02-.43-.06-.13-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47c-.16 0-.43.06-.65.31-.22.24-.86.84-.86 2.05 0 1.21.88 2.37 1 2.53.12.17 1.73 2.65 4.2 3.71.59.26 1.05.41 1.4.52.59.19 1.13.16 1.55.1.47-.07 1.44-.59 1.65-1.16.2-.57.2-1.05.14-1.16-.06-.1-.22-.16-.47-.28" />
     </svg>
+  );
+}
+
+/**
+ * Nomor WhatsApp pelanggan di dokumen: ikon WhatsApp kecil +
+ * nomor dipisah strip (0851-7526-0969), tanpa tulisan "WhatsApp"
+ * agar blok pelanggan bersih dan profesional. Satu komponen
+ * untuk Invoice, RAB, dan Tanda Terima; tampil sama di layar,
+ * tautan publik, cetak, dan PDF.
+ */
+export function ClientWhatsapp({ number }: { number?: string | null }) {
+  const text = (number || "").trim();
+  if (!text) return null;
+  const formatted = formatPhoneId(text);
+  return (
+    <p className="flex items-center gap-1.5 text-slate-500" aria-label={`WhatsApp ${formatted}`}>
+      <WhatsAppIcon size={14} />
+      <span>{formatted}</span>
+    </p>
   );
 }
 

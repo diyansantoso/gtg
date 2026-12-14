@@ -2,7 +2,7 @@
 
 import { RAB_GROUP_LABEL, type DocumentSignature, type RabGroup, type Settings } from "../lib/types";
 import { formatDateId, formatDateTimeId, formatRp, rabNoLabel, terbilang, WARRANTY_TERMS } from "../lib/utils";
-import { DocumentHeader } from "./Brand";
+import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
 
@@ -130,7 +130,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         <div className="min-w-[200px] text-sm">
                           <p className="text-slate-500">Kepada Yth.</p>
                           <p className="font-bold text-navy-700">{data.clientName}</p>
-                          {data.clientWhatsapp && <p className="text-slate-500">WhatsApp {data.clientWhatsapp}</p>}
+                          <ClientWhatsapp number={data.clientWhatsapp} />
                           <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>
                         </div>
                       </div>

@@ -2,7 +2,7 @@
 
 import type { DocumentSignature, ReceiptStatus, Settings } from "../lib/types";
 import { formatDateId, formatDateTimeId, receiptNoLabel } from "../lib/utils";
-import { DocumentHeader } from "./Brand";
+import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
 
@@ -69,7 +69,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
               <div className="min-w-[200px] text-sm">
                 <p className="text-slate-500">Diterima dari:</p>
                 <p className="font-bold text-navy-700">{data.clientName}</p>
-                {data.clientWhatsapp && <p className="text-slate-500">WhatsApp {data.clientWhatsapp}</p>}
+                <ClientWhatsapp number={data.clientWhatsapp} />
                 <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>
               </div>
             </div>

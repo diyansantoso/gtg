@@ -6,7 +6,7 @@ import {
 } from "../lib/types";
 import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { Stamp, stampFromSettings } from "./Stamp";
-import { DocumentHeader } from "./Brand";
+import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 
 export interface InvoiceViewData {
@@ -103,7 +103,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                       <div className="mt-4 text-sm">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Ditagihkan Kepada</p>
                         <p className="mt-0.5 font-bold text-navy-700">{data.clientName}</p>
-                        {data.clientWhatsapp && <p className="text-slate-500">WhatsApp {data.clientWhatsapp}</p>}
+                        <ClientWhatsapp number={data.clientWhatsapp} />
                         <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>
                       </div>
                     </>

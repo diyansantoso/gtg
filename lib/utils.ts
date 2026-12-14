@@ -164,6 +164,19 @@ export function splitWarranty(
   return { detail: rest || null, warranty: w || found || null };
 }
 
+/**
+ * Nomor telepon/WA Indonesia untuk dokumen: dipisah strip per
+ * 4 angka agar gampang dibaca, mis. 085175260969 -> 0851-7526-0969.
+ * Awalan +62/62 ditampilkan dalam format lokal 08....
+ * Nomor yang bukan pola Indonesia dikembalikan apa adanya.
+ */
+export function formatPhoneId(raw: string | null | undefined): string {
+  const text = String(raw || "").trim();
+  let digits = text.replace(/[^\d]/g, "");
+  if (digits.startsWith("62") && digits.length >= 11) digits = "0" + digits.slice(2);
+  if (!/^0\d{9,12}$/.test(digits)) return text;
+  return digits.replace(/(\d{4})(?=\d)/g, "$1-");
+}
 export function waNumber(raw: string | null | undefined): string {
   let n = String(raw || "").replace(/[^\d]/g, "");
   if (n.startsWith("0")) n = "62" + n.slice(1);
