@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, Pencil, Plus, ShieldCheck, UserCheck, UserX } from "lucide-react";
+import { KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { getSupabase } from "../../lib/supabase";
 import { profileApprovalStatus, type ApprovalStatus, type Profile, type Role } from "../../lib/types";
 
-async function callUsersApi(method: "POST" | "PATCH", payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+async function callUsersApi(method: "POST" | "PATCH" | "DELETE", payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabase();
   const { data } = sb ? await sb.auth.getSession() : { data: { session: null } };
   const token = data.session?.access_token;
@@ -28,8 +28,11 @@ async function callUsersApi(method: "POST" | "PATCH", payload: Record<string, un
 }
 
 export default function PenggunaPage() {
-  const { db, user, isDemo, demoCreateUser, demoUpdateUser, refreshProfiles } = useStore();
+  const { db, user, isDemo, demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles } = useStore();
   const [editing, setEditing] = useState<Partial<Profile> & { password?: string } | null>(null);
+  const [deleting, setDeleting] = useState<Profile | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -74,6 +77,18 @@ export default function PenggunaPage() {
       : await callUsersApi("PATCH", { userId: p.id, approval_status: next });
     if (res.ok && !isDemo) await refreshProfiles();
     else if (!res.ok) alert(res.error || "Gagal mengubah status pengguna.");
+  }
+
+  async function confirmDelete() {
+    if (!deleting || deleteConfirm !== "DELETE") return;
+    setBusy(true); setDeleteError("");
+    const res = isDemo
+      ? await demoDeleteUser(deleting.id)
+      : await callUsersApi("DELETE", { userId: deleting.id, confirm: deleteConfirm });
+    if (res.ok && !isDemo) await refreshProfiles();
+    setBusy(false);
+    if (res.ok) { setDeleting(null); setDeleteConfirm(""); }
+    else setDeleteError(res.error || "Gagal menghapus pengguna.");
   }
 
   async function resetPassword(p: Profile) {
@@ -124,6 +139,11 @@ export default function PenggunaPage() {
                 <button type="button" onClick={() => void toggleActive(p)} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                   {profileApprovalStatus(p) === "aktif" ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
                 </button>
+                {p.id !== user?.id && (
+                  <button type="button" onClick={() => { setDeleting(p); setDeleteConfirm(""); setDeleteError(""); }} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-red-300 dark:border-red-800 px-3.5 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
+                    <Trash2 className="h-3.5 w-3.5" /> Hapus
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -135,6 +155,28 @@ export default function PenggunaPage() {
         Pengguna menunggu/nonaktif tidak bisa mengakses data usaha apa pun (ditegakkan database), tetapi riwayat pekerjaan dan invoicenya tetap tersimpan.
         {isDemo ? " Mode demo: pengguna tersimpan di browser ini." : " Pembuatan dan reset kata sandi pengguna diproses server dengan kunci rahasia Supabase."}
       </p>
+
+      {deleting && (
+        <Modal title="Hapus Pengguna" onClose={() => { setDeleting(null); setDeleteConfirm(""); }}>
+          <div className="space-y-4">
+            <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+              Akun <b>{deleting.name}</b> ({deleting.email}) akan dihapus permanen dan tidak bisa masuk lagi.
+              Data usaha lama seperti invoice, RAB, dan catatan pekerjaan <b>tetap utuh</b>.
+            </p>
+            <Field label="Ketik DELETE untuk mengonfirmasi">
+              <input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)}
+                className={inputCls} placeholder="DELETE" autoComplete="off" autoCapitalize="characters" />
+            </Field>
+            <ErrorBox text={deleteError} />
+            <FormActions>
+              <Btn variant="danger" disabled={busy || deleteConfirm !== "DELETE"} onClick={() => void confirmDelete()} className="flex-1">
+                {busy ? "Menghapus…" : "Hapus Permanen"}
+              </Btn>
+              <Btn variant="outline" onClick={() => { setDeleting(null); setDeleteConfirm(""); }}>Batal</Btn>
+            </FormActions>
+          </div>
+        </Modal>
+      )}
 
       {editing && (
         <Modal title={editing.id ? "Edit Pengguna" : "Tambah Pengguna"} onClose={() => setEditing(null)}>

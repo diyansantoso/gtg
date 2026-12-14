@@ -117,6 +117,7 @@ interface Store {
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
   demoUpdateUser: (id: string, patch: Partial<Profile> & { password?: string }) => Promise<Result>;
+  demoDeleteUser: (id: string) => Promise<Result>;
   refreshProfiles: () => Promise<void>;
 }
 
@@ -1619,13 +1620,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  const demoDeleteUser: Store["demoDeleteUser"] = async (id) => {
+    if (user?.id === id) return { ok: false, error: "Tidak bisa menghapus akun sendiri." };
+    const next = loadDemoUsers().filter((u) => u.id !== id);
+    try { localStorage.setItem(USERS_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
+    persistDemo({ ...dbRef.current, profiles: next.map(({ password: _p, ...p }) => p) });
+    return { ok: true };
+  };
+
   const refreshProfiles = useCallback(async () => { await reload(); }, [reload]);
 
   const value = useMemo<Store>(() => ({
     ready, isDemo, user, pendingUser, recheckApproval, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
     saveClient, saveProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
-    demoCreateUser, demoUpdateUser, refreshProfiles,
+    demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ready, isDemo, user, pendingUser, db, schedulesError, rabsError, receiptsError]);
 

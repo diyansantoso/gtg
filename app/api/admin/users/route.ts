@@ -17,6 +17,12 @@ import {
  *                                                karena dibuat admin sendiri)
  * PATCH { userId, password?, approval_status?, is_active?, name?, role? }
  *        → ubah pengguna / aktifkan akun menunggu / nonaktifkan
+ * DELETE { userId, confirm: "DELETE" }
+ *        → hapus akun auth + profil permanen. Konfirmasi ketik DELETE
+ *          diperiksa ulang di server; admin tidak bisa menghapus
+ *          akun sendiri. Data usaha lama (invoice/RAB/pekerjaan)
+ *          tidak disentuh: kolom created_by hanya uuid penanda,
+ *          tanpa foreign key ke profil.
  */
 async function requireAdmin(req: Request): Promise<{ admin: SupabaseClient; callerId: string } | { error: NextResponse }> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -141,6 +147,34 @@ export async function PATCH(req: Request) {
       }
     }
     if (error) return NextResponse.json({ error: `Gagal memperbarui profil: ${error.message}` }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: Request) {
+  const auth = await requireAdmin(req);
+  if ("error" in auth) return auth.error;
+  const body = (await req.json().catch(() => null)) as { userId?: string; confirm?: string } | null;
+  const userId = body?.userId;
+  if (!userId) return NextResponse.json({ error: "userId wajib diisi." }, { status: 400 });
+  // Pengaman anti salah pencet diperiksa ulang di server, bukan
+  // hanya tombol di tampilan.
+  if (body?.confirm !== "DELETE") {
+    return NextResponse.json({ error: "Konfirmasi tidak cocok. Ketik DELETE persis untuk menghapus." }, { status: 400 });
+  }
+  if (userId === auth.callerId) {
+    return NextResponse.json({ error: "Tidak bisa menghapus akun sendiri." }, { status: 400 });
+  }
+  // Hapus akun login dulu; bila gagal, profil tidak disentuh.
+  const { error: authError } = await auth.admin.auth.admin.deleteUser(userId);
+  if (authError) {
+    return NextResponse.json({ error: `Gagal menghapus akun: ${authError.message}` }, { status: 500 });
+  }
+  const { error: profileError } = await auth.admin.from("profiles").delete().eq("id", userId);
+  if (profileError) {
+    return NextResponse.json({
+      error: `Akun login sudah terhapus, tetapi profil gagal dibersihkan: ${profileError.message}`,
+    }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }
