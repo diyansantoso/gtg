@@ -80,7 +80,7 @@ export function isProfileApproved(p: Pick<Profile, "approval_status" | "is_activ
   return p.approval_status === "aktif" && p.is_active === true;
 }
 export interface Client { id: string; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
-export interface Product { id: string; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
+export interface Product { id: string; created_by?: string | null; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */
   started_at?: string | null; completed_at?: string | null; }
@@ -99,7 +99,7 @@ export interface Payment {
   proof_name?: string | null;
   created_by: string | null; created_at: string;
 }
-export interface Service { id: string; name: string; price: number; description: string | null; warranty?: string | null; category: string; unit: string; is_active: boolean; sort_order: number; }
+export interface Service { id: string; created_by?: string | null; name: string; price: number; description: string | null; warranty?: string | null; category: string; unit: string; is_active: boolean; sort_order: number; }
 export interface Schedule {
   id: string; client_id: string | null; title: string; description: string | null;
   scheduled_date: string; start_time: string | null; duration_minutes: number | null;

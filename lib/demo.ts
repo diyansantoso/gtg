@@ -52,7 +52,7 @@ export function seedDB(): DB {
     { id: "c-ayu", name: "Ayu Lestari (contoh)", whatsapp: "081200000004", address: "Kerobokan, Badung", notes: null, is_active: true, created_at: now },
   ];
   const prod = (id: string, name: string, sku: string, category: string, sell: number, cost: number, unit: string, track: boolean, stock: number, min: number, desc: string, warranty: string | null = null): Product =>
-    ({ id, name, sku, category, sell_price: sell, cost_price: cost, unit, track_stock: track, stock, min_stock: min, description: desc, warranty, is_active: true, created_at: now });
+    ({ id, created_by: "demo-admin", name, sku, category, sell_price: sell, cost_price: cost, unit, track_stock: track, stock, min_stock: min, description: desc, warranty, is_active: true, created_at: now });
   const products: Product[] = [
     prod("p-ram", "RAM Kingston 8GB DDR3L SODIMM", "RAM-K8-D3L", "Sparepart", 350000, 260000, "pcs", true, 4, 2, "SODIMM DDR3L 1600MHz untuk laptop.", "Garansi toko 30 hari"),
     prod("p-ssd256", "SSD 256GB SATA", "SSD-256", "Sparepart", 450000, 340000, "pcs", true, 6, 2, "SSD SATA 2.5 inci 256GB.", "Garansi distributor 1 tahun"),
@@ -65,13 +65,13 @@ export function seedDB(): DB {
     prod("p-fd", "Flashdisk 32GB", "ACC-FD32", "Penyimpanan", 85000, 55000, "pcs", true, 0, 3, "Flashdisk USB 3.0 32GB."),
   ];
   const services: Service[] = [
-    { id: "s1", name: "Instal Ulang Basic", price: 50000, description: "Instal Windows + driver.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 1 },
-    { id: "s2", name: "Instal Ulang Standar", price: 100000, description: "Windows + Office + aplikasi harian.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 2 },
-    { id: "s3", name: "Instal Ulang Lengkap", price: 150000, description: "Windows + Office + backup/restore data + optimasi.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 3 },
-    { id: "s4", name: "Add-on Software Design", price: 50000, description: "Tambahan instalasi software desain.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 4 },
-    { id: "s5", name: "Home Service (> 6 km)", price: 25000, description: "Biaya kunjungan home service di atas 6 km.", category: "Service", unit: "kunjungan", is_active: true, sort_order: 5 },
-    { id: "s6", name: "Service CCTV", price: 250000, description: "Pengecekan DVR/NVR, kamera, kabel, dan hasil rekaman.", warranty: "Garansi servis 7 hari", category: "CCTV", unit: "kunjungan", is_active: true, sort_order: 6 },
-    { id: "s7", name: "Instalasi CCTV", price: 150000, description: "Pemasangan dan setting kamera CCTV per titik, belum termasuk perangkat & kabel.", category: "CCTV", unit: "titik", is_active: true, sort_order: 7 },
+    { id: "s1", name: "Instal Ulang Basic", price: 50000, description: "Instal Windows + driver.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 1, created_by: "demo-admin" },
+    { id: "s2", name: "Instal Ulang Standar", price: 100000, description: "Windows + Office + aplikasi harian.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 2, created_by: "demo-admin" },
+    { id: "s3", name: "Instal Ulang Lengkap", price: 150000, description: "Windows + Office + backup/restore data + optimasi.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 3, created_by: "demo-admin" },
+    { id: "s4", name: "Add-on Software Design", price: 50000, description: "Tambahan instalasi software desain.", category: "Instalasi", unit: "paket", is_active: true, sort_order: 4, created_by: "demo-admin" },
+    { id: "s5", name: "Home Service (> 6 km)", price: 25000, description: "Biaya kunjungan home service di atas 6 km.", category: "Service", unit: "kunjungan", is_active: true, sort_order: 5, created_by: "demo-admin" },
+    { id: "s6", name: "Service CCTV", price: 250000, description: "Pengecekan DVR/NVR, kamera, kabel, dan hasil rekaman.", warranty: "Garansi servis 7 hari", category: "CCTV", unit: "kunjungan", is_active: true, sort_order: 6, created_by: "demo-admin" },
+    { id: "s7", name: "Instalasi CCTV", price: 150000, description: "Pemasangan dan setting kamera CCTV per titik, belum termasuk perangkat & kabel.", category: "CCTV", unit: "titik", is_active: true, sort_order: 7, created_by: "demo-admin" },
   ];
   const work: WorkRecord[] = [
     { id: "w1", work_date: t, client_id: "c-budi", job_type: "Instal Ulang", description: "Instal ulang Windows 11 paket Standar + Office", device: "Laptop ASUS (contoh)", status: "selesai", service_fee: 100000, parts_cost: 0, total: 100000, payment_method: "Tunai", notes: null, created_by: "demo-admin", created_at: now },

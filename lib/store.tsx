@@ -29,6 +29,46 @@ function notifyTelegram(kind: "invoice" | "rab" | "receipt", token: string | nul
   } catch { /* abaikan */ }
 }
 
+/**
+ * Batas teknisi: teknisi hanya melihat data buatannya sendiri
+ * (created_by = dirinya) — invoice, RAB, tanda terima (termasuk
+ * item dan pembayarannya), pekerjaan, dan jadwal. Data admin/
+ * teknisi lain dan data lama tanpa created_by hanya terlihat
+ * admin. Karena daftar, detail, pencarian, papan proses,
+ * beranda, dan laporan semuanya membaca db ini, menyaring di
+ * sini menutup semuanya sekaligus. Penegakan utama di database:
+ * SQL supabase/teknisi-dokumen-sendiri.sql (RLS). Filter ini
+ * membuat aplikasi aman SEBELUM SQL itu dijalankan.
+ */
+function scopeOwnData(db: DB, profile: Profile | null): DB {
+  if (!profile || profile.role === "admin") return db;
+  const invoices = db.invoices.filter((i) => i.created_by === profile.id);
+  const invoiceIds = new Set(invoices.map((i) => i.id));
+  const rabs = db.rabs.filter((r) => r.created_by === profile.id);
+  const rabIds = new Set(rabs.map((r) => r.id));
+  // Produk/jasa: kolom created_by baru ditambah SQL batas teknisi.
+  // Sebelum SQL itu, baris dari database belum punya kolomnya sama
+  // sekali (undefined) dan katalog belum bisa dibedakan pemiliknya;
+  // setelah SQL, produk/jasa lama (created_by kosong) hanya admin.
+  const scopeCatalog = <T extends { created_by?: string | null }>(list: T[]): T[] =>
+    list.some((x) => x.created_by !== undefined)
+      ? list.filter((x) => x.created_by === profile.id)
+      : list;
+  return {
+    ...db,
+    products: scopeCatalog(db.products),
+    services: scopeCatalog(db.services),
+    work: db.work.filter((w) => w.created_by === profile.id),
+    schedules: db.schedules.filter((s) => s.created_by === profile.id),
+    invoices,
+    items: db.items.filter((i) => invoiceIds.has(i.invoice_id)),
+    payments: db.payments.filter((p) => invoiceIds.has(p.invoice_id)),
+    rabs,
+    rabItems: db.rabItems.filter((i) => rabIds.has(i.rab_id)),
+    receipts: db.receipts.filter((r) => r.created_by === profile.id),
+  };
+}
+
 const DB_KEY = "gtg-kerja-demo-db-v1";
 const USERS_KEY = "gtg-kerja-demo-users-v1";
 const SESSION_KEY = "gtg-kerja-demo-session-v1";
@@ -345,7 +385,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(DB_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
   }, []);
 
-  const loadSupabase = useCallback(async (): Promise<DB | null> => {
+  const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
     const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
@@ -375,7 +415,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (firstError?.error) throw new Error(firstError.error.message);
     const settingsObj: Settings = { ...DEFAULT_SETTINGS };
     (settings.data || []).forEach((r: { key: string; value: string }) => { settingsObj[r.key] = r.value; });
-    return {
+    return scopeOwnData({
       profiles: (profiles.data || []) as Profile[],
       clients: ((clients.data || []) as Client[]).map((c) => ({ ...c, is_active: c.is_active !== false })),
       products: ((products.data || []) as Product[]).map((p) => ({ ...p, warranty: p.warranty ?? null, sell_price: num(p.sell_price), cost_price: p.cost_price == null ? null : num(p.cost_price) })),
@@ -389,7 +429,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       rabItems: rabItems.error ? [] : ((rabItems.data || []) as RabItem[]).map(normalizeRabItem),
       receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
       settings: settingsObj,
-    };
+    }, profile ?? userRef.current);
   }, []);
 
   const userIdRef = useRef<string | null>(null);
@@ -475,14 +515,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (cached && !cancelled) {
           const cachedProfile = cached.profiles.find((p) => p.id === uid);
           if (cachedProfile && isProfileApproved(cachedProfile)) {
-            setDb(cached);
+            setDb(scopeOwnData(cached, cachedProfile));
             setUser(cachedProfile);
             userIdRef.current = uid;
             setReady(true);
           }
         }
         try {
-          const fresh = await loadSupabase();
+          const fresh = await loadSupabase(ownProfile);
           if (fresh && !cancelled) {
             const profile = fresh.profiles.find((p) => p.id === uid) || ownProfile;
             if (profile && isProfileApproved(profile)) {
@@ -535,7 +575,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         enterPending(profile);
         return { ok: true, error: pendingMessage(profile) };
       }
-      const fresh = await loadSupabase();
+      const fresh = await loadSupabase(profile);
       if (!fresh) return { ok: false, error: "Gagal memuat data." };
       setDb(fresh);
       setUser(profile);
@@ -605,7 +645,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: pendingMessage(profile) };
     }
     try {
-      const fresh = await loadSupabase();
+      const fresh = await loadSupabase(profile);
       if (!fresh) return { ok: false, error: "Gagal memuat data." };
       setDb(fresh);
       setUser(profile);
@@ -628,6 +668,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: false, error: "Akun kamu belum aktif / menunggu persetujuan admin, jadi tidak bisa mengubah data. Hubungi admin GTG COMPUTER." };
   };
 
+  /**
+   * Penjaga kepemilikan: teknisi hanya boleh mengubah data
+   * buatannya sendiri. Admin bebas. Dipakai semua mutasi invoice/
+   * RAB/tanda terima/pekerjaan/jadwal, termasuk mode demo (db
+   * internal demo utuh, yang disaring hanya tampilannya).
+   */
+  const guardOwn = (createdBy: string | null | undefined, label: string): Result | null => {
+    const me = userRef.current;
+    if (!me || me.role === "admin") return null;
+    if (createdBy && createdBy === me.id) return null;
+    return { ok: false, error: `${label} ini bukan buatanmu, jadi tidak bisa kamu ubah. Teknisi hanya mengakses data buatannya sendiri.` };
+  };
+  /** Cari dokumen lalu periksa kepemilikannya sekaligus. */
+  const guardDocument = (kind: "invoice" | "rab" | "receipt" | "work" | "schedule" | "product" | "service", id: string): Result | null => {
+    const d = dbRef.current;
+    const doc = kind === "invoice" ? d.invoices.find((i) => i.id === id)
+      : kind === "rab" ? d.rabs.find((r) => r.id === id)
+      : kind === "receipt" ? d.receipts.find((r) => r.id === id)
+      : kind === "work" ? d.work.find((w) => w.id === id)
+      : kind === "product" ? d.products.find((x) => x.id === id)
+      : kind === "service" ? d.services.find((x) => x.id === id)
+      : d.schedules.find((x) => x.id === id);
+    const label = kind === "invoice" ? "Invoice" : kind === "rab" ? "RAB"
+      : kind === "receipt" ? "Tanda terima" : kind === "work" ? "Pekerjaan"
+      : kind === "product" ? "Produk" : kind === "service" ? "Jasa" : "Jadwal";
+    if (!doc) return { ok: false, error: `${label} tidak ditemukan.` };
+    return guardOwn(doc.created_by, label);
+  };
+  /** Hanya admin (Pengaturan, Pengguna, hapus pelanggan). */
+  const guardAdmin = (label: string): Result | null => {
+    const me = userRef.current;
+    if (me && me.role === "admin") return null;
+    return { ok: false, error: `${label} hanya untuk admin.` };
+  };
+
+  /** Item invoice/RAB hanya boleh memakai produk buatan sendiri. */
+  const guardCatalogItems = (items: Array<{ product_id: string | null }>): Result | null => {
+    for (const item of items) {
+      if (!item.product_id) continue;
+      const own = guardDocument("product", item.product_id);
+      if (own) return own;
+    }
+    return null;
+  };
+
   // --- Helper mutasi generik ---
   async function upsertRow<T extends { id: string }>(table: string, row: T, demoApply: (db: DB) => DB): Promise<Result> {
     const blocked = guardWrite(); if (blocked) return blocked;
@@ -639,6 +724,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Kolom garansi per item/katalog mungkin belum ditambah (SQL belum
       // dijalankan): simpan tanpa garansi bila memang kosong; bila garansi
       // diisi, jangan diam-diam membuangnya — minta SQL dijalankan.
+      if (/created_by/i.test(error.message)) {
+        const { created_by: _cb, ...rest } = row as Record<string, unknown>;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) { await reload(); return { ok: true }; }
+        return { ok: false, error: retry.error.message };
+      }
       if (/started_at|completed_at/i.test(error.message)) {
         const { started_at: _s, completed_at: _c2, ...rest } = row as Record<string, unknown>;
         const retry = await sb.from(table).upsert(rest);
@@ -707,9 +798,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const saveProduct: Store["saveProduct"] = async (p) => {
+    if (p.id) { const own = guardDocument("product", p.id); if (own) return own; }
     const existing = p.id ? dbRef.current.products.find((x) => x.id === p.id) : undefined;
     const row: Product = {
-      id: p.id || uid(), name: p.name.trim(), sku: p.sku ?? existing?.sku ?? null,
+      id: p.id || uid(), created_by: existing?.created_by || user?.id || null, name: p.name.trim(), sku: p.sku ?? existing?.sku ?? null,
       category: (p.category ?? existing?.category ?? "Sparepart").trim() || "Lainnya",
       sell_price: p.sell_price ?? existing?.sell_price ?? 0,
       cost_price: p.cost_price !== undefined ? p.cost_price : existing?.cost_price ?? null,
@@ -727,6 +819,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const saveWork: Store["saveWork"] = async (w) => {
+    if (w.id) { const own = guardDocument("work", w.id); if (own) return own; }
     const existing = w.id ? dbRef.current.work.find((x) => x.id === w.id) : undefined;
     const service = w.service_fee ?? existing?.service_fee ?? 0;
     const parts = w.parts_cost ?? existing?.parts_cost ?? 0;
@@ -754,6 +847,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteClient: Store["deleteClient"] = async (id) => {
+    const adminOnly = guardAdmin("Hapus pelanggan"); if (adminOnly) return adminOnly;
     const d = dbRef.current;
     const client = d.clients.find((x) => x.id === id);
     if (!client) return { ok: false, error: "Pelanggan tidak ditemukan." };
@@ -770,24 +864,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return deleteRow("clients", id, (db) => ({ ...db, clients: db.clients.filter((x) => x.id !== id) }));
   };
 
-  const deleteProduct: Store["deleteProduct"] = async (id) =>
-    deleteRow("products", id, (d) => ({
+  const deleteProduct: Store["deleteProduct"] = async (id) => {
+    const own = guardDocument("product", id); if (own) return own;
+    return deleteRow("products", id, (d) => ({
       ...d,
       products: d.products.filter((x) => x.id !== id),
       items: d.items.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
       rabItems: d.rabItems.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
     }));
+  };
 
-  const deleteService: Store["deleteService"] = async (id) =>
-    deleteRow("services", id, (d) => ({ ...d, services: d.services.filter((x) => x.id !== id) }));
+  const deleteService: Store["deleteService"] = async (id) => {
+    const own = guardDocument("service", id); if (own) return own;
+    return deleteRow("services", id, (d) => ({ ...d, services: d.services.filter((x) => x.id !== id) }));
+  };
 
-  const deleteWork: Store["deleteWork"] = async (id) =>
-    deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
+  const deleteWork: Store["deleteWork"] = async (id) => {
+    const own = guardDocument("work", id); if (own) return own;
+    return deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
+  };
 
   const setWorkStatus: Store["setWorkStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const existing = dbRef.current.work.find((x) => x.id === id);
     if (!existing) return { ok: false, error: "Pekerjaan tidak ditemukan." };
+    const own = guardOwn(existing.created_by, "Pekerjaan"); if (own) return own;
     const now = new Date().toISOString();
     const patch: Partial<WorkRecord> = {
       status,
@@ -816,6 +917,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const createInvoice: Store["createInvoice"] = async (input) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    if (input.work_record_id) { const own = guardDocument("work", input.work_record_id); if (own) return own; }
+    const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
     const total = Math.max(input.items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0) - input.discount, 0);
     const paid = Math.min(input.initialPayment || 0, total);
@@ -869,6 +972,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const d0 = dbRef.current;
     const existing = d0.invoices.find((i) => i.id === invoiceId);
     if (!existing) return { ok: false, error: "Invoice tidak ditemukan." };
+    const own = guardOwn(existing.created_by, "Invoice"); if (own) return own;
+    const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (existing.status === "batal") return { ok: false, error: "Invoice batal tidak dapat diedit. Aktifkan invoice dulu untuk mengedit." };
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.issue_date)) return { ok: false, error: "Tanggal terbit wajib diisi." };
@@ -1000,6 +1105,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addPayment: Store["addPayment"] = async (invoiceId, amount, method, paidAt, note, proofFile) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("invoice", invoiceId); if (own) return own;
     if (amount <= 0) return { ok: false, error: "Jumlah pembayaran harus lebih dari 0." };
     let preparedProof: File | null = null;
     if (proofFile) {
@@ -1054,6 +1160,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const blocked = guardWrite(); if (blocked) return blocked;
     const payment = dbRef.current.payments.find((p) => p.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    const own = guardDocument("invoice", payment.invoice_id); if (own) return own;
     let prepared: File | null = null;
     if (file) {
       const fileError = paymentProofFileError(file, isDemo);
@@ -1098,6 +1205,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const getPaymentProofUrl: Store["getPaymentProofUrl"] = async (payment) => {
+    const own = guardDocument("invoice", payment.invoice_id); if (own) return own;
     if (!payment.proof_path) return { ok: false, error: "Pembayaran ini belum punya bukti." };
     if (isDemo || payment.proof_path.startsWith("data:")) return { ok: true, url: payment.proof_path };
     const sb = getSupabase();
@@ -1110,6 +1218,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deletePayment: Store["deletePayment"] = async (paymentId) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const payment = dbRef.current.payments.find((p) => p.id === paymentId);
+    if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    const own = guardDocument("invoice", payment.invoice_id); if (own) return own;
     if (isDemo) {
       const d = dbRef.current;
       const payments = d.payments.filter((p) => p.id !== paymentId);
@@ -1131,6 +1241,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setInvoiceStatus: Store["setInvoiceStatus"] = async (invoiceId, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("invoice", invoiceId); if (own) return own;
     if (isDemo) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
@@ -1167,6 +1278,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteInvoice: Store["deleteInvoice"] = async (invoiceId) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("invoice", invoiceId); if (own) return own;
     if (isDemo) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
@@ -1194,6 +1306,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setShare: Store["setShare"] = async (invoiceId, enabled, regenerate) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("invoice", invoiceId); if (own) return own;
     const patch: Partial<Invoice> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
     if (isDemo) {
@@ -1210,6 +1323,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const resetSignPin: Store["resetSignPin"] = async (kind, id) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument(kind, id); if (own) return own;
     const pin = randomPin();
     const patch = { sign_pin: pin, sign_attempts: 0, sign_locked_until: null };
     if (isDemo) {
@@ -1241,9 +1355,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const saveService: Store["saveService"] = async (s) => {
+    if (s.id) { const own = guardDocument("service", s.id); if (own) return own; }
     const existing = s.id ? dbRef.current.services.find((x) => x.id === s.id) : undefined;
     const row: Service = {
-      id: s.id || uid(), name: s.name.trim(), price: s.price ?? existing?.price ?? 0,
+      id: s.id || uid(), created_by: existing?.created_by || user?.id || null, name: s.name.trim(), price: s.price ?? existing?.price ?? 0,
       description: s.description !== undefined ? s.description : existing?.description ?? null,
       warranty: s.warranty !== undefined ? s.warranty : existing?.warranty ?? null,
       category: (s.category ?? existing?.category ?? "Jasa").trim() || "Jasa",
@@ -1264,6 +1379,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const saveSchedule: Store["saveSchedule"] = async (s) => {
+    if (s.id) { const own = guardDocument("schedule", s.id); if (own) return own; }
+    if (s.work_record_id) { const own = guardDocument("work", s.work_record_id); if (own) return own; }
     const existing = s.id ? dbRef.current.schedules.find((x) => x.id === s.id) : undefined;
     const row: Schedule = {
       id: s.id || uid(),
@@ -1293,6 +1410,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setScheduleStatus: Store["setScheduleStatus"] = async (id, status, workRecordId) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("schedule", id); if (own) return own;
     if (isDemo) {
       const d = dbRef.current;
       if (!d.schedules.some((x) => x.id === id)) return { ok: false, error: "Jadwal tidak ditemukan." };
@@ -1334,6 +1452,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const existing = input.id ? dbRef.current.rabs.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "RAB tidak ditemukan." };
+    if (existing) { const own = guardOwn(existing.created_by, "RAB"); if (own) return own; }
+    const catalog = guardCatalogItems(items); if (catalog) return catalog;
     const header = {
       client_id: input.client_id, title: input.title.trim(), issue_date: input.issue_date,
       valid_until: input.valid_until, discount: input.discount, tax_percent: input.tax_percent,
@@ -1395,6 +1515,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteRab: Store["deleteRab"] = async (id) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("rab", id); if (own) return own;
     const res = await deleteRow("rabs", id, (d) => ({
       ...d, rabs: d.rabs.filter((r) => r.id !== id), rabItems: d.rabItems.filter((i) => i.rab_id !== id),
     }));
@@ -1404,6 +1525,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setRabStatus: Store["setRabStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("rab", id); if (own) return own;
     if (isDemo) {
       persistDemo({ ...dbRef.current, rabs: dbRef.current.rabs.map((r) => (r.id === id ? { ...r, status } : r)) });
       return { ok: true };
@@ -1419,6 +1541,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setRabShare: Store["setRabShare"] = async (id, enabled, regenerate) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("rab", id); if (own) return own;
     const patch: Partial<RabDocument> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
     if (isDemo) {
@@ -1435,6 +1558,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const convertRabToInvoice: Store["convertRabToInvoice"] = async (id) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("rab", id); if (own) return own;
     const d = dbRef.current;
     const rab = d.rabs.find((r) => r.id === id);
     if (!rab) return { ok: false, error: "RAB tidak ditemukan." };
@@ -1479,6 +1603,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (input.photo_data && input.photo_data.length > 900000) return { ok: false, error: "Foto barang terlalu besar. Pakai foto yang lebih kecil." };
     const existing = input.id ? dbRef.current.receipts.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "Tanda terima tidak ditemukan." };
+    if (existing) { const own = guardOwn(existing.created_by, "Tanda terima"); if (own) return own; }
     // Estimasi hanya boleh berubah lewat Update Estimasi & Berita
     // (wajib alasan + tercatat), tidak lewat edit biasa.
     if (existing && (input.estimated_done || null) !== (existing.estimated_done || null)) {
@@ -1536,6 +1661,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteReceipt: Store["deleteReceipt"] = async (id) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("receipt", id); if (own) return own;
     const res = await deleteRow("receipts", id, (d) => ({
       ...d, receipts: d.receipts.filter((r) => r.id !== id),
     }));
@@ -1545,6 +1671,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("receipt", id); if (own) return own;
     const current = dbRef.current.receipts.find((r) => r.id === id);
     const status_history = current ? appendStatusHistory(current, status) : undefined;
     if (isDemo) {
@@ -1568,6 +1695,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const blocked = guardWrite(); if (blocked) return blocked;
     const current = dbRef.current.receipts.find((r) => r.id === id);
     if (!current) return { ok: false, error: "Tanda terima tidak ditemukan." };
+    const own = guardOwn(current.created_by, "Tanda terima"); if (own) return own;
     const reason = input.reason.trim();
     if (!reason) return { ok: false, error: "Alasan wajib diisi, contoh: menunggu sparepart. Perubahan estimasi harus ada alasannya." };
     if (input.estimated_done && !/^\d{4}-\d{2}-\d{2}$/.test(input.estimated_done)) {
@@ -1602,6 +1730,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setReceiptShare: Store["setReceiptShare"] = async (id, enabled, regenerate) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("receipt", id); if (own) return own;
     const patch: Partial<Receipt> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
     if (isDemo) {
@@ -1618,6 +1747,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const saveSettings: Store["saveSettings"] = async (patch) => {
     const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Pengaturan"); if (adminOnly) return adminOnly;
     const next = { ...dbRef.current.settings, ...patch };
     if (isDemo) { persistDemo({ ...dbRef.current, settings: next }); return { ok: true }; }
     const sb = getSupabase();
@@ -1630,6 +1760,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const demoCreateUser: Store["demoCreateUser"] = async (name, email, password, role) => {
+    const adminOnly = guardAdmin("Pengguna"); if (adminOnly) return adminOnly;
     const users = loadDemoUsers();
     const clean = email.trim().toLowerCase();
     if (users.some((u) => u.email === clean)) return { ok: false, error: "Email sudah terdaftar." };
@@ -1642,6 +1773,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const demoUpdateUser: Store["demoUpdateUser"] = async (id, patch) => {
+    const adminOnly = guardAdmin("Pengguna"); if (adminOnly) return adminOnly;
     const users = loadDemoUsers().map((u) => {
       if (u.id !== id) return u;
       const merged = { ...u, ...patch, password: patch.password || u.password };
@@ -1660,6 +1792,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const demoDeleteUser: Store["demoDeleteUser"] = async (id) => {
+    const adminOnly = guardAdmin("Pengguna"); if (adminOnly) return adminOnly;
     if (user?.id === id) return { ok: false, error: "Tidak bisa menghapus akun sendiri." };
     const next = loadDemoUsers().filter((u) => u.id !== id);
     try { localStorage.setItem(USERS_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
@@ -1670,7 +1803,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshProfiles = useCallback(async () => { await reload(); }, [reload]);
 
   const value = useMemo<Store>(() => ({
-    ready, isDemo, user, pendingUser, recheckApproval, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
+    ready, isDemo, user, pendingUser, recheckApproval,
+    // Mode demo: db internal utuh (agar data contoh tidak hilang
+    // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
     saveClient, deleteClient, saveProduct, deleteProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
