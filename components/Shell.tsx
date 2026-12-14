@@ -113,23 +113,25 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (publicPath) return <>{children}</>;
 
-  // Layar menunggu persetujuan: akun sudah masuk tetapi admin belum
-  // mengaktifkan (atau akun nonaktif). Tidak ada menu/data usaha.
+  // Layar sambutan akun menunggu/nonaktif: akun sudah masuk tetapi
+  // admin belum mengaktifkan (atau akun nonaktif). Tidak ada menu/data.
   if (ready && !user && pendingUser) {
     const menunggu = profileApprovalStatus(pendingUser) === "menunggu";
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 py-10 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">
-          <Clock className="h-8 w-8" />
-        </span>
-        <div className="max-w-md">
-          <p className="text-lg font-extrabold text-navy-700 dark:text-slate-50">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-4 py-10 text-center">
+        <GtgLogo size={76} />
+        <div className="max-w-lg">
+          <h1 className="text-3xl font-extrabold uppercase leading-tight tracking-tight text-navy-700 dark:text-slate-50 sm:text-4xl">
+            Selamat Datang di GTG Computer
+          </h1>
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+            <Clock className="h-3.5 w-3.5" />
             {menunggu ? "Menunggu Persetujuan Admin" : "Akun Nonaktif"}
           </p>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+          <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {menunggu
-              ? <>Halo <strong>{pendingUser.name}</strong>, pendaftaranmu sudah diterima. Akun ini belum bisa mengakses data GTG COMPUTER apa pun sampai admin mengaktifkannya. Hubungi admin, lalu tekan Cek Lagi.</>
-              : <>Halo <strong>{pendingUser.name}</strong>, akun ini sedang nonaktif dan tidak bisa mengakses data GTG COMPUTER. Hubungi admin bila ini keliru.</>}
+              ? <>Halo <strong>{pendingUser.name}</strong>, pendaftaranmu sudah diterima dan akunmu sedang menunggu persetujuan admin. Belum ada menu atau data yang bisa diakses sampai admin mengaktifkan akun ini. Hubungi admin, lalu tekan Cek Lagi.</>
+              : <>Halo <strong>{pendingUser.name}</strong>, akunmu sedang nonaktif dan menunggu persetujuan admin untuk diaktifkan kembali. Belum ada menu atau data yang bisa diakses. Hubungi admin bila ini keliru, lalu tekan Cek Lagi.</>}
           </p>
           <p className="mt-2 truncate text-xs text-slate-400 dark:text-slate-500">{pendingUser.email}</p>
           {recheckMsg && <p className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{recheckMsg}</p>}
