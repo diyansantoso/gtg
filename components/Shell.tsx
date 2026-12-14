@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Briefcase, Calculator, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
-  Clock, Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Settings, ShieldCheck, Users, Wrench, X,
+  Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
 import { cx } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 import { GtgLogo } from "./Brand";
+import { WelcomeGate } from "./WelcomeGate";
 
 type MenuItem = { href: string; label: string; icon: typeof Home; admin?: boolean };
 const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
@@ -115,45 +116,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Layar sambutan akun menunggu/nonaktif: akun sudah masuk tetapi
   // admin belum mengaktifkan (atau akun nonaktif). Tidak ada menu/data.
+  // Tampilan modern 3D di WelcomeGate; logika gerbang tetap di sini.
   if (ready && !user && pendingUser) {
-    const menunggu = profileApprovalStatus(pendingUser) === "menunggu";
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-4 py-10 text-center">
-        <GtgLogo size={76} />
-        <div className="max-w-lg">
-          <h1 className="text-3xl font-extrabold uppercase leading-tight tracking-tight text-navy-700 dark:text-slate-50 sm:text-4xl">
-            Selamat Datang di GTG Computer
-          </h1>
-          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-            <Clock className="h-3.5 w-3.5" />
-            {menunggu ? "Menunggu Persetujuan Admin" : "Akun Nonaktif"}
-          </p>
-          <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-            {menunggu
-              ? <>Halo <strong>{pendingUser.name}</strong>, pendaftaranmu sudah diterima dan akunmu sedang menunggu persetujuan admin. Belum ada menu atau data yang bisa diakses sampai admin mengaktifkan akun ini. Hubungi admin, lalu tekan Cek Lagi.</>
-              : <>Halo <strong>{pendingUser.name}</strong>, akunmu sedang nonaktif dan menunggu persetujuan admin untuk diaktifkan kembali. Belum ada menu atau data yang bisa diakses. Hubungi admin bila ini keliru, lalu tekan Cek Lagi.</>}
-          </p>
-          <p className="mt-2 truncate text-xs text-slate-400 dark:text-slate-500">{pendingUser.email}</p>
-          {recheckMsg && <p className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{recheckMsg}</p>}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <button type="button" disabled={rechecking}
-            onClick={() => {
-              setRechecking(true); setRecheckMsg("");
-              void recheckApproval().then((res) => {
-                setRechecking(false);
-                if (!res.ok) setRecheckMsg(res.error || "Belum aktif. Coba lagi nanti.");
-              });
-            }}
-            className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-aurora px-5 py-3 text-sm font-bold text-white shadow-glow transition hover:brightness-110 disabled:opacity-60">
-            <RefreshCw className={rechecking ? "h-4 w-4 animate-spin" : "h-4 w-4"} /> {rechecking ? "Memeriksa…" : "Cek Lagi"}
-          </button>
-          <button type="button" onClick={() => void logout().then(() => router.push("/login"))}
-            className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-            <LogOut className="h-4 w-4" /> Keluar
-          </button>
-        </div>
-      </div>
+      <WelcomeGate
+        name={pendingUser.name}
+        email={pendingUser.email}
+        menunggu={profileApprovalStatus(pendingUser) === "menunggu"}
+        rechecking={rechecking}
+        recheckMsg={recheckMsg}
+        onRecheck={() => {
+          setRechecking(true); setRecheckMsg("");
+          void recheckApproval().then((res) => {
+            setRechecking(false);
+            if (!res.ok) setRecheckMsg(res.error || "Belum aktif. Coba lagi nanti.");
+          });
+        }}
+        onLogout={() => void logout().then(() => router.push("/login"))}
+      />
     );
   }
 

@@ -51,6 +51,99 @@ body {
   background: rgba(10, 24, 41, 0.72);
 }
 
+/* Layar sambutan akun menunggu/nonaktif (components/WelcomeGate.tsx):
+   background 3D murni CSS. Semua animasi hanya transform/opacity agar
+   ringan di HP dan aman di Safari iOS (tanpa WebGL, tanpa filter
+   bergerak). Mati total saat prefers-reduced-motion (lihat bawah). */
+.welcome-scene { perspective: 1200px; }
+
+/* Lantai grid perspektif: bidang miring rotateX yang mengalir maju.
+   Jarak geser animasi = satu petak grid (44px) agar loop mulus. */
+.welcome-grid-floor {
+  position: absolute;
+  left: -30%; right: -30%; bottom: -14%;
+  height: 48%;
+  background-image:
+    linear-gradient(rgba(37, 99, 235, 0.20) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.20) 1.5px, transparent 1.5px);
+  background-size: 44px 44px;
+  transform-origin: center bottom;
+  transform: rotateX(64deg);
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.9) 30%, transparent 92%);
+  mask-image: linear-gradient(to top, rgba(0,0,0,0.9) 30%, transparent 92%);
+  animation: welcome-grid-move 2.8s linear infinite;
+  will-change: transform;
+}
+.dark .welcome-grid-floor {
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.18) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.18) 1.5px, transparent 1.5px);
+}
+@keyframes welcome-grid-move {
+  from { transform: rotateX(64deg) translateY(0); }
+  to { transform: rotateX(64deg) translateY(44px); }
+}
+
+/* Cincin dekorasi berputar sangat pelan */
+.welcome-ring { animation: welcome-spin 46s linear infinite; will-change: transform; }
+.welcome-ring-reverse { animation: welcome-spin-reverse 58s linear infinite; will-change: transform; }
+@keyframes welcome-spin { to { transform: rotate(360deg); } }
+@keyframes welcome-spin-reverse { to { transform: rotate(-360deg); } }
+
+/* Kubus kaca melayang: gradasi + tepi terang + kilau diagonal */
+.welcome-cube {
+  position: absolute;
+  border-radius: 22%;
+  background: linear-gradient(135deg, rgba(255,255,255,0.75), rgba(56,189,248,0.28) 55%, rgba(37,99,235,0.35));
+  border: 1px solid rgba(255,255,255,0.8);
+  box-shadow: 0 18px 36px -12px rgba(20,43,74,0.35), inset 0 1px 0 rgba(255,255,255,0.9);
+  animation: welcome-float 7s ease-in-out infinite;
+  will-change: transform;
+}
+.dark .welcome-cube {
+  background: linear-gradient(135deg, rgba(56,189,248,0.35), rgba(37,99,235,0.22) 55%, rgba(20,43,74,0.45));
+  border-color: rgba(125,211,252,0.45);
+  box-shadow: 0 18px 36px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(186,230,253,0.5);
+}
+.welcome-cube-slow { animation-duration: 10s; }
+@keyframes welcome-float {
+  0%, 100% { transform: translateY(0) rotate(-6deg) rotateX(8deg) rotateY(-10deg); }
+  50% { transform: translateY(-18px) rotate(5deg) rotateX(-6deg) rotateY(12deg); }
+}
+
+/* Partikel titik naik dan memudar */
+.welcome-dot {
+  position: absolute;
+  width: 6px; height: 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+  opacity: 0;
+  animation: welcome-dot-rise 7s ease-in infinite;
+  will-change: transform, opacity;
+}
+@keyframes welcome-dot-rise {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  18% { opacity: 0.9; }
+  100% { transform: translateY(-130px) scale(1.15); opacity: 0; }
+}
+
+/* Logo melayang miring 3D + bayangan yang menyusut mengikuti */
+.welcome-logo-float {
+  animation: welcome-logo 5.5s ease-in-out infinite;
+  will-change: transform;
+  filter: drop-shadow(0 16px 24px rgba(20,43,74,0.35));
+}
+@keyframes welcome-logo {
+  0%, 100% { transform: translateY(0) rotateX(6deg) rotateY(-7deg); }
+  50% { transform: translateY(-9px) rotateX(-4deg) rotateY(7deg); }
+}
+.welcome-logo-shadow { animation: welcome-shadow 5.5s ease-in-out infinite; will-change: transform, opacity; }
+@keyframes welcome-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.55; }
+  50% { transform: scaleX(0.72); opacity: 0.3; }
+}
+
 /* Lembar dokumen (invoice & RAB) — dirancang selebar 794px = A4
    pada 96dpi. A5 memakai layout yang sama diskalakan proporsional
    0,704 (148/210) oleh SheetStack di layar dan zoom saat cetak,
@@ -131,6 +224,12 @@ body {
   .chart-line-in, .chart-area-in, .chart-bar-in, .chart-donut-in, .rise-in {
     animation: none;
   }
+  /* Background 3D layar sambutan diam total, tampilannya tetap utuh */
+  .welcome-grid-floor, .welcome-ring, .welcome-ring-reverse,
+  .welcome-cube, .welcome-dot, .welcome-logo-float, .welcome-logo-shadow {
+    animation: none;
+  }
+  .welcome-dot { opacity: 0.5; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
