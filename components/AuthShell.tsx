@@ -36,7 +36,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
               GTG COMPUTER
             </h2>
             <p className="mt-2 max-w-md text-[15px] leading-relaxed text-slate-300">
-              IT Support Canggu, Bali — catatan pekerjaan, RAB, dan invoice digital yang rapi dan profesional.
+              Sistem internal Team GTG COMPUTER untuk catatan pekerjaan, RAB, tanda terima, dan invoice digital.
             </p>
             <ul className="mt-9 space-y-4">
               {HIGHLIGHTS.map((h) => (

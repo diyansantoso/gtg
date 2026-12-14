@@ -44,7 +44,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell title="Masuk ke GTG COMPUTER" subtitle="Catatan pekerjaan harian & invoice digital.">
+    <AuthShell title="Masuk ke GTG COMPUTER" subtitle="Sistem internal Team GTG COMPUTER untuk catatan pekerjaan, RAB, tanda terima, dan invoice digital.">
       <form onSubmit={submit} className="mt-6 space-y-4">
         <div>
           <label className={labelCls} htmlFor="email">Email</label>

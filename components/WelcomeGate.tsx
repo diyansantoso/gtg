@@ -131,7 +131,7 @@ export function WelcomeGate({ name, email, menunggu, rechecking, recheckMsg, onR
         </div>
 
         <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.28em] text-sky-600 dark:text-sky2">
-          IT Support Canggu, Bali
+          GTG COMPUTER
         </p>
 
         <h1 className="mt-2 text-balance text-4xl font-extrabold leading-[1.08] tracking-tight text-navy-700 dark:text-slate-50 sm:text-5xl">
@@ -140,6 +140,10 @@ export function WelcomeGate({ name, email, menunggu, rechecking, recheckMsg, onR
             di GTG Computer
           </span>
         </h1>
+
+        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-[15px]">
+          Sistem internal Team GTG COMPUTER untuk catatan pekerjaan, RAB, tanda terima, dan invoice digital.
+        </p>
 
         <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-amber-100 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800">
           <span className="relative flex h-2 w-2" aria-hidden>
