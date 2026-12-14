@@ -87,7 +87,7 @@ export function ProofFilePicker({
         </label>
       )}
       <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-        JPG, PNG, WebP, atau PDF, maks {isDemo ? "1 MB di mode demo" : "5 MB"}.
+        Foto JPG, PNG, atau WebP dikompres otomatis sebelum disimpan; PDF maks 5 MB.
         Bukti hanya terlihat oleh pengguna login, tidak tampil di tautan invoice publik.
       </p>
       {error && <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400" role="alert">{error}</p>}

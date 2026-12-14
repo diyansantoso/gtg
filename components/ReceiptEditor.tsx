@@ -7,6 +7,7 @@ import { ClientPicker } from "./ClientPicker";
 import { ReceiptPreview } from "./ReceiptPreview";
 import { useStore } from "../lib/store";
 import { RECEIPT_STATUS_OPTIONS, type ReceiptStatus } from "../lib/types";
+import { IMAGE_PRESETS, compressImageToDataUrl } from "../lib/imageCompression";
 
 export interface ReceiptFormValues {
   client_id: string | null;
@@ -36,31 +37,6 @@ export interface ReceiptInitial {
   notes: string;
 }
 
-/** Kompres foto barang di browser: maks sisi 1024px, JPEG. */
-async function compressPhoto(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Foto gagal dibaca."));
-      el.src = url;
-    });
-    const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Foto gagal diproses.");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit }: {
   previewNo: number;
   initial: ReceiptInitial;
@@ -88,9 +64,11 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit }: {
   async function pickPhoto(file: File | undefined) {
     if (!file) return;
     if (!file.type.startsWith("image/")) { setError("Foto barang harus berupa gambar."); return; }
+    if (file.size > 20 * 1024 * 1024) { setError("Foto barang maksimal 20 MB (akan dikompres otomatis)."); return; }
     setBusy(true); setError("");
     try {
-      setPhotoData(await compressPhoto(file));
+      // Kompres otomatis: maks 1280px, target ±250 KB sebelum disimpan.
+      setPhotoData(await compressImageToDataUrl(file, IMAGE_PRESETS.receiptPhoto));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Foto gagal diproses.");
     }

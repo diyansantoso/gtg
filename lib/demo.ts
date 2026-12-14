@@ -14,6 +14,7 @@ export const DEMO_USERS: DemoUser[] = [
 
 export const DEFAULT_SETTINGS: Settings = {
   business_name: "GTG COMPUTER",
+  tagline: "IT Support Canggu, Bali",
   address: "Jl. Bima Sena, Badung, Bali",
   whatsapp: "0856-1630-990",
   phone: "085738127969",
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bank_account: "",
   bank_holder: "",
   stamp_image: "",
+  logo_image: "",
   kop_design: "d",
   kop_show_logo: "true",
   kop_show_tagline: "true",

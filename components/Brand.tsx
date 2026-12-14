@@ -49,6 +49,19 @@ export function GtgLogo({ size = 44 }: { size?: number }) {
   );
 }
 
+/** Logo kop: unggahan sendiri di Pengaturan (logo_image) bila ada, selain itu bawaan. */
+export function KopLogo({ settings, size = 46 }: { settings?: Settings; size?: number }) {
+  const custom = settings?.logo_image || "";
+  if (/^data:image\/(png|webp|jpeg);base64,/.test(custom)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={custom} alt="Logo usaha" width={size} height={size}
+        style={{ width: size, height: size, objectFit: "contain", flexShrink: 0, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }} />
+    );
+  }
+  return <GtgLogo size={size} />;
+}
+
 /** Ikon WhatsApp (logo saja, tanpa tulisan). */
 export function WhatsAppIcon({ size = 14, color = "#25D366" }: { size?: number; color?: string }) {
   return (
@@ -82,7 +95,8 @@ export function HeadsetBadge({ size = 18 }: { size?: number }) {
  * Tanda Terima. Desain dipilih di Pengaturan (kunci kop_design):
  * A menyatu di bawah judul, B garis aksen tanpa logo, C logo besar,
  * D tanpa logo tagline simetris kanan-kiri (bawaan, mockup terakhir).
- * Switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email (kop_show_*).
+ * Switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email (kop_show_*);
+ * teks tagline diganti sendiri di Pengaturan (kunci tagline).
  * GTG COMPUTER satu warna navy tua, tagline huruf besar berjarak
  * biru menyatu di bawah judul, kontak teks bersih tanpa ikon.
  */
@@ -106,6 +120,13 @@ export function kopShow(settings: Settings, key: string, fallback: boolean): boo
   return v === "true" || v === "1";
 }
 
+/** Teks tagline kop dari Pengaturan (kunci tagline); kosong = bawaan. */
+export const DEFAULT_TAGLINE = "IT Support Canggu, Bali";
+
+export function kopTagline(settings: Settings): string {
+  return (settings.tagline || "").trim() || DEFAULT_TAGLINE;
+}
+
 export function DocumentKop({ settings, whatsapp, dark = false, compact = false }: {
   settings?: Settings; whatsapp?: string | null; dark?: boolean; compact?: boolean;
 }) {
@@ -122,7 +143,8 @@ export function DocumentKop({ settings, whatsapp, dark = false, compact = false 
   const nameCls = `${compact ? "text-lg" : "text-[20px]"} font-extrabold tracking-[0.2px] ${dark ? "text-white" : "text-[#0B2A4A]"}`;
   const taglineCls = `${compact ? "text-[10px]" : "text-[11px]"} font-bold uppercase tracking-[1.6px] ${dark ? "text-sky-300" : "text-[#0284C7]"}`;
   const contactCls = `${compact ? "text-[11px]" : "text-xs"} leading-[1.55] ${dark ? "text-white/70" : "text-slate-500"}`;
-  const tagline = showTagline ? <p className={`${taglineCls} mt-0.5`}>IT Support Canggu, Bali</p> : null;
+  const taglineText = kopTagline(st);
+  const tagline = showTagline ? <p className={`${taglineCls} mt-0.5`}>{taglineText}</p> : null;
 
   if (design === "b") {
     const line = [address, ...contacts].filter(Boolean).join(" · ");
@@ -138,11 +160,11 @@ export function DocumentKop({ settings, whatsapp, dark = false, compact = false 
     const line = [address, ...contacts].filter(Boolean).join(" · ");
     return (
       <div className="flex min-w-0 items-center gap-3">
-        {showLogo && <GtgLogo size={compact ? 44 : 56} />}
+        {showLogo && <KopLogo settings={st} size={compact ? 44 : 56} />}
         <div className="min-w-0 leading-tight">
           <p className={nameCls}>
             GTG COMPUTER
-            {showTagline && <span className={`${taglineCls} ml-2 align-middle`}>&middot; IT Support Canggu, Bali</span>}
+            {showTagline && <span className={`${taglineCls} ml-2 align-middle`}>&middot; {taglineText}</span>}
           </p>
           {line && <p className={`${contactCls} mt-1`}>{line}</p>}
         </div>
@@ -152,7 +174,7 @@ export function DocumentKop({ settings, whatsapp, dark = false, compact = false 
   // A (dengan logo bila switch on) dan D (tanpa logo, simetris).
   return (
     <div className="flex min-w-0 items-start gap-3">
-      {showLogo && <GtgLogo size={compact ? 38 : 46} />}
+      {showLogo && <KopLogo settings={st} size={compact ? 38 : 46} />}
       <div className="min-w-0 leading-tight">
         <p className={nameCls}>GTG COMPUTER</p>
         {tagline}

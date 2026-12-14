@@ -4,47 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Trash2, Upload } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Stamp, stampFromSettings } from "../../components/Stamp";
-import { DocumentHeader, DocumentKop, KOP_DESIGNS, kopDesign, kopShow, type KopDesign } from "../../components/Brand";
+import { DEFAULT_TAGLINE, DocumentHeader, DocumentKop, KOP_DESIGNS, KopLogo, kopDesign, kopShow, type KopDesign } from "../../components/Brand";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clearAllCaches } from "../../lib/cache";
 import { invoiceNoLabel } from "../../lib/utils";
+import { IMAGE_PRESETS, compressImageToDataUrl } from "../../lib/imageCompression";
 
-const PROFILE_KEYS = ["business_name", "address", "whatsapp", "phone", "email", "invoice_footer",
+const PROFILE_KEYS = ["business_name", "tagline", "address", "whatsapp", "phone", "email", "invoice_footer",
   "kop_design", "kop_show_logo", "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
 
 const KOP_TOGGLES: { key: string; label: string; fallback: boolean }[] = [
   { key: "kop_show_logo", label: "Logo (desain A & C)", fallback: true },
-  { key: "kop_show_tagline", label: "Tagline IT Support Canggu, Bali", fallback: true },
+  { key: "kop_show_tagline", label: "Tagline", fallback: true },
   { key: "kop_show_address", label: "Alamat", fallback: false },
   { key: "kop_show_whatsapp", label: "WhatsApp", fallback: true },
   { key: "kop_show_phone", label: "Telepon", fallback: false },
   { key: "kop_show_email", label: "Email", fallback: false },
 ];
 const PAYMENT_KEYS = ["bank_name", "bank_account", "bank_holder"];
-
-/** Kecilkan gambar cap ke maks 384px, transparansi PNG dipertahankan. */
-async function stampFileToDataUrl(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Gambar tidak bisa dibaca."));
-      el.src = url;
-    });
-    const scale = Math.min(1, 384 / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Browser tidak mendukung pengolahan gambar.");
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/png");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export default function PengaturanPage() {
   const { db, user, saveSettings } = useStore();
@@ -53,6 +31,7 @@ export default function PengaturanPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const logoRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setForm(db.settings); }, [db.settings]);
 
@@ -64,6 +43,7 @@ export default function PengaturanPage() {
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const stamp = stampFromSettings(form);
   const hasCustomStamp = Boolean(stamp.image);
+  const hasCustomLogo = /^data:image\/(png|webp|jpeg);base64,/.test(form.logo_image || "");
 
   async function save(keys: string[], label: string) {
     setBusy(label); setError("");
@@ -75,29 +55,43 @@ export default function PengaturanPage() {
     else setError(res.error || "Gagal menyimpan pengaturan.");
   }
 
-  async function onStampFile(file: File | undefined) {
+  /** Upload logo/cap: dikompres otomatis (transparansi dipertahankan) sebelum disimpan. */
+  async function onBrandFile(kind: "logo" | "cap", file: File | undefined) {
     if (!file) return;
+    const label = kind === "logo" ? "Logo" : "Cap";
     if (!/^image\/(png|webp)$/.test(file.type)) {
-      setError("Cap harus gambar PNG transparan (atau WebP).");
+      setError(`${label} harus gambar PNG transparan (atau WebP).`);
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Ukuran gambar cap maksimal 5 MB.");
+    if (file.size > 20 * 1024 * 1024) {
+      setError(`Ukuran gambar ${label.toLowerCase()} maksimal 20 MB (akan dikompres otomatis).`);
       return;
     }
-    setBusy("cap"); setError("");
+    setBusy(kind); setError("");
     try {
-      const dataUrl = await stampFileToDataUrl(file);
-      if (dataUrl.length > 600_000) throw new Error("Gambar cap terlalu besar setelah dikecilkan. Pakai PNG yang lebih sederhana.");
-      const res = await saveSettings({ stamp_image: dataUrl });
-      if (!res.ok) throw new Error(res.error || "Gagal menyimpan cap.");
-      setSaved("cap"); setTimeout(() => setSaved(""), 3000);
+      const dataUrl = await compressImageToDataUrl(
+        file,
+        kind === "logo" ? IMAGE_PRESETS.logo : IMAGE_PRESETS.stamp,
+      );
+      if (dataUrl.length > 600_000) throw new Error(`Gambar ${label.toLowerCase()} terlalu besar setelah dikompres. Pakai PNG yang lebih sederhana.`);
+      const res = await saveSettings(kind === "logo" ? { logo_image: dataUrl } : { stamp_image: dataUrl });
+      if (!res.ok) throw new Error(res.error || `Gagal menyimpan ${label.toLowerCase()}.`);
+      setSaved(kind); setTimeout(() => setSaved(""), 3000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal mengunggah cap.");
+      setError(e instanceof Error ? e.message : `Gagal mengunggah ${label.toLowerCase()}.`);
     } finally {
       setBusy("");
-      if (fileRef.current) fileRef.current.value = "";
+      const ref = kind === "logo" ? logoRef : fileRef;
+      if (ref.current) ref.current.value = "";
     }
+  }
+
+  async function removeLogo() {
+    setBusy("logo"); setError("");
+    const res = await saveSettings({ logo_image: "" });
+    setBusy("");
+    if (res.ok) { setSaved("logo"); setTimeout(() => setSaved(""), 3000); }
+    else setError(res.error || "Gagal menghapus logo unggahan.");
   }
 
   async function removeStamp() {
@@ -119,7 +113,7 @@ export default function PengaturanPage() {
 
   return (
     <Shell>
-      <PageTitle title="Pengaturan" subtitle="Profil usaha, cap stempel, dan pembayaran." />
+      <PageTitle title="Pengaturan" subtitle="Profil usaha, logo, cap stempel, dan pembayaran." />
       <ErrorBox text={error} />
       <div className="grid items-start gap-5 md:grid-cols-2">
         <Card>
@@ -127,6 +121,8 @@ export default function PengaturanPage() {
           <CardBody>
             <form onSubmit={(e) => { e.preventDefault(); void save(PROFILE_KEYS, "profil"); }} className="space-y-4">
               <Field label="Nama usaha"><input value={form.business_name || ""} onChange={(e) => set("business_name", e.target.value)} className={inputCls} /></Field>
+              <Field label="Tagline kop surat" optional><input value={form.tagline ?? DEFAULT_TAGLINE} onChange={(e) => set("tagline", e.target.value)} className={inputCls} placeholder={DEFAULT_TAGLINE} /></Field>
+              <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Tampil di bawah nama usaha pada kop Invoice, RAB, dan Tanda Terima. Kosongkan untuk kembali ke bawaan; sembunyikan lewat switch Tagline di Kop Surat Dokumen.</p>
               <Field label="Alamat" optional><textarea rows={2} value={form.address || ""} onChange={(e) => set("address", e.target.value)} className={inputCls} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="WhatsApp" optional><input value={form.whatsapp || ""} onChange={(e) => set("whatsapp", e.target.value)} className={inputCls} /></Field>
@@ -192,6 +188,41 @@ export default function PengaturanPage() {
 
         <div className="space-y-5">
           <Card>
+            <CardHeader title="Logo Kop Surat" subtitle="Bawaan logo GTG COMPUTER sekarang. Upload logo sendiri untuk menggantikannya di kop desain A & C." />
+            <CardBody className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white dark:border-slate-700">
+                  <KopLogo settings={form} size={72} />
+                </div>
+                <div className="min-w-0 text-sm text-slate-600 dark:text-slate-300">
+                  <p className="font-bold text-navy-700 dark:text-slate-50">{hasCustomLogo ? "Logo unggahan sendiri" : "Logo bawaan"}</p>
+                  <p className="mt-1">{hasCustomLogo
+                    ? "Logo ini tampil di kop Invoice, RAB, dan Tanda Terima (desain A & C), termasuk tautan publik dan PDF. Gambar dikompres otomatis sebelum disimpan."
+                    : "Belum ada logo unggahan. Upload PNG transparan bila punya logo sendiri; gambar dikompres otomatis sebelum disimpan."}</p>
+                </div>
+              </div>
+              <input ref={logoRef} type="file" accept="image/png,image/webp" className="hidden"
+                onChange={(e) => void onBrandFile("logo", e.target.files?.[0])} />
+              <div className="flex flex-wrap gap-2">
+                <Btn type="button" variant="navy" disabled={busy === "logo"} onClick={() => logoRef.current?.click()}>
+                  <Upload className="h-4 w-4" /> {busy === "logo" ? "Mengunggah…" : "Upload logo sendiri (PNG transparan)"}
+                </Btn>
+                {hasCustomLogo && (
+                  <Btn type="button" variant="outline" disabled={busy === "logo"} onClick={() => void removeLogo()}>
+                    <Trash2 className="h-4 w-4" /> Hapus
+                  </Btn>
+                )}
+                {hasCustomLogo && (
+                  <Btn type="button" variant="outline" disabled={busy === "logo"} onClick={() => void removeLogo()}>
+                    <RotateCcw className="h-4 w-4" /> Kembali ke bawaan
+                  </Btn>
+                )}
+              </div>
+              {saved === "logo" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Logo kop tersimpan.</p>}
+            </CardBody>
+          </Card>
+
+          <Card>
             <CardHeader title="Cap Stempel" subtitle="Bawaan cap GTG COMPUTER sekarang. Upload cap sendiri untuk menggantikannya di invoice dan RAB." />
             <CardBody className="space-y-4">
               <div className="flex items-center gap-4">
@@ -206,7 +237,7 @@ export default function PengaturanPage() {
                 </div>
               </div>
               <input ref={fileRef} type="file" accept="image/png,image/webp" className="hidden"
-                onChange={(e) => void onStampFile(e.target.files?.[0])} />
+                onChange={(e) => void onBrandFile("cap", e.target.files?.[0])} />
               <div className="flex flex-wrap gap-2">
                 <Btn type="button" variant="navy" disabled={busy === "cap"} onClick={() => fileRef.current?.click()}>
                   <Upload className="h-4 w-4" /> {busy === "cap" ? "Mengunggah…" : "Upload cap sendiri (PNG transparan)"}

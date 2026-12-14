@@ -6,6 +6,7 @@ import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
+import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
 const USERS_KEY = "gtg-kerja-demo-users-v1";
@@ -208,16 +209,35 @@ function rabTableError(message: string): string {
 }
 
 export const PROOF_BUCKET = "payment-proofs";
+/** PDF disimpan apa adanya, jadi dibatasi 5 MB. */
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
-export const PROOF_DEMO_MAX_BYTES = 1 * 1024 * 1024;
+/**
+ * Foto bukti dikompres otomatis sebelum disimpan (target ±350 KB),
+ * jadi berkas asli dari kamera HP boleh sampai 20 MB.
+ */
+export const PROOF_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 /** Validasi berkas bukti; mengembalikan pesan error atau null bila aman. */
-export function paymentProofFileError(file: File, isDemo: boolean): string | null {
+export function paymentProofFileError(file: File, _isDemo: boolean): string | null {
   if (!PROOF_TYPES.includes(file.type)) return "Bukti harus berupa gambar JPG, PNG, WebP, atau PDF.";
-  const max = isDemo ? PROOF_DEMO_MAX_BYTES : PROOF_MAX_BYTES;
-  if (file.size > max) return `Ukuran bukti maksimal ${isDemo ? "1 MB di mode demo" : "5 MB"}. Berkas ini ${(file.size / 1024 / 1024).toFixed(1)} MB.`;
+  const isImage = file.type.startsWith("image/");
+  const max = isImage ? PROOF_IMAGE_MAX_BYTES : PROOF_MAX_BYTES;
+  if (file.size > max) {
+    return isImage
+      ? `Foto bukti maksimal 20 MB (akan dikompres otomatis). Berkas ini ${(file.size / 1024 / 1024).toFixed(1)} MB.`
+      : `Ukuran PDF bukti maksimal 5 MB. Berkas ini ${(file.size / 1024 / 1024).toFixed(1)} MB.`;
+  }
   return null;
+}
+
+/**
+ * Siapkan berkas bukti untuk disimpan: foto dikompres kecil di browser
+ * (maks 1600px, target ±350 KB, teks tetap terbaca); PDF apa adanya.
+ */
+async function prepareProofFile(file: File): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  return compressImageFile(file, IMAGE_PRESETS.paymentProof, file.name || "bukti-pembayaran");
 }
 
 function proofColumnError(message: string): string | null {
@@ -789,9 +809,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addPayment: Store["addPayment"] = async (invoiceId, amount, method, paidAt, note, proofFile) => {
     if (amount <= 0) return { ok: false, error: "Jumlah pembayaran harus lebih dari 0." };
+    let preparedProof: File | null = null;
     if (proofFile) {
       const fileError = paymentProofFileError(proofFile, isDemo);
       if (fileError) return { ok: false, error: fileError };
+      try { preparedProof = await prepareProofFile(proofFile); }
+      catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Foto bukti gagal diproses." }; }
     }
     const row: Payment = {
       id: uid(), invoice_id: invoiceId, amount, method, paid_at: paidAt, note: note || null,
@@ -799,10 +822,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       created_by: user?.id || null, created_at: new Date().toISOString(),
     };
     if (isDemo) {
-      if (proofFile) {
-        try { row.proof_path = await readFileAsDataUrl(proofFile); }
+      if (preparedProof) {
+        try { row.proof_path = await readFileAsDataUrl(preparedProof); }
         catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Berkas bukti gagal dibaca." }; }
-        row.proof_name = proofFile.name;
+        row.proof_name = preparedProof.name;
       }
       const d = dbRef.current;
       const payments = [row, ...d.payments];
@@ -814,16 +837,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    if (proofFile) {
-      const uploaded = await uploadProofFile(invoiceId, proofFile);
+    if (preparedProof) {
+      const uploaded = await uploadProofFile(invoiceId, preparedProof);
       if ("error" in uploaded) return { ok: false, error: uploaded.error };
       row.proof_path = uploaded.path;
-      row.proof_name = proofFile.name;
+      row.proof_name = preparedProof.name;
     }
     const { created_at: _c, ...payload } = row;
     // Tanpa bukti, jangan kirim kolom proof_* agar pembayaran tetap bisa
     // dicatat di database lama yang belum menjalankan SQL bukti.
-    if (!proofFile) { delete payload.proof_path; delete payload.proof_name; }
+    if (!preparedProof) { delete payload.proof_path; delete payload.proof_name; }
     const { error } = await sb.from("payments").insert(payload);
     if (error) {
       await removeProofFile(row.proof_path);
@@ -837,21 +860,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setPaymentProof: Store["setPaymentProof"] = async (paymentId, file) => {
     const payment = dbRef.current.payments.find((p) => p.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    let prepared: File | null = null;
     if (file) {
       const fileError = paymentProofFileError(file, isDemo);
       if (fileError) return { ok: false, error: fileError };
+      try { prepared = await prepareProofFile(file); }
+      catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Foto bukti gagal diproses." }; }
     }
     if (isDemo) {
       let proofPath: string | null = null;
-      if (file) {
-        try { proofPath = await readFileAsDataUrl(file); }
+      if (prepared) {
+        try { proofPath = await readFileAsDataUrl(prepared); }
         catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Berkas bukti gagal dibaca." }; }
       }
       const d = dbRef.current;
       persistDemo({
         ...d,
         payments: d.payments.map((p) => (p.id === paymentId
-          ? { ...p, proof_path: proofPath, proof_name: file ? file.name : null }
+          ? { ...p, proof_path: proofPath, proof_name: prepared ? prepared.name : null }
           : p)),
       });
       return { ok: true };
@@ -859,13 +885,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     let newPath: string | null = null;
-    if (file) {
-      const uploaded = await uploadProofFile(payment.invoice_id, file);
+    if (prepared) {
+      const uploaded = await uploadProofFile(payment.invoice_id, prepared);
       if ("error" in uploaded) return { ok: false, error: uploaded.error };
       newPath = uploaded.path;
     }
     const { error } = await sb.from("payments")
-      .update({ proof_path: newPath, proof_name: file ? file.name : null })
+      .update({ proof_path: newPath, proof_name: prepared ? prepared.name : null })
       .eq("id", paymentId);
     if (error) {
       await removeProofFile(newPath);
