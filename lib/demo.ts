@@ -8,8 +8,8 @@ export interface DB {
 }
 
 export const DEMO_USERS: DemoUser[] = [
-  { id: "demo-admin", name: "Diyan Santoso", email: "admin@gtgcomputer.my.id", role: "admin", is_active: true, created_at: "2026-12-01T00:00:00Z", password: "admin123" },
-  { id: "demo-teknisi", name: "Teknisi Contoh", email: "teknisi@gtgcomputer.my.id", role: "teknisi", is_active: true, created_at: "2026-12-01T00:00:00Z", password: "teknisi123" },
+  { id: "demo-admin", name: "Diyan Santoso", email: "admin@gtgcomputer.my.id", role: "admin", is_active: true, approval_status: "aktif", created_at: "2026-12-01T00:00:00Z", password: "admin123" },
+  { id: "demo-teknisi", name: "Teknisi Contoh", email: "teknisi@gtgcomputer.my.id", role: "teknisi", is_active: true, approval_status: "aktif", created_at: "2026-12-01T00:00:00Z", password: "teknisi123" },
 ];
 
 export const DEFAULT_SETTINGS: Settings = {

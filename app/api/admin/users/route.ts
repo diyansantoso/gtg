@@ -5,11 +5,16 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * Kelola pengguna aplikasi (khusus Admin).
  * - SUPABASE_SERVICE_ROLE_KEY hanya dibaca di server.
  * - Pemanggil wajib mengirim token sesi; server memverifikasi
- *   profiles.role = 'admin' dan is_active sebelum bertindak.
- * POST  { name, email, password, role }        → buat pengguna
- * PATCH { userId, password?, is_active?, name?, role? } → ubah pengguna
+ *   profiles.role = 'admin', is_active, dan approval_status = 'aktif'
+ *   sebelum bertindak (kolom approval_status ada setelah SQL
+ *   supabase/pendaftaran-approval.sql; sebelum itu is_active saja,
+ *   agar admin tidak terkunci dari menu Pengguna).
+ * POST  { name, email, password, role }        → buat pengguna (langsung aktif,
+ *                                                karena dibuat admin sendiri)
+ * PATCH { userId, password?, approval_status?, is_active?, name?, role? }
+ *        → ubah pengguna / aktifkan akun menunggu / nonaktifkan
  */
-async function requireAdmin(req: Request): Promise<{ admin: SupabaseClient } | { error: NextResponse }> {
+async function requireAdmin(req: Request): Promise<{ admin: SupabaseClient; callerId: string } | { error: NextResponse }> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -31,11 +36,23 @@ async function requireAdmin(req: Request): Promise<{ admin: SupabaseClient } | {
     return { error: NextResponse.json({ error: "Sesi tidak valid. Masuk ulang sebagai admin." }, { status: 401 }) };
   }
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: profile } = await admin.from("profiles").select("role, is_active").eq("id", callerData.user.id).single();
-  if (!profile || profile.role !== "admin" || !profile.is_active) {
+  // approval_status mungkin belum ada (SQL belum dijalankan): coba
+  // dengan kolom itu dulu, jatuh ke is_active saja bila kolom kosong.
+  let profile: { role: string; is_active: boolean; approval_status?: string | null } | null = null;
+  const withApproval = await admin.from("profiles")
+    .select("role, is_active, approval_status").eq("id", callerData.user.id).single();
+  if (!withApproval.error && withApproval.data) {
+    profile = withApproval.data;
+  } else {
+    const basic = await admin.from("profiles")
+      .select("role, is_active").eq("id", callerData.user.id).single();
+    profile = basic.data;
+  }
+  const approved = profile?.approval_status ? profile.approval_status === "aktif" : true;
+  if (!profile || profile.role !== "admin" || !profile.is_active || !approved) {
     return { error: NextResponse.json({ error: "Hanya admin aktif yang bisa mengelola pengguna." }, { status: 403 }) };
   }
-  return { admin };
+  return { admin, callerId: callerData.user.id };
 }
 
 export async function POST(req: Request) {
@@ -55,9 +72,15 @@ export async function POST(req: Request) {
   if (error || !data.user) {
     return NextResponse.json({ error: `Gagal membuat pengguna: ${error?.message || "tidak dikenal"}` }, { status: 500 });
   }
-  // Trigger handle_new_user sudah membuat profil teknisi; sesuaikan nama/peran.
-  const { error: profileError } = await auth.admin.from("profiles")
-    .upsert({ id: data.user.id, name, email, role, is_active: true }, { onConflict: "id" });
+  // Trigger handle_new_user membuat profil MENUNGGU persetujuan;
+  // pengguna yang dibuat admin sendiri langsung diaktifkan.
+  let { error: profileError } = await auth.admin.from("profiles")
+    .upsert({ id: data.user.id, name, email, role, is_active: true, approval_status: "aktif" }, { onConflict: "id" });
+  if (profileError && /approval_status|column|schema cache/i.test(profileError.message)) {
+    // SQL approval belum dijalankan: simpan tanpa kolom itu.
+    ({ error: profileError } = await auth.admin.from("profiles")
+      .upsert({ id: data.user.id, name, email, role, is_active: true }, { onConflict: "id" }));
+  }
   if (profileError) {
     return NextResponse.json({ error: `Pengguna terbuat, tetapi profil gagal disimpan: ${profileError.message}` }, { status: 500 });
   }
@@ -68,7 +91,8 @@ export async function PATCH(req: Request) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const body = (await req.json().catch(() => null)) as {
-    userId?: string; password?: string; is_active?: boolean; name?: string; role?: string;
+    userId?: string; password?: string; is_active?: boolean;
+    approval_status?: string; name?: string; role?: string;
   } | null;
   const userId = body?.userId;
   if (!userId) return NextResponse.json({ error: "userId wajib diisi." }, { status: 400 });
@@ -80,11 +104,32 @@ export async function PATCH(req: Request) {
   }
 
   const patch: Record<string, unknown> = {};
-  if (typeof body?.is_active === "boolean") patch.is_active = body.is_active;
+  // approval_status dan is_active selalu sinkron: hanya 'aktif' yang
+  // boleh mengakses data (RLS memeriksa keduanya).
+  const approval = body?.approval_status;
+  if (approval === "menunggu" || approval === "aktif" || approval === "nonaktif") {
+    patch.approval_status = approval;
+    patch.is_active = approval === "aktif";
+  } else if (typeof body?.is_active === "boolean") {
+    patch.is_active = body.is_active;
+    patch.approval_status = body.is_active ? "aktif" : "nonaktif";
+  }
+  if (userId === auth.callerId && patch.is_active === false) {
+    return NextResponse.json({ error: "Tidak bisa menonaktifkan akun sendiri." }, { status: 400 });
+  }
   if (body?.name?.trim()) patch.name = body.name.trim();
   if (body?.role === "admin" || body?.role === "teknisi") patch.role = body.role;
   if (Object.keys(patch).length > 0) {
-    const { error } = await auth.admin.from("profiles").update(patch).eq("id", userId);
+    let { error } = await auth.admin.from("profiles").update(patch).eq("id", userId);
+    if (error && /approval_status|column|schema cache/i.test(error.message)) {
+      // SQL approval belum dijalankan: simpan tanpa kolom itu.
+      const { approval_status: _a, ...rest } = patch;
+      if (Object.keys(rest).length > 0) {
+        ({ error } = await auth.admin.from("profiles").update(rest).eq("id", userId));
+      } else {
+        error = null;
+      }
+    }
     if (error) return NextResponse.json({ error: `Gagal memperbarui profil: ${error.message}` }, { status: 500 });
   }
   return NextResponse.json({ ok: true });

@@ -5,9 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Briefcase, Calculator, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
-  Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
+  Clock, Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
+import { profileApprovalStatus } from "../lib/types";
 import { cx } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 import { GtgLogo } from "./Brand";
@@ -83,7 +84,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, isDemo, logout } = useStore();
+  const { ready, user, pendingUser, recheckApproval, isDemo, logout } = useStore();
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -94,8 +95,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { setMoreOpen(false); setUserOpen(false); }, [pathname]);
   const publicPath = isPublicPath(pathname);
   useEffect(() => {
-    if (!publicPath && ready && !user) router.replace("/login");
-  }, [publicPath, ready, user, router]);
+    if (!publicPath && ready && !user && !pendingUser) router.replace("/login");
+  }, [publicPath, ready, user, pendingUser, router]);
+  const [rechecking, setRechecking] = useState(false);
+  const [recheckMsg, setRecheckMsg] = useState("");
   useIsoLayoutEffect(() => {
     try { setCollapsed(localStorage.getItem("gtg-sidebar") === "ciut"); } catch { /* abaikan */ }
   }, []);
@@ -109,6 +112,48 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [userOpen]);
 
   if (publicPath) return <>{children}</>;
+
+  // Layar menunggu persetujuan: akun sudah masuk tetapi admin belum
+  // mengaktifkan (atau akun nonaktif). Tidak ada menu/data usaha.
+  if (ready && !user && pendingUser) {
+    const menunggu = profileApprovalStatus(pendingUser) === "menunggu";
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 py-10 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">
+          <Clock className="h-8 w-8" />
+        </span>
+        <div className="max-w-md">
+          <p className="text-lg font-extrabold text-navy-700 dark:text-slate-50">
+            {menunggu ? "Menunggu Persetujuan Admin" : "Akun Nonaktif"}
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            {menunggu
+              ? <>Halo <strong>{pendingUser.name}</strong>, pendaftaranmu sudah diterima. Akun ini belum bisa mengakses data GTG COMPUTER apa pun sampai admin mengaktifkannya. Hubungi admin, lalu tekan Cek Lagi.</>
+              : <>Halo <strong>{pendingUser.name}</strong>, akun ini sedang nonaktif dan tidak bisa mengakses data GTG COMPUTER. Hubungi admin bila ini keliru.</>}
+          </p>
+          <p className="mt-2 truncate text-xs text-slate-400 dark:text-slate-500">{pendingUser.email}</p>
+          {recheckMsg && <p className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{recheckMsg}</p>}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <button type="button" disabled={rechecking}
+            onClick={() => {
+              setRechecking(true); setRecheckMsg("");
+              void recheckApproval().then((res) => {
+                setRechecking(false);
+                if (!res.ok) setRecheckMsg(res.error || "Belum aktif. Coba lagi nanti.");
+              });
+            }}
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-aurora px-5 py-3 text-sm font-bold text-white shadow-glow transition hover:brightness-110 disabled:opacity-60">
+            <RefreshCw className={rechecking ? "h-4 w-4 animate-spin" : "h-4 w-4"} /> {rechecking ? "Memeriksa…" : "Cek Lagi"}
+          </button>
+          <button type="button" onClick={() => void logout().then(() => router.push("/login"))}
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+            <LogOut className="h-4 w-4" /> Keluar
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!ready || !user) {
     return (

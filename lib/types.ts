@@ -52,7 +52,32 @@ export const RAB_GROUP_LABEL: Record<RabGroup, string> = {
   perangkat: "A. Perangkat", jasa: "B. Jasa", lain: "C. Lain-lain",
 };
 
-export interface Profile { id: string; name: string; email: string; role: Role; is_active: boolean; created_at: string; }
+/**
+ * Status persetujuan akun:
+ * - "menunggu": baru daftar, BELUM boleh mengakses data usaha apa pun
+ *   sampai admin mengaktifkan (ditegakkan RLS di database).
+ * - "aktif": disetujui admin, boleh masuk dan memakai aplikasi.
+ * - "nonaktif": dinonaktifkan admin, tidak boleh masuk.
+ * Kolom ini ada setelah SQL supabase/pendaftaran-approval.sql dijalankan;
+ * sebelum itu nilainya kosong dan status diturunkan dari is_active
+ * (akun lama/admin tetap jalan, aplikasi tidak terkunci).
+ */
+export type ApprovalStatus = "menunggu" | "aktif" | "nonaktif";
+export interface Profile {
+  id: string; name: string; email: string; role: Role; is_active: boolean; created_at: string;
+  approval_status?: ApprovalStatus | string | null;
+}
+/** Status persetujuan efektif sebuah profil (aman sebelum SQL approval). */
+export function profileApprovalStatus(p: Pick<Profile, "approval_status" | "is_active">): ApprovalStatus {
+  if (p.approval_status === "menunggu" || p.approval_status === "aktif" || p.approval_status === "nonaktif") {
+    return p.approval_status;
+  }
+  return p.is_active ? "aktif" : "nonaktif";
+}
+/** Hanya akun aktif yang boleh mengakses data usaha. */
+export function isProfileApproved(p: Pick<Profile, "approval_status" | "is_active">): boolean {
+  return profileApprovalStatus(p) === "aktif" && p.is_active;
+}
 export interface Client { id: string; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
 export interface Product { id: string; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;

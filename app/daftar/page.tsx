@@ -29,7 +29,7 @@ export default function DaftarPage() {
   }
 
   return (
-    <AuthShell title="Daftar Akun GTG COMPUTER" subtitle="Akun baru berperan Teknisi. Admin dapat mengubah peran di menu Pengguna.">
+    <AuthShell title="Daftar Akun GTG COMPUTER" subtitle="Akun baru menunggu persetujuan admin dan belum bisa mengakses data apa pun sampai diaktifkan.">
       <form onSubmit={submit} className="mt-6 space-y-4">
         <div>
           <label className={labelCls} htmlFor="name">Nama lengkap</label>

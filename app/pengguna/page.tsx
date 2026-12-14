@@ -6,7 +6,7 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { getSupabase } from "../../lib/supabase";
-import type { Profile, Role } from "../../lib/types";
+import { profileApprovalStatus, type ApprovalStatus, type Profile, type Role } from "../../lib/types";
 
 async function callUsersApi(method: "POST" | "PATCH", payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabase();
@@ -52,11 +52,11 @@ export default function PenggunaPage() {
         ? await demoCreateUser(editing.name || "", editing.email || "", editing.password || "", (editing.role || "teknisi") as Role)
         : await callUsersApi("POST", { name: editing.name, email: editing.email, password: editing.password, role: editing.role || "teknisi" });
     } else if (isDemo) {
-      res = await demoUpdateUser(editing.id, { name: editing.name, role: editing.role, is_active: editing.is_active, password: editing.password || undefined });
+      res = await demoUpdateUser(editing.id, { name: editing.name, role: editing.role, approval_status: editing.approval_status, password: editing.password || undefined });
     } else {
       res = await callUsersApi("PATCH", {
         userId: editing.id, name: editing.name, role: editing.role,
-        is_active: editing.is_active, password: editing.password || undefined,
+        approval_status: editing.approval_status, password: editing.password || undefined,
       });
     }
     if (res.ok && !isDemo) await refreshProfiles();
@@ -67,9 +67,11 @@ export default function PenggunaPage() {
 
   async function toggleActive(p: Profile) {
     if (p.id === user?.id) { alert("Tidak bisa menonaktifkan akun sendiri."); return; }
+    // Aktifkan akun menunggu/nonaktif, atau nonaktifkan akun aktif.
+    const next: ApprovalStatus = profileApprovalStatus(p) === "aktif" ? "nonaktif" : "aktif";
     const res = isDemo
-      ? await demoUpdateUser(p.id, { is_active: !p.is_active })
-      : await callUsersApi("PATCH", { userId: p.id, is_active: !p.is_active });
+      ? await demoUpdateUser(p.id, { approval_status: next })
+      : await callUsersApi("PATCH", { userId: p.id, approval_status: next });
     if (res.ok && !isDemo) await refreshProfiles();
     else if (!res.ok) alert(res.error || "Gagal mengubah status pengguna.");
   }
@@ -85,11 +87,18 @@ export default function PenggunaPage() {
 
   return (
     <Shell>
-      <PageTitle title="Pengguna" subtitle="Akun Admin dan Teknisi yang bisa masuk ke GTG COMPUTER."
+      <PageTitle title="Pengguna" subtitle="Akun baru menunggu persetujuan di sini; sebelum diaktifkan, akun tidak bisa mengakses data apa pun."
         action={<Btn onClick={() => setEditing({ role: "teknisi", is_active: true })}><Plus className="h-4 w-4" /> Tambah Pengguna</Btn>} />
+      {db.profiles.some((p) => profileApprovalStatus(p) === "menunggu") && (
+        <p className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          Ada {db.profiles.filter((p) => profileApprovalStatus(p) === "menunggu").length} akun menunggu persetujuan. Periksa nama/emailnya, lalu tekan Aktifkan hanya untuk orang yang kamu kenal.
+        </p>
+      )}
       <Card>
         <CardBody className="grid gap-3 md:grid-cols-2">
-          {db.profiles.map((p) => (
+          {[...db.profiles]
+            .sort((a, b) => Number(profileApprovalStatus(b) === "menunggu") - Number(profileApprovalStatus(a) === "menunggu"))
+            .map((p) => (
             <div key={p.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-navy-700 dark:text-slate-50">
@@ -97,7 +106,11 @@ export default function PenggunaPage() {
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${p.role === "admin" ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300" : "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"}`}>
                     {p.role === "admin" ? "Admin" : "Teknisi"}
                   </span>
-                  {!p.is_active && <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">Nonaktif</span>}
+                  {profileApprovalStatus(p) === "menunggu"
+                    ? <span className="shrink-0 rounded-full bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">Menunggu Persetujuan</span>
+                    : profileApprovalStatus(p) === "nonaktif"
+                      ? <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">Nonaktif</span>
+                      : <span className="shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Aktif</span>}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{p.email}</p>
               </div>
@@ -109,7 +122,7 @@ export default function PenggunaPage() {
                   <KeyRound className="h-3.5 w-3.5" /> Reset Kata Sandi
                 </button>
                 <button type="button" onClick={() => void toggleActive(p)} className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                  {p.is_active ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
+                  {profileApprovalStatus(p) === "aktif" ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
                 </button>
               </div>
             </div>
@@ -119,7 +132,7 @@ export default function PenggunaPage() {
       </Card>
       <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-        Pengguna nonaktif tidak bisa masuk, tetapi riwayat pekerjaan dan invoicenya tetap tersimpan.
+        Pengguna menunggu/nonaktif tidak bisa mengakses data usaha apa pun (ditegakkan database), tetapi riwayat pekerjaan dan invoicenya tetap tersimpan.
         {isDemo ? " Mode demo: pengguna tersimpan di browser ini." : " Pembuatan dan reset kata sandi pengguna diproses server dengan kunci rahasia Supabase."}
       </p>
 
@@ -140,6 +153,16 @@ export default function PenggunaPage() {
                 <option value="admin">Admin</option>
               </select>
             </Field>
+            {editing.id && (
+              <Field label="Status akun">
+                <select value={profileApprovalStatus({ approval_status: editing.approval_status, is_active: editing.is_active ?? true })}
+                  onChange={(e) => setEditing({ ...editing, approval_status: e.target.value as ApprovalStatus })} className={inputCls}>
+                  <option value="menunggu">Menunggu Persetujuan</option>
+                  <option value="aktif">Aktif</option>
+                  <option value="nonaktif">Nonaktif</option>
+                </select>
+              </Field>
+            )}
             <ErrorBox text={error} />
             <FormActions>
               <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pengguna"}</Btn>

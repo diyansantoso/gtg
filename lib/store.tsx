@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
+import { isProfileApproved, profileApprovalStatus } from "./types";
 import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
@@ -37,7 +38,14 @@ type WithId<T> = T & { id: string };
 interface Store {
   ready: boolean;
   isDemo: boolean;
+  /** Pengguna yang sudah disetujui admin (boleh akses data usaha). */
   user: Profile | null;
+  /** Akun yang sudah masuk tetapi menunggu persetujuan / nonaktif.
+   * Sesi tetap disimpan agar bisa "Cek Lagi", tetapi TIDAK ada data
+   * usaha yang dimuat untuk akun ini. */
+  pendingUser: Profile | null;
+  /** Periksa ulang status persetujuan akun yang sedang menunggu. */
+  recheckApproval: () => Promise<Result>;
   db: DB;
   schedulesError: string | null;
   rabsError: string | null;
@@ -308,6 +316,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<Profile | null>(null);
+  const [pendingUser, setPendingUser] = useState<Profile | null>(null);
   const [db, setDb] = useState<DB>(() => seedDB());
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
@@ -370,6 +379,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const userIdRef = useRef<string | null>(null);
 
+  /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
+  const emptyDbFor = useCallback((profile: Profile): DB => ({
+    profiles: [profile], clients: [], products: [], work: [], invoices: [], items: [],
+    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [],
+    settings: { ...DEFAULT_SETTINGS },
+  }), []);
+
+  /** Ambil profil sendiri saja (satu-satunya data yang boleh dibaca
+   * akun menunggu persetujuan). null = profil belum ada / gagal. */
+  const fetchOwnProfile = useCallback(async (uid: string): Promise<Profile | null> => {
+    const sb = getSupabase();
+    if (!sb) return null;
+    const { data, error } = await sb.from("profiles").select("*").eq("id", uid).maybeSingle();
+    if (error || !data) return null;
+    return data as Profile;
+  }, []);
+
+  /** Masukkan akun ke keadaan menunggu/nonaktif: tanpa data usaha,
+   * tanpa cache, sesi tetap ada untuk tombol Cek Lagi / Keluar. */
+  const enterPending = useCallback((profile: Profile) => {
+    clearDataCache();
+    userIdRef.current = null;
+    setUser(null);
+    setPendingUser(profile);
+    setDb(emptyDbFor(profile));
+  }, [emptyDbFor]);
+
+  /** Pesan status untuk akun yang belum boleh masuk. */
+  const pendingMessage = useCallback((profile: Profile): string =>
+    profileApprovalStatus(profile) === "menunggu"
+      ? "Pendaftaran diterima. Akun kamu menunggu persetujuan admin dan belum bisa mengakses data apa pun. Hubungi admin GTG COMPUTER untuk diaktifkan."
+      : "Akun ini nonaktif. Hubungi admin GTG COMPUTER.",
+  []);
+
   const reload = useCallback(async () => {
     if (isDemo) { setDb(loadDemoDB()); return; }
     const fresh = await loadSupabase();
@@ -401,14 +444,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { data } = await sb.auth.getSession();
       if (data.session?.user && !cancelled) {
         const uid = data.session.user.id;
-        // Stale-while-revalidate: tampilkan data terakhir dari cache
-        // dulu agar aplikasi langsung terisi, lalu segarkan dari
-        // server di latar (status pembayaran/tanda tangan selalu
-        // dari hasil segar ini, tidak pernah dari cache).
+        // Gerbang persetujuan DULU: cek profil sendiri sebelum memuat
+        // data usaha apa pun. Akun menunggu/nonaktif langsung ke layar
+        // menunggu, cache lama dibuang, data usaha tidak pernah dimuat.
+        const ownProfile = await fetchOwnProfile(uid);
+        if (!cancelled && ownProfile && !isProfileApproved(ownProfile)) {
+          enterPending(ownProfile);
+          setReady(true);
+          return;
+        }
+        // Stale-while-revalidate (hanya akun aktif): tampilkan data
+        // terakhir dari cache dulu agar aplikasi langsung terisi, lalu
+        // segarkan dari server di latar.
         const cached = loadDataCache(uid);
         if (cached && !cancelled) {
           const cachedProfile = cached.profiles.find((p) => p.id === uid);
-          if (cachedProfile?.is_active) {
+          if (cachedProfile && isProfileApproved(cachedProfile)) {
             setDb(cached);
             setUser(cachedProfile);
             userIdRef.current = uid;
@@ -418,12 +469,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         try {
           const fresh = await loadSupabase();
           if (fresh && !cancelled) {
-            setDb(fresh);
-            const profile = fresh.profiles.find((p) => p.id === uid);
-            if (profile?.is_active) {
+            const profile = fresh.profiles.find((p) => p.id === uid) || ownProfile;
+            if (profile && isProfileApproved(profile)) {
+              setDb(fresh);
               setUser(profile);
+              setPendingUser(null);
               userIdRef.current = uid;
               saveDataCache(uid, fresh);
+            } else if (profile) {
+              enterPending(profile);
             } else {
               clearDataCache();
               userIdRef.current = null;
@@ -436,14 +490,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setReady(true);
     })();
     return () => { cancelled = true; };
-  }, [isDemo, loadSupabase]);
+  }, [isDemo, loadSupabase, fetchOwnProfile, enterPending]);
 
   async function login(email: string, password: string): Promise<Result> {
     const clean = email.trim().toLowerCase();
     if (isDemo) {
       const found = loadDemoUsers().find((u) => u.email === clean);
       if (!found || found.password !== password) return { ok: false, error: "Email atau kata sandi salah. (Mode demo: admin@gtgcomputer.my.id / admin123)" };
-      if (!found.is_active) return { ok: false, error: "Akun ini nonaktif. Hubungi admin." };
+      if (!isProfileApproved(found)) return { ok: false, error: pendingMessage(found) };
       try { localStorage.setItem(SESSION_KEY, clean); } catch { /* abaikan */ }
       const { password: _p, ...profile } = found;
       setDb(loadDemoDB());
@@ -459,13 +513,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: "Email atau kata sandi salah." };
     }
     try {
+      // Gerbang persetujuan: profil sendiri dulu, data usaha belakangan.
+      const profile = await fetchOwnProfile(data.user.id);
+      if (!profile) { await sb.auth.signOut(); return { ok: false, error: "Profil pengguna belum ada. Jalankan SQL skema GTG COMPUTER, lalu coba lagi." }; }
+      if (!isProfileApproved(profile)) {
+        enterPending(profile);
+        return { ok: true, error: pendingMessage(profile) };
+      }
       const fresh = await loadSupabase();
       if (!fresh) return { ok: false, error: "Gagal memuat data." };
-      const profile = fresh.profiles.find((p) => p.id === data.user!.id);
-      if (!profile) { await sb.auth.signOut(); return { ok: false, error: "Profil pengguna belum ada. Jalankan SQL skema GTG COMPUTER, lalu coba lagi." }; }
-      if (!profile.is_active) { await sb.auth.signOut(); return { ok: false, error: "Akun ini nonaktif. Hubungi admin." }; }
       setDb(fresh);
       setUser(profile);
+      setPendingUser(null);
       userIdRef.current = profile.id;
       saveDataCache(profile.id, fresh);
       return { ok: true };
@@ -487,7 +546,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: error.message };
     }
     if (data.session) return login(email, password);
-    return { ok: true, error: "Pendaftaran diterima. Periksa email untuk konfirmasi, lalu masuk. Akun baru berperan Teknisi; admin mengubahnya bila perlu." };
+    return { ok: true, error: "Pendaftaran diterima. Periksa email untuk konfirmasi, lalu masuk. Akun baru menunggu persetujuan admin dan belum bisa mengakses data apa pun sampai diaktifkan admin." };
   }
 
   async function logout(): Promise<void> {
@@ -497,6 +556,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearDataCache();
     userIdRef.current = null;
     setUser(null);
+    setPendingUser(null);
+  }
+
+  /** Tombol "Cek Lagi" di layar menunggu: bila admin sudah
+   * mengaktifkan, data usaha dimuat dan aplikasi terbuka. */
+  async function recheckApproval(): Promise<Result> {
+    if (isDemo) return { ok: false, error: "Mode demo tidak memakai persetujuan akun." };
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data } = await sb.auth.getSession();
+    if (!data.session?.user) return { ok: false, error: "Sesi berakhir. Masuk lagi." };
+    const profile = await fetchOwnProfile(data.session.user.id);
+    if (!profile) return { ok: false, error: "Profil pengguna belum ada. Hubungi admin." };
+    if (!isProfileApproved(profile)) {
+      enterPending(profile);
+      return { ok: false, error: pendingMessage(profile) };
+    }
+    try {
+      const fresh = await loadSupabase();
+      if (!fresh) return { ok: false, error: "Gagal memuat data." };
+      setDb(fresh);
+      setUser(profile);
+      setPendingUser(null);
+      userIdRef.current = profile.id;
+      saveDataCache(profile.id, fresh);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: `Gagal memuat data: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}.` };
+    }
   }
 
   // --- Helper mutasi generik ---
@@ -1453,7 +1541,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const clean = email.trim().toLowerCase();
     if (users.some((u) => u.email === clean)) return { ok: false, error: "Email sudah terdaftar." };
     if (password.length < 6) return { ok: false, error: "Kata sandi minimal 6 karakter." };
-    const created: DemoUser = { id: uid(), name: name.trim(), email: clean, role, is_active: true, created_at: new Date().toISOString(), password };
+    const created: DemoUser = { id: uid(), name: name.trim(), email: clean, role, is_active: true, approval_status: "aktif", created_at: new Date().toISOString(), password };
     const next = [...users, created];
     try { localStorage.setItem(USERS_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
     persistDemo({ ...dbRef.current, profiles: next.map(({ password: _p, ...p }) => p) });
@@ -1461,7 +1549,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const demoUpdateUser: Store["demoUpdateUser"] = async (id, patch) => {
-    const users = loadDemoUsers().map((u) => (u.id === id ? { ...u, ...patch, password: patch.password || u.password } : u));
+    const users = loadDemoUsers().map((u) => {
+      if (u.id !== id) return u;
+      const merged = { ...u, ...patch, password: patch.password || u.password };
+      // approval_status dan is_active selalu sinkron.
+      if (patch.approval_status) merged.is_active = patch.approval_status === "aktif";
+      else if (typeof patch.is_active === "boolean") merged.approval_status = patch.is_active ? "aktif" : "nonaktif";
+      return merged;
+    });
     try { localStorage.setItem(USERS_KEY, JSON.stringify(users)); } catch { /* abaikan */ }
     persistDemo({ ...dbRef.current, profiles: users.map(({ password: _p, ...p }) => p) });
     if (user?.id === id) {
@@ -1474,12 +1569,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshProfiles = useCallback(async () => { await reload(); }, [reload]);
 
   const value = useMemo<Store>(() => ({
-    ready, isDemo, user, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
+    ready, isDemo, user, pendingUser, recheckApproval, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
     saveClient, saveProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, db, schedulesError, rabsError, receiptsError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, rabsError, receiptsError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
