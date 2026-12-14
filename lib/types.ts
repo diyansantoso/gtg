@@ -58,25 +58,26 @@ export const RAB_GROUP_LABEL: Record<RabGroup, string> = {
  *   sampai admin mengaktifkan (ditegakkan RLS di database).
  * - "aktif": disetujui admin, boleh masuk dan memakai aplikasi.
  * - "nonaktif": dinonaktifkan admin, tidak boleh masuk.
- * Kolom ini ada setelah SQL supabase/pendaftaran-approval.sql dijalankan;
- * sebelum itu nilainya kosong dan status diturunkan dari is_active
- * (akun lama/admin tetap jalan, aplikasi tidak terkunci).
+ * Kolom ini ada setelah SQL keamanan dijalankan. FAIL-CLOSED:
+ * bila kolom/status belum ada, akun dianggap MENUNGGU (bukan aktif),
+ * supaya pendaftar baru tidak bisa masuk sebelum SQL dijalankan.
+ * Admin menjalankan SQL sekali di Supabase untuk membuka gerbang.
  */
 export type ApprovalStatus = "menunggu" | "aktif" | "nonaktif";
 export interface Profile {
   id: string; name: string; email: string; role: Role; is_active: boolean; created_at: string;
   approval_status?: ApprovalStatus | string | null;
 }
-/** Status persetujuan efektif sebuah profil (aman sebelum SQL approval). */
+/** Status persetujuan efektif. Tanpa status eksplisit = menunggu. */
 export function profileApprovalStatus(p: Pick<Profile, "approval_status" | "is_active">): ApprovalStatus {
   if (p.approval_status === "menunggu" || p.approval_status === "aktif" || p.approval_status === "nonaktif") {
     return p.approval_status;
   }
-  return p.is_active ? "aktif" : "nonaktif";
+  return p.is_active === false ? "nonaktif" : "menunggu";
 }
-/** Hanya akun aktif yang boleh mengakses data usaha. */
+/** Hanya akun aktif EKSPLISIT yang boleh mengakses data usaha. */
 export function isProfileApproved(p: Pick<Profile, "approval_status" | "is_active">): boolean {
-  return profileApprovalStatus(p) === "aktif" && p.is_active;
+  return p.approval_status === "aktif" && p.is_active === true;
 }
 export interface Client { id: string; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
 export interface Product { id: string; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }

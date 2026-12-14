@@ -318,6 +318,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<Profile | null>(null);
   const [pendingUser, setPendingUser] = useState<Profile | null>(null);
+  const userRef = useRef<Profile | null>(null);
+  userRef.current = user;
   const [db, setDb] = useState<DB>(() => seedDB());
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
@@ -604,8 +606,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // Gerbang tulis di aplikasi: akun menunggu/nonaktif (termasuk sesi
+  // lama yang dinonaktifkan admin) tidak bisa mengubah data apa pun.
+  // Penegakan utama tetap RLS database (SQL keamanan sekali jalan).
+  const guardWrite = (): Result | null => {
+    if (isDemo) return null;
+    const me = userRef.current;
+    if (me && isProfileApproved(me)) return null;
+    return { ok: false, error: "Akun kamu belum aktif / menunggu persetujuan admin, jadi tidak bisa mengubah data. Hubungi admin GTG COMPUTER." };
+  };
+
   // --- Helper mutasi generik ---
   async function upsertRow<T extends { id: string }>(table: string, row: T, demoApply: (db: DB) => DB): Promise<Result> {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) { persistDemo(demoApply(dbRef.current)); return { ok: true }; }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
@@ -656,6 +669,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return error.message;
   }
   async function deleteRow(table: string, id: string, demoApply: (db: DB) => DB): Promise<Result> {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) { persistDemo(demoApply(dbRef.current)); return { ok: true }; }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
@@ -731,6 +745,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
 
   const setWorkStatus: Store["setWorkStatus"] = async (id, status) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const existing = dbRef.current.work.find((x) => x.id === id);
     if (!existing) return { ok: false, error: "Pekerjaan tidak ditemukan." };
     const now = new Date().toISOString();
@@ -760,6 +775,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const createInvoice: Store["createInvoice"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
     const total = Math.max(input.items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0) - input.discount, 0);
     const paid = Math.min(input.initialPayment || 0, total);
@@ -809,6 +825,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const updateInvoice: Store["updateInvoice"] = async (invoiceId, input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const d0 = dbRef.current;
     const existing = d0.invoices.find((i) => i.id === invoiceId);
     if (!existing) return { ok: false, error: "Invoice tidak ditemukan." };
@@ -942,6 +959,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const addPayment: Store["addPayment"] = async (invoiceId, amount, method, paidAt, note, proofFile) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (amount <= 0) return { ok: false, error: "Jumlah pembayaran harus lebih dari 0." };
     let preparedProof: File | null = null;
     if (proofFile) {
@@ -993,6 +1011,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setPaymentProof: Store["setPaymentProof"] = async (paymentId, file) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const payment = dbRef.current.payments.find((p) => p.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
     let prepared: File | null = null;
@@ -1049,6 +1068,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const deletePayment: Store["deletePayment"] = async (paymentId) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const payment = dbRef.current.payments.find((p) => p.id === paymentId);
     if (isDemo) {
       const d = dbRef.current;
@@ -1070,6 +1090,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setInvoiceStatus: Store["setInvoiceStatus"] = async (invoiceId, status) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
@@ -1105,6 +1126,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteInvoice: Store["deleteInvoice"] = async (invoiceId) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
@@ -1131,6 +1153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setShare: Store["setShare"] = async (invoiceId, enabled, regenerate) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const patch: Partial<Invoice> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
     if (isDemo) {
@@ -1146,6 +1169,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const resetSignPin: Store["resetSignPin"] = async (kind, id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const pin = randomPin();
     const patch = { sign_pin: pin, sign_attempts: 0, sign_locked_until: null };
     if (isDemo) {
@@ -1228,6 +1252,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setScheduleStatus: Store["setScheduleStatus"] = async (id, status, workRecordId) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) {
       const d = dbRef.current;
       if (!d.schedules.some((x) => x.id === id)) return { ok: false, error: "Jadwal tidak ditemukan." };
@@ -1255,6 +1280,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // --- RAB (Rencana Anggaran Biaya / penawaran) ---
   const saveRab: Store["saveRab"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (!input.title.trim()) return { ok: false, error: "Perihal/judul RAB wajib diisi." };
     // Baris kosong sama sekali (awal form / tambahan yang tidak diisi) diabaikan;
     // yang sebagian terisi tapi tanpa uraian tetap ditolak dengan menyebut itemnya.
@@ -1328,6 +1354,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteRab: Store["deleteRab"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const res = await deleteRow("rabs", id, (d) => ({
       ...d, rabs: d.rabs.filter((r) => r.id !== id), rabItems: d.rabItems.filter((i) => i.rab_id !== id),
     }));
@@ -1336,6 +1363,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setRabStatus: Store["setRabStatus"] = async (id, status) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) {
       persistDemo({ ...dbRef.current, rabs: dbRef.current.rabs.map((r) => (r.id === id ? { ...r, status } : r)) });
       return { ok: true };
@@ -1350,6 +1378,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setRabShare: Store["setRabShare"] = async (id, enabled, regenerate) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const patch: Partial<RabDocument> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
     if (isDemo) {
@@ -1365,6 +1394,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const convertRabToInvoice: Store["convertRabToInvoice"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const d = dbRef.current;
     const rab = d.rabs.find((r) => r.id === id);
     if (!rab) return { ok: false, error: "RAB tidak ditemukan." };
@@ -1403,6 +1433,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // --- Tanda terima barang titipan ---
   const saveReceipt: Store["saveReceipt"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     if (!input.item_name.trim()) return { ok: false, error: "Nama barang wajib diisi." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.received_date)) return { ok: false, error: "Tanggal terima wajib diisi." };
     if (input.photo_data && input.photo_data.length > 900000) return { ok: false, error: "Foto barang terlalu besar. Pakai foto yang lebih kecil." };
@@ -1464,6 +1495,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteReceipt: Store["deleteReceipt"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const res = await deleteRow("receipts", id, (d) => ({
       ...d, receipts: d.receipts.filter((r) => r.id !== id),
     }));
@@ -1472,6 +1504,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const current = dbRef.current.receipts.find((r) => r.id === id);
     const status_history = current ? appendStatusHistory(current, status) : undefined;
     if (isDemo) {
@@ -1492,6 +1525,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const updateReceiptEstimate: Store["updateReceiptEstimate"] = async (id, input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const current = dbRef.current.receipts.find((r) => r.id === id);
     if (!current) return { ok: false, error: "Tanda terima tidak ditemukan." };
     const reason = input.reason.trim();
@@ -1527,6 +1561,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setReceiptShare: Store["setReceiptShare"] = async (id, enabled, regenerate) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const patch: Partial<Receipt> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
     if (isDemo) {
@@ -1542,6 +1577,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const saveSettings: Store["saveSettings"] = async (patch) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
     const next = { ...dbRef.current.settings, ...patch };
     if (isDemo) { persistDemo({ ...dbRef.current, settings: next }); return { ok: true }; }
     const sb = getSupabase();
