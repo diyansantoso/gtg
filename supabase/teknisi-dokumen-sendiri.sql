@@ -13,9 +13,9 @@
 -- - Admin melihat dan mengelola semuanya.
 -- - Data lama tanpa created_by hanya terlihat admin.
 -- - Akun menunggu/nonaktif tetap tidak bisa mengakses apa pun.
--- - Pelanggan (clients) tetap bersama agar teknisi bisa membuat
---   dokumen untuk pelanggan yang sama; hapus pelanggan hanya
---   admin (ditegakkan aplikasi).
+-- - Pelanggan (clients) diatur SQL terpisah
+--   supabase/teknisi-pelanggan-profil.sql: teknisi hanya
+--   pelanggan buatannya sendiri.
 -- - Tautan publik token+PIN dan bot Telegram tidak berubah
 --   (keduanya lewat fungsi server, bukan RLS pengguna).
 -- Aplikasi sudah menyaring tampilan sebelum SQL ini dijalankan;
@@ -72,7 +72,7 @@ $$ language plpgsql security definer set search_path = public;
 revoke all on function public.is_approved() from public;
 grant execute on function public.is_approved() to authenticated;
 revoke all on function public.is_admin() from public;
-grant execute on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
 revoke all on function public.own_data(uuid) from public;
 grant execute on function public.own_data(uuid) to authenticated;
 

@@ -45,7 +45,7 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
     items: [
       { href: "/laporan", label: "Laporan", icon: BarChart3 },
       { href: "/pengguna", label: "Pengguna", icon: ShieldCheck, admin: true },
-      { href: "/pengaturan", label: "Pengaturan", icon: Settings, admin: true },
+      { href: "/pengaturan", label: "Pengaturan", icon: Settings },
     ],
   },
 ];
@@ -284,11 +284,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <span className="mt-1.5 inline-flex rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-extrabold text-brand dark:bg-brand/20 dark:text-sky2">{roleLabel}</span>
                     </div>
                     <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-                    {user.role === "admin" && (
-                      <Link href="/pengaturan" role="menuitem" className="flex min-h-[44px] items-center gap-2.5 rounded-2xl px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                        <Settings className="h-[18px] w-[18px] text-brand dark:text-sky2" /> Pengaturan
-                      </Link>
-                    )}
+                    <Link href="/pengaturan" role="menuitem" className="flex min-h-[44px] items-center gap-2.5 rounded-2xl px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                      <Settings className="h-[18px] w-[18px] text-brand dark:text-sky2" /> Pengaturan
+                    </Link>
                     <button type="button" role="menuitem" onClick={doLogout}
                       className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
                       <LogOut className="h-[18px] w-[18px]" /> Keluar

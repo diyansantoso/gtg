@@ -31,8 +31,9 @@ function notifyTelegram(kind: "invoice" | "rab" | "receipt", token: string | nul
 
 /**
  * Batas teknisi: teknisi hanya melihat data buatannya sendiri
- * (created_by = dirinya) — invoice, RAB, tanda terima (termasuk
- * item dan pembayarannya), pekerjaan, dan jadwal. Data admin/
+ * (created_by = dirinya) — pelanggan, invoice, RAB, tanda terima
+ * (termasuk item dan pembayarannya), pekerjaan, jadwal, produk,
+ * dan jasa. Data admin/
  * teknisi lain dan data lama tanpa created_by hanya terlihat
  * admin. Karena daftar, detail, pencarian, papan proses,
  * beranda, dan laporan semuanya membaca db ini, menyaring di
@@ -54,18 +55,37 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     list.some((x) => x.created_by !== undefined)
       ? list.filter((x) => x.created_by === profile.id)
       : list;
+  // Pelanggan: hanya buatan sendiri yang tampil di menu Pelanggan
+  // dan pemilih pelanggan. Pengecualian sempit: pelanggan yang
+  // sudah terikat pada dokumen/pekerjaan/jadwal buatan teknisi ini
+  // tetap ikut dimuat HANYA agar nama pada dokumennya sendiri tetap
+  // terbaca — halaman Pelanggan, detail pelanggan, dan ClientPicker
+  // menyaringnya lagi sehingga tidak tampil sebagai pilihan/daftar.
+  // Sebelum SQL pelanggan dijalankan kolom created_by belum ada
+  // (undefined) dan pelanggan belum bisa dibedakan pemiliknya.
+  const work = db.work.filter((w) => w.created_by === profile.id);
+  const schedules = db.schedules.filter((s) => s.created_by === profile.id);
+  const receipts = db.receipts.filter((r) => r.created_by === profile.id);
+  const referencedClientIds = new Set(
+    [...invoices, ...rabs, ...receipts, ...work, ...schedules]
+      .map((x) => x.client_id).filter(Boolean) as string[],
+  );
+  const clients = db.clients.some((c) => c.created_by !== undefined)
+    ? db.clients.filter((c) => c.created_by === profile.id || referencedClientIds.has(c.id))
+    : db.clients;
   return {
     ...db,
+    clients,
     products: scopeCatalog(db.products),
     services: scopeCatalog(db.services),
-    work: db.work.filter((w) => w.created_by === profile.id),
-    schedules: db.schedules.filter((s) => s.created_by === profile.id),
+    work,
+    schedules,
     invoices,
     items: db.items.filter((i) => invoiceIds.has(i.invoice_id)),
     payments: db.payments.filter((p) => invoiceIds.has(p.invoice_id)),
     rabs,
     rabItems: db.rabItems.filter((i) => rabIds.has(i.rab_id)),
-    receipts: db.receipts.filter((r) => r.created_by === profile.id),
+    receipts,
   };
 }
 
@@ -165,6 +185,10 @@ interface Store {
     estimated_done: string | null; reason: string; note: string | null;
   }) => Promise<Result>;
   setReceiptShare: (id: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
+  /** Pengaturan akun sendiri: ubah nama user saja (semua peran). */
+  updateOwnProfile: (name: string) => Promise<Result>;
+  /** Ganti kata sandi akun sendiri; kata sandi lama diverifikasi dulu. */
+  changeOwnPassword: (oldPassword: string, newPassword: string) => Promise<Result>;
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
   demoUpdateUser: (id: string, patch: Partial<Profile> & { password?: string }) => Promise<Result>;
@@ -681,7 +705,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: false, error: `${label} ini bukan buatanmu, jadi tidak bisa kamu ubah. Teknisi hanya mengakses data buatannya sendiri.` };
   };
   /** Cari dokumen lalu periksa kepemilikannya sekaligus. */
-  const guardDocument = (kind: "invoice" | "rab" | "receipt" | "work" | "schedule" | "product" | "service", id: string): Result | null => {
+  const guardDocument = (kind: "invoice" | "rab" | "receipt" | "work" | "schedule" | "product" | "service" | "client", id: string): Result | null => {
     const d = dbRef.current;
     const doc = kind === "invoice" ? d.invoices.find((i) => i.id === id)
       : kind === "rab" ? d.rabs.find((r) => r.id === id)
@@ -689,14 +713,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       : kind === "work" ? d.work.find((w) => w.id === id)
       : kind === "product" ? d.products.find((x) => x.id === id)
       : kind === "service" ? d.services.find((x) => x.id === id)
+      : kind === "client" ? d.clients.find((x) => x.id === id)
       : d.schedules.find((x) => x.id === id);
     const label = kind === "invoice" ? "Invoice" : kind === "rab" ? "RAB"
       : kind === "receipt" ? "Tanda terima" : kind === "work" ? "Pekerjaan"
-      : kind === "product" ? "Produk" : kind === "service" ? "Jasa" : "Jadwal";
+      : kind === "product" ? "Produk" : kind === "service" ? "Jasa"
+      : kind === "client" ? "Pelanggan" : "Jadwal";
     if (!doc) return { ok: false, error: `${label} tidak ditemukan.` };
     return guardOwn(doc.created_by, label);
   };
-  /** Hanya admin (Pengaturan, Pengguna, hapus pelanggan). */
+  /** Hanya admin (pengaturan usaha, Pengguna). */
   const guardAdmin = (label: string): Result | null => {
     const me = userRef.current;
     if (me && me.role === "admin") return null;
@@ -711,6 +737,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (own) return own;
     }
     return null;
+  };
+
+  /**
+   * Pelanggan yang dipilih untuk dokumen/pekerjaan/jadwal baru harus
+   * buatan teknisi sendiri. Pelanggan yang sudah terikat pada
+   * dokumen lama yang sedang diedit boleh dipertahankan (namanya
+   * tetap terbaca), tetapi tidak bisa dipilih untuk dokumen baru.
+   * Sebelum SQL pelanggan, created_by belum ada (undefined) dan
+   * pilihan belum bisa dibedakan pemiliknya.
+   */
+  const guardClientChoice = (clientId: string | null | undefined, existingClientId?: string | null): Result | null => {
+    const me = userRef.current;
+    if (!me || me.role === "admin" || !clientId) return null;
+    if (existingClientId && clientId === existingClientId) return null;
+    const client = dbRef.current.clients.find((c) => c.id === clientId);
+    if (!client) return { ok: false, error: "Pelanggan tidak ditemukan. Pilih pelanggan buatanmu sendiri atau buat pelanggan baru." };
+    if (client.created_by === undefined || client.created_by === me.id) return null;
+    // Kelanjutan dokumen sendiri (mis. RAB buatanmu dijadikan invoice)
+    // untuk pelanggan yang sudah terikat dokumenmu tetap boleh.
+    const d = dbRef.current;
+    const alreadyMine = [...d.invoices, ...d.rabs, ...d.receipts, ...d.work, ...d.schedules]
+      .some((x) => x.client_id === clientId && x.created_by === me.id);
+    if (alreadyMine) return null;
+    return { ok: false, error: "Pelanggan ini bukan buatanmu. Teknisi hanya bisa memakai pelanggan buatannya sendiri — buat pelanggan baru bila perlu." };
   };
 
   // --- Helper mutasi generik ---
@@ -776,8 +826,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (isDemo) { persistDemo(demoApply(dbRef.current)); return { ok: true }; }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    const { error } = await sb.from(table).delete().eq("id", id);
+    const { data, error } = await sb.from(table).delete().eq("id", id).select("id");
     if (error) return { ok: false, error: error.message };
+    if (!data || data.length === 0) {
+      return { ok: false, error: "Data tidak bisa dihapus (bukan buatanmu, atau masih terikat riwayat pengguna lain). Muat ulang halaman lalu coba lagi." };
+    }
     await reload();
     return { ok: true };
   }
@@ -786,8 +839,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const saveClient: Store["saveClient"] = async (c) => {
     const existing = c.id ? dbRef.current.clients.find((x) => x.id === c.id) : undefined;
+    if (c.id && existing && existing.created_by !== undefined) {
+      const own = guardOwn(existing.created_by, "Pelanggan"); if (own) return own;
+    }
+    if (c.id && !existing) return { ok: false, error: "Pelanggan tidak ditemukan." };
     const row: Client = {
-      id: c.id || uid(), name: c.name.trim(), whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
+      id: c.id || uid(), created_by: existing?.created_by || user?.id || null, name: c.name.trim(), whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
       address: c.address ?? existing?.address ?? null, notes: c.notes ?? existing?.notes ?? null,
       is_active: c.is_active ?? existing?.is_active ?? true, created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -821,6 +878,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveWork: Store["saveWork"] = async (w) => {
     if (w.id) { const own = guardDocument("work", w.id); if (own) return own; }
     const existing = w.id ? dbRef.current.work.find((x) => x.id === w.id) : undefined;
+    const clientGuard = guardClientChoice(
+      w.client_id !== undefined ? w.client_id : existing?.client_id ?? null, existing?.client_id);
+    if (clientGuard) return clientGuard;
     const service = w.service_fee ?? existing?.service_fee ?? 0;
     const parts = w.parts_cost ?? existing?.parts_cost ?? 0;
     const row: WorkRecord = {
@@ -847,10 +907,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteClient: Store["deleteClient"] = async (id) => {
-    const adminOnly = guardAdmin("Hapus pelanggan"); if (adminOnly) return adminOnly;
     const d = dbRef.current;
     const client = d.clients.find((x) => x.id === id);
     if (!client) return { ok: false, error: "Pelanggan tidak ditemukan." };
+    if (client.created_by !== undefined) {
+      const own = guardOwn(client.created_by, "Pelanggan"); if (own) return own;
+    }
     const refs = [
       [d.work.filter((x) => x.client_id === id).length, "pekerjaan"],
       [d.invoices.filter((x) => x.client_id === id).length, "invoice"],
@@ -918,6 +980,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const createInvoice: Store["createInvoice"] = async (input) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (input.work_record_id) { const own = guardDocument("work", input.work_record_id); if (own) return own; }
+    const clientGuard = guardClientChoice(input.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
     const total = Math.max(input.items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0) - input.discount, 0);
@@ -973,6 +1036,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const existing = d0.invoices.find((i) => i.id === invoiceId);
     if (!existing) return { ok: false, error: "Invoice tidak ditemukan." };
     const own = guardOwn(existing.created_by, "Invoice"); if (own) return own;
+    const clientGuard = guardClientChoice(input.client_id, existing.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (existing.status === "batal") return { ok: false, error: "Invoice batal tidak dapat diedit. Aktifkan invoice dulu untuk mengedit." };
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
@@ -1382,6 +1446,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (s.id) { const own = guardDocument("schedule", s.id); if (own) return own; }
     if (s.work_record_id) { const own = guardDocument("work", s.work_record_id); if (own) return own; }
     const existing = s.id ? dbRef.current.schedules.find((x) => x.id === s.id) : undefined;
+    const clientGuard = guardClientChoice(
+      s.client_id !== undefined ? s.client_id : existing?.client_id ?? null, existing?.client_id);
+    if (clientGuard) return clientGuard;
     const row: Schedule = {
       id: s.id || uid(),
       client_id: s.client_id !== undefined ? s.client_id : existing?.client_id ?? null,
@@ -1453,6 +1520,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const existing = input.id ? dbRef.current.rabs.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "RAB tidak ditemukan." };
     if (existing) { const own = guardOwn(existing.created_by, "RAB"); if (own) return own; }
+    const clientGuard = guardClientChoice(input.client_id, existing?.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(items); if (catalog) return catalog;
     const header = {
       client_id: input.client_id, title: input.title.trim(), issue_date: input.issue_date,
@@ -1604,6 +1672,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const existing = input.id ? dbRef.current.receipts.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "Tanda terima tidak ditemukan." };
     if (existing) { const own = guardOwn(existing.created_by, "Tanda terima"); if (own) return own; }
+    const clientGuard = guardClientChoice(input.client_id, existing?.client_id); if (clientGuard) return clientGuard;
     // Estimasi hanya boleh berubah lewat Update Estimasi & Berita
     // (wajib alasan + tercatat), tidak lewat edit biasa.
     if (existing && (input.estimated_done || null) !== (existing.estimated_done || null)) {
@@ -1759,6 +1828,68 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  /**
+   * Pengaturan akun sendiri — hanya akun sendiri. Nama disimpan lewat RPC
+   * update_own_profile_name (security definer, hanya baris
+   * auth.uid() dan hanya kolom nama) agar teknisi tidak bisa
+   * mengubah peran/status/email dirinya atau profil orang lain.
+   * Kata sandi: kata sandi lama diverifikasi dengan login ulang,
+   * baru diganti lewat Supabase Auth (akun sendiri).
+   */
+  const updateOwnProfile: Store["updateOwnProfile"] = async (name) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const me = userRef.current;
+    if (!me) return { ok: false, error: "Sesi berakhir. Masuk lagi." };
+    const clean = name.trim();
+    if (!clean) return { ok: false, error: "Nama wajib diisi." };
+    if (isDemo) {
+      const users = loadDemoUsers().map((u) => (u.id === me.id ? { ...u, name: clean } : u));
+      try { localStorage.setItem(USERS_KEY, JSON.stringify(users)); } catch { /* abaikan */ }
+      persistDemo({ ...dbRef.current, profiles: users.map(({ password: _p, ...p }) => p) });
+      setUser({ ...me, name: clean });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.rpc("update_own_profile_name", { p_name: clean });
+    if (error) {
+      if (/update_own_profile_name|function|schema cache|PGRST202|42883/i.test(error.message)) {
+        return { ok: false, error: "Fitur ganti nama user belum aktif di database. Minta admin menjalankan SQL supabase/teknisi-pelanggan-profil.sql di Supabase SQL Editor, lalu coba lagi." };
+      }
+      return { ok: false, error: error.message };
+    }
+    setUser({ ...me, name: clean });
+    await reload();
+    return { ok: true };
+  };
+
+  const changeOwnPassword: Store["changeOwnPassword"] = async (oldPassword, newPassword) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const me = userRef.current;
+    if (!me) return { ok: false, error: "Sesi berakhir. Masuk lagi." };
+    if (!oldPassword) return { ok: false, error: "Kata sandi lama wajib diisi." };
+    if (newPassword.length < 6) return { ok: false, error: "Kata sandi baru minimal 6 karakter." };
+    if (newPassword === oldPassword) return { ok: false, error: "Kata sandi baru harus berbeda dari kata sandi lama." };
+    if (isDemo) {
+      const users = loadDemoUsers();
+      const found = users.find((u) => u.id === me.id);
+      if (!found || found.password !== oldPassword) return { ok: false, error: "Kata sandi lama salah." };
+      const next = users.map((u) => (u.id === me.id ? { ...u, password: newPassword } : u));
+      try { localStorage.setItem(USERS_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    // Verifikasi kata sandi lama akun sendiri dulu.
+    const { data, error: verifyError } = await sb.auth.signInWithPassword({ email: me.email, password: oldPassword });
+    if (verifyError || !data.user || data.user.id !== me.id) {
+      return { ok: false, error: "Kata sandi lama salah." };
+    }
+    const { error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  };
+
   const demoCreateUser: Store["demoCreateUser"] = async (name, email, password, role) => {
     const adminOnly = guardAdmin("Pengguna"); if (adminOnly) return adminOnly;
     const users = loadDemoUsers();
@@ -1809,6 +1940,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
     saveClient, deleteClient, saveProduct, deleteProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
+    updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ready, isDemo, user, pendingUser, db, schedulesError, rabsError, receiptsError]);

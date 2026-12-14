@@ -12,7 +12,7 @@ import { useStore } from "../lib/store";
  * langsung terpilih tanpa pindah halaman.
  */
 export function ClientPicker({ value, onChange }: { value: string; onChange: (clientId: string) => void }) {
-  const { db, saveClient } = useStore();
+  const { db, user, saveClient } = useStore();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -23,10 +23,12 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   // Pelanggan lama dengan nama sama persis (peringatan duplikat).
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
 
-  // Pelanggan aktif + yang sedang terpilih (mis. pelanggan nonaktif
-  // pada catatan lama yang sedang diedit tetap tampil).
-  const options = db.clients.filter((c) => c.is_active || c.id === value);
-  const duplicate = duplicateId ? db.clients.find((c) => c.id === duplicateId) : undefined;
+  // Teknisi hanya memilih pelanggan buatannya sendiri; pelanggan
+  // admin/teknisi lain tidak tampil di pemilih ini.
+  const ownClients = db.clients.filter((c) =>
+    !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id);
+  const options = ownClients.filter((c) => c.is_active);
+  const duplicate = duplicateId ? ownClients.find((c) => c.id === duplicateId) : undefined;
 
   function openForm() {
     setName(""); setWhatsapp(""); setAddress(""); setNotes("");
@@ -38,7 +40,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
     const cleanName = name.trim();
     if (!cleanName) { setError("Nama pelanggan wajib diisi."); return; }
     if (!force) {
-      const existing = db.clients.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
+      const existing = ownClients.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
       if (existing) { setDuplicateId(existing.id); setError(""); return; }
     }
     setBusy(true); setError("");
@@ -65,6 +67,9 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
       <div className="flex flex-col gap-2 sm:flex-row">
         <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} min-w-0 flex-1`} aria-label="Pilih pelanggan">
           <option value="">— Tanpa pelanggan —</option>
+          {value && !options.some((c) => c.id === value) && (
+            <option value={value}>— Pelanggan pada dokumen ini —</option>
+          )}
           {options.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : " (nonaktif)"}</option>)}
         </select>
         <Btn variant="outline" onClick={openForm} className="shrink-0 whitespace-nowrap px-3">

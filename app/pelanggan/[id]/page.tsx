@@ -11,13 +11,17 @@ import { invoiceSummary, useStore } from "../../../lib/store";
 import { formatDateId, formatRp, invoiceNoLabel, waNumber } from "../../../lib/utils";
 
 export default function PelangganDetailPage() {
-  const { db, saveClient, deleteClient } = useStore();
+  const { db, user, saveClient, deleteClient } = useStore();
   const params = useParams();
   const router = useRouter();
   const [editing, setEditing] = useState<Partial<Client> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const client = db.clients.find((c) => c.id === String(params.id || ""));
+  const foundClient = db.clients.find((c) => c.id === String(params.id || ""));
+  // Teknisi hanya membuka detail pelanggan buatannya sendiri.
+  const client = foundClient && user && user.role !== "admin"
+    && foundClient.created_by !== undefined && foundClient.created_by !== user.id
+    ? undefined : foundClient;
   if (!client) return <Shell><PageTitle title="Pelanggan tidak ditemukan" /><Card><Empty text="Data pelanggan ini tidak ada." /></Card></Shell>;
 
   const work = db.work.filter((w) => w.client_id === client.id);

@@ -13,7 +13,7 @@ import { cx, formatRp } from "../../lib/utils";
 type Row = { c: Client; workCount: number; invoiceCount: number; remaining: number };
 
 export default function PelangganPage() {
-  const { db, saveClient, deleteClient } = useStore();
+  const { db, user, saveClient, deleteClient } = useStore();
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Client> | null>(null);
@@ -22,6 +22,9 @@ export default function PelangganPage() {
   const [viewMode, setViewMode] = useViewMode("pelanggan");
 
   const rows = useMemo<Row[]>(() => db.clients
+    // Teknisi hanya melihat pelanggan buatannya sendiri (pelanggan
+    // yang terikat dokumen lamanya tidak ikut tampil di daftar ini).
+    .filter((c) => !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id)
     .filter((c) => showInactive || c.is_active)
     .filter((c) => {
       const q = search.trim().toLowerCase();
@@ -34,7 +37,7 @@ export default function PelangganPage() {
         return s + (sum.status === "batal" ? 0 : sum.remaining);
       }, 0);
       return { c, workCount: db.work.filter((w) => w.client_id === c.id).length, invoiceCount: invoices.length, remaining };
-    }), [db, search, showInactive]);
+    }), [db, user, search, showInactive]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
