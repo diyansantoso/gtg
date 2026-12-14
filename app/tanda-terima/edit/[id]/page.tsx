@@ -5,6 +5,7 @@ import { Shell } from "../../../../components/Shell";
 import { Card, Empty, PageTitle } from "../../../../components/ui";
 import { ReceiptEditor } from "../../../../components/ReceiptEditor";
 import { useStore } from "../../../../lib/store";
+import { normalizeEstimateHistory } from "../../../../lib/receipt-flow";
 import { receiptNoLabel } from "../../../../lib/utils";
 
 export default function TandaTerimaEditPage() {
@@ -20,6 +21,8 @@ export default function TandaTerimaEditPage() {
     <Shell>
       <PageTitle title={`Edit Tanda Terima ${receiptNoLabel(receipt.no)}`} subtitle="Nomor dan tautan publik tidak berubah." />
       <ReceiptEditor
+        estimateLocked
+        estimateHistory={normalizeEstimateHistory(receipt.estimate_history)}
         previewNo={receipt.no}
         submitLabel="Simpan Perubahan"
         initial={{

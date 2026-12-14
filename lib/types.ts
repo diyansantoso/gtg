@@ -24,6 +24,25 @@ export const RECEIPT_STATUS_OPTIONS: Array<{ value: ReceiptStatus; label: string
 export const RECEIPT_STATUS_FLOW: ReceiptStatus[] = ["diterima", "proses", "siap_diambil", "sudah_diambil"];
 /** Satu catatan waktu perubahan status tanda terima. */
 export interface ReceiptStatusEvent { status: ReceiptStatus; at: string; }
+/**
+ * Satu catatan Update Estimasi & Berita tanda terima: estimasi lama
+ * -> baru, alasan wajib, berita untuk pelanggan, dan waktunya.
+ * from === to berarti berita saja tanpa mengubah estimasi.
+ */
+export interface ReceiptEstimateEvent {
+  from: string | null; to: string | null;
+  reason: string; note: string | null; at: string;
+}
+/** Pilihan alasan perubahan estimasi (teks bebas juga diperbolehkan). */
+export const ESTIMATE_REASON_OPTIONS = [
+  "Menunggu sparepart",
+  "Sparepart dalam pengiriman",
+  "Pemeriksaan lanjutan",
+  "Menunggu persetujuan pelanggan",
+  "Antrean pengerjaan",
+  "Selesai lebih cepat",
+  "Lainnya",
+];
 export const RAB_GROUP_OPTIONS: Array<{ value: RabGroup; label: string }> = [
   { value: "perangkat", label: "Perangkat" },
   { value: "jasa", label: "Jasa" },
@@ -85,6 +104,8 @@ export interface Receipt {
   status: ReceiptStatus;
   /** Riwayat waktu tiap perubahan status (kolom opsional sebelum SQL alur). */
   status_history?: ReceiptStatusEvent[] | null;
+  /** Riwayat Update Estimasi & Berita (kolom opsional sebelum SQL estimasi). */
+  estimate_history?: ReceiptEstimateEvent[] | null;
   share_token: string; share_enabled: boolean; notes: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik penyerah + PIN (lihat Invoice). */

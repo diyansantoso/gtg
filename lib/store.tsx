@@ -7,7 +7,7 @@ import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./
 import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
-import { appendStatusHistory, normalizeStatusHistory } from "./receipt-flow";
+import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
 const USERS_KEY = "gtg-kerja-demo-users-v1";
@@ -78,6 +78,14 @@ interface Store {
   }) => Promise<Result & { id?: string }>;
   deleteReceipt: (id: string) => Promise<Result>;
   setReceiptStatus: (id: string, status: ReceiptStatus) => Promise<Result>;
+  /**
+   * Update Estimasi & Berita: ubah estimasi selesai (atau kirim berita
+   * saja) wajib alasan; tercatat riwayat lama -> baru + alasan + waktu.
+   * Estimasi tidak boleh diubah lewat edit biasa supaya selalu ada jejak.
+   */
+  updateReceiptEstimate: (id: string, input: {
+    estimated_done: string | null; reason: string; note: string | null;
+  }) => Promise<Result>;
   setReceiptShare: (id: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
   // Pengguna (demo: lokal; Supabase: API route server)
   demoCreateUser: (name: string, email: string, password: string, role: Profile["role"]) => Promise<Result>;
@@ -190,6 +198,7 @@ function normalizeReceipt(r: Receipt): Receipt {
     estimated_done: r.estimated_done ? String(r.estimated_done).slice(0, 10) : null,
     photo_data: r.photo_data ?? null,
     status_history: normalizeStatusHistory(r.status_history),
+    estimate_history: normalizeEstimateHistory(r.estimate_history),
     share_enabled: r.share_enabled !== false,
     sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null,
     signed_at: r.signed_at ?? null, signature_data: r.signature_data ?? null,
@@ -1270,6 +1279,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (input.photo_data && input.photo_data.length > 900000) return { ok: false, error: "Foto barang terlalu besar. Pakai foto yang lebih kecil." };
     const existing = input.id ? dbRef.current.receipts.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "Tanda terima tidak ditemukan." };
+    // Estimasi hanya boleh berubah lewat Update Estimasi & Berita
+    // (wajib alasan + tercatat), tidak lewat edit biasa.
+    if (existing && (input.estimated_done || null) !== (existing.estimated_done || null)) {
+      return { ok: false, error: "Estimasi selesai tidak diubah dari edit biasa. Pakai menu Update Estimasi & Berita di detail tanda terima supaya alasan dan riwayatnya tercatat." };
+    }
     const header = {
       client_id: input.client_id, item_name: input.item_name.trim(),
       accessories: input.accessories, condition: input.condition,
@@ -1346,6 +1360,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  const updateReceiptEstimate: Store["updateReceiptEstimate"] = async (id, input) => {
+    const current = dbRef.current.receipts.find((r) => r.id === id);
+    if (!current) return { ok: false, error: "Tanda terima tidak ditemukan." };
+    const reason = input.reason.trim();
+    if (!reason) return { ok: false, error: "Alasan wajib diisi, contoh: menunggu sparepart. Perubahan estimasi harus ada alasannya." };
+    if (input.estimated_done && !/^\d{4}-\d{2}-\d{2}$/.test(input.estimated_done)) {
+      return { ok: false, error: "Tanggal estimasi baru tidak valid." };
+    }
+    const from = current.estimated_done || null;
+    const to = input.estimated_done || null;
+    const note = input.note?.trim() || null;
+    const estimate_history = [
+      ...normalizeEstimateHistory(current.estimate_history),
+      { from, to, reason, note, at: new Date().toISOString() },
+    ];
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, estimated_done: to, estimate_history } : r)) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("receipts").update({ estimated_done: to, estimate_history }).eq("id", id);
+    if (error) {
+      // Tanpa kolom riwayat, perubahan TIDAK disimpan: jejak itu wajib,
+      // bukan asal ubah. Minta SQL dijalankan dulu.
+      if (/estimate_history/.test(error.message)) {
+        return { ok: false, error: "Kolom riwayat estimasi belum ada di database, perubahan belum disimpan. Jalankan SQL supabase/tanda-terima-estimasi.sql di Supabase SQL Editor, lalu coba lagi." };
+      }
+      return { ok: false, error: receiptTableError(error.message) };
+    }
+    await reload();
+    return { ok: true };
+  };
+
   const setReceiptShare: Store["setReceiptShare"] = async (id, enabled, regenerate) => {
     const patch: Partial<Receipt> = { share_enabled: enabled };
     if (regenerate) patch.share_token = randomToken();
@@ -1401,7 +1449,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Store>(() => ({
     ready, isDemo, user, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
     saveClient, saveProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
-    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, setReceiptShare,
+    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     demoCreateUser, demoUpdateUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ready, isDemo, user, db, schedulesError, rabsError, receiptsError]);

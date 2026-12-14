@@ -8,7 +8,8 @@ import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
 import { ReceiptPreview } from "../../../../components/ReceiptPreview";
 import { ReceiptStatusFlow } from "../../../../components/ReceiptStatusFlow";
-import { nextReceiptStatus, receiptHistoryForDisplay, receiptWaHref } from "../../../../lib/receipt-flow";
+import { ReceiptEstimateUpdate } from "../../../../components/ReceiptEstimateUpdate";
+import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
 import { useStore } from "../../../../lib/store";
 import { RECEIPT_STATUS_OPTIONS } from "../../../../lib/types";
@@ -65,6 +66,7 @@ export default function TandaTerimaDetailPage() {
             receivedDate: receipt.received_date, estimatedDone: receipt.estimated_done,
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
             statusHistory: receiptHistoryForDisplay(receipt),
+            estimateHistory: normalizeEstimateHistory(receipt.estimate_history),
             clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             signature: receipt.signed_at && receipt.signature_data
               ? { name: receipt.signed_name || client?.name || "-", at: receipt.signed_at, data: receipt.signature_data }
@@ -104,6 +106,9 @@ export default function TandaTerimaDetailPage() {
               </div>
             </CardBody>
           </Card>
+
+          <ReceiptEstimateUpdate receipt={receipt} clientName={client?.name}
+            clientWhatsapp={client?.whatsapp} shareUrl={shareUrl} shareEnabled={receipt.share_enabled} />
 
           <Card>
             <CardHeader title="Status & Tindakan" subtitle="Diterima → Proses → Siap Diambil/Diantar → Sudah Diambil. Waktu tiap perubahan tercatat di riwayat dokumen." />

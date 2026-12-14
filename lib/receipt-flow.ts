@@ -1,4 +1,4 @@
-import { RECEIPT_STATUS_FLOW, type Receipt, type ReceiptStatus, type ReceiptStatusEvent } from "./types";
+import { RECEIPT_STATUS_FLOW, type Receipt, type ReceiptEstimateEvent, type ReceiptStatus, type ReceiptStatusEvent } from "./types";
 import { formatDateId, receiptNoLabel, waNumber } from "./utils";
 
 /**
@@ -53,6 +53,63 @@ export function appendStatusHistory(
   const history = receiptHistoryForDisplay(r);
   if (history.length > 0 && history[history.length - 1].status === status) return history;
   return [...history, { status, at }];
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Rapikan riwayat estimasi dari database/demo; abaikan entri rusak. */
+export function normalizeEstimateHistory(raw: unknown): ReceiptEstimateEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ReceiptEstimateEvent[] = [];
+  for (const e of raw) {
+    if (!e || typeof e !== "object") continue;
+    const o = e as Record<string, unknown>;
+    const from = typeof o.from === "string" && DATE_RE.test(o.from) ? o.from : null;
+    const to = typeof o.to === "string" && DATE_RE.test(o.to) ? o.to : null;
+    const reason = typeof o.reason === "string" ? o.reason.trim() : "";
+    const note = typeof o.note === "string" && o.note.trim() ? o.note.trim() : null;
+    const at = typeof o.at === "string" ? o.at : "";
+    if (reason && at) out.push({ from, to, reason, note, at });
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** Catatan estimasi/berita paling baru, atau null bila belum pernah. */
+export function latestEstimateEvent(
+  r: Pick<Receipt, "estimate_history">,
+): ReceiptEstimateEvent | null {
+  const history = normalizeEstimateHistory(r.estimate_history);
+  return history.length > 0 ? history[history.length - 1] : null;
+}
+
+/**
+ * Tautan wa.me untuk mengabari pelanggan soal update estimasi/berita
+ * terbaru, memakai tautan tanda terima yang sama. Jejak lama -> baru
+ * dan alasannya ikut disebut supaya pelanggan tahu ini bukan asal ubah.
+ */
+export function receiptEstimateWaHref(args: {
+  receipt: Pick<Receipt, "no" | "item_name" | "estimated_done" | "estimate_history">;
+  clientName?: string | null;
+  clientWhatsapp?: string | null;
+  shareUrl: string;
+}): string | null {
+  const ev = latestEstimateEvent(args.receipt);
+  if (!ev) return null;
+  const changed = ev.from !== ev.to;
+  const parts = [
+    `Halo ${args.clientName || ""}, ada update untuk tanda terima ${receiptNoLabel(args.receipt.no)} (${args.receipt.item_name}) dari GTG Computer.`,
+  ];
+  if (changed) {
+    parts.push(
+      `Estimasi selesai berubah dari ${ev.from ? formatDateId(ev.from) : "belum ditentukan"} menjadi ${ev.to ? formatDateId(ev.to) : "belum ditentukan"}. Alasan: ${ev.reason}.`,
+    );
+  } else {
+    parts.push(`Berita: ${ev.reason}. Estimasi selesai tetap ${args.receipt.estimated_done ? formatDateId(args.receipt.estimated_done) : "belum ditentukan"}.`);
+  }
+  if (ev.note) parts.push(ev.note);
+  parts.push(`Riwayat lengkapnya tercatat di tanda terima yang sama: ${args.shareUrl}`);
+  const encoded = encodeURIComponent(parts.join(" "));
+  return args.clientWhatsapp ? `https://wa.me/${waNumber(args.clientWhatsapp)}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
 /** Kalimat status untuk pesan WhatsApp, menyesuaikan tahap barang. */

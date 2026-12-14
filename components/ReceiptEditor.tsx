@@ -6,7 +6,7 @@ import { Btn, Card, CardBody, ErrorBox, Field, FormActions, inputCls } from "./u
 import { ClientPicker } from "./ClientPicker";
 import { ReceiptPreview } from "./ReceiptPreview";
 import { useStore } from "../lib/store";
-import { RECEIPT_STATUS_OPTIONS, type ReceiptStatus } from "../lib/types";
+import { RECEIPT_STATUS_OPTIONS, type ReceiptEstimateEvent, type ReceiptStatus } from "../lib/types";
 import { IMAGE_PRESETS, compressImageToDataUrl } from "../lib/imageCompression";
 
 export interface ReceiptFormValues {
@@ -37,11 +37,14 @@ export interface ReceiptInitial {
   notes: string;
 }
 
-export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit }: {
+export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estimateLocked, estimateHistory }: {
   previewNo: number;
   initial: ReceiptInitial;
   submitLabel: string;
   onSubmit: (values: ReceiptFormValues) => Promise<{ ok: boolean; error?: string }>;
+  /** Edit tanda terima lama: estimasi terkunci, ubah lewat Update Estimasi & Berita. */
+  estimateLocked?: boolean;
+  estimateHistory?: ReceiptEstimateEvent[];
 }) {
   const { db } = useStore();
   const [clientId, setClientId] = useState(initial.clientId);
@@ -125,8 +128,11 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit }: {
             <Field label="Tanggal terima *">
               <input type="date" value={receivedDate} onChange={(e) => setReceivedDate(e.target.value)} className={inputCls} />
             </Field>
-            <Field label="Estimasi selesai" optional>
-              <input type="date" value={estimatedDone} onChange={(e) => setEstimatedDone(e.target.value)} className={inputCls} />
+            <Field label="Estimasi selesai" optional
+              hint={estimateLocked ? "Terkunci di edit biasa. Ubah lewat menu Update Estimasi & Berita di detail, wajib alasan dan tercatat." : undefined}>
+              <input type="date" value={estimatedDone} disabled={estimateLocked}
+                onChange={(e) => setEstimatedDone(e.target.value)}
+                className={`${inputCls} ${estimateLocked ? "cursor-not-allowed opacity-60" : ""}`} />
             </Field>
             <Field label="Status">
               <select value={status} onChange={(e) => setStatus(e.target.value as ReceiptStatus)} className={inputCls}>
@@ -182,6 +188,7 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit }: {
           estimatedDone: estimatedDone || null,
           photoData,
           status,
+          estimateHistory,
           notes: notes.trim() || null,
           clientName: client?.name || "-",
           clientAddress: client?.address,
