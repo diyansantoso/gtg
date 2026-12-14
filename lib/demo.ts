@@ -33,6 +33,9 @@ export const DEFAULT_SETTINGS: Settings = {
   kop_show_whatsapp: "true",
   kop_show_phone: "false",
   kop_show_email: "false",
+  // Saklar pendaftaran publik: bawaan terbuka (keadaan semula);
+  // admin menutupnya dari Pengaturan bila ingin.
+  registration_open: "true",
   default_paper: "A4",
   document_title: "INVOICE",
   invoice_template: "klasik",

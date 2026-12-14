@@ -10,6 +10,7 @@ import { useStore } from "../../lib/store";
 import { clearAllCaches } from "../../lib/cache";
 import { invoiceNoLabel } from "../../lib/utils";
 import { IMAGE_PRESETS, compressImageToDataUrl } from "../../lib/imageCompression";
+import { isRegistrationOpen } from "../../lib/registration";
 
 const PROFILE_KEYS = ["business_name", "tagline", "address", "whatsapp", "phone", "email", "invoice_footer",
   "kop_design", "kop_show_logo", "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
@@ -111,9 +112,37 @@ export default function PengaturanPage() {
     else setError(res.error || "Gagal menyimpan desain kop.");
   }
 
+  /**
+   * Saklar pendaftaran publik: langsung tersimpan saat diklik
+   * (seperti pilihan desain kop). Bawaan terbuka; menutupnya
+   * membuat halaman /daftar menampilkan "Pendaftaran Ditutup"
+   * dan server menolak akun baru. Login/akun lama tidak berubah,
+   * admin tetap bisa membuat pengguna dari menu Pengguna.
+   */
+  async function toggleRegistration() {
+    const currentlyOpen = isRegistrationOpen(form.registration_open);
+    if (currentlyOpen && !confirm(
+      "Tutup pendaftaran akun baru?\n\n" +
+      "Orang lain tidak bisa lagi mendaftar sendiri. Akun lama dan login tetap jalan, " +
+      "dan kamu tetap bisa membuat pengguna dari menu Pengguna. Saklar ini bisa dibuka lagi kapan saja."
+    )) return;
+    const next = currentlyOpen ? "false" : "true";
+    set("registration_open", next);
+    setBusy("pendaftaran"); setError("");
+    const res = await saveSettings({ registration_open: next });
+    setBusy("");
+    if (res.ok) { setSaved("pendaftaran"); setTimeout(() => setSaved(""), 3000); }
+    else {
+      set("registration_open", currentlyOpen ? "true" : "false");
+      setError(res.error || "Gagal menyimpan saklar pendaftaran.");
+    }
+  }
+
+  const registrationOpen = isRegistrationOpen(form.registration_open);
+
   return (
     <Shell>
-      <PageTitle title="Pengaturan" subtitle="Profil usaha, logo, cap stempel, dan pembayaran." />
+      <PageTitle title="Pengaturan" subtitle="Profil usaha, logo, cap stempel, pembayaran, dan pendaftaran akun." />
       <ErrorBox text={error} />
       <div className="grid items-start gap-5 md:grid-cols-2">
         <Card>
@@ -272,6 +301,33 @@ export default function PengaturanPage() {
                 {saved === "pembayaran" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Pembayaran tersimpan.</p>}
                 <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy === "pembayaran"} className="flex-1">{busy === "pembayaran" ? "Menyimpan…" : "Simpan Pembayaran"}</Btn></FormActions>
               </form>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Pendaftaran Akun Baru" subtitle="Saklar pendaftaran publik di halaman /daftar. Bawaan terbuka; tutup bila tidak ingin orang lain mendaftar sendiri." />
+            <CardBody className="space-y-3">
+              <button type="button" role="switch" aria-checked={registrationOpen}
+                disabled={busy === "pendaftaran"}
+                onClick={() => void toggleRegistration()}
+                className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-2 text-left hover:bg-slate-50 disabled:opacity-60 dark:hover:bg-slate-800/60">
+                <span>
+                  <span className="block text-sm font-semibold text-slate-700 dark:text-slate-200">Pendaftaran publik</span>
+                  <span className={`mt-0.5 block text-xs font-bold ${registrationOpen ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                    {busy === "pendaftaran" ? "Menyimpan…" : registrationOpen ? "Terbuka — siapa pun bisa daftar, lalu menunggu persetujuanmu" : "Ditutup — akun baru hanya bisa dibuat admin"}
+                  </span>
+                </span>
+                <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${registrationOpen ? "bg-blue-600" : "bg-slate-300 dark:bg-slate-600"}`}>
+                  <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${registrationOpen ? "left-6" : "left-1"}`} />
+                </span>
+              </button>
+              <p className="text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                Saat ditutup, halaman /daftar menampilkan &quot;Pendaftaran Ditutup&quot; dan server menolak
+                akun baru walaupun formulir dilewati. Login dan akun lama tidak terpengaruh.
+                Kamu tetap bisa membuat pengguna kapan pun dari menu Pengguna.
+                Saklar langsung tersimpan saat diklik.
+              </p>
+              {saved === "pendaftaran" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Saklar pendaftaran tersimpan: {registrationOpen ? "terbuka" : "ditutup"}.</p>}
             </CardBody>
           </Card>
 

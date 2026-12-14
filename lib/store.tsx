@@ -9,6 +9,7 @@ import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocume
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
+import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -536,16 +537,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function register(name: string, email: string, password: string): Promise<Result> {
     if (name.trim().length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
     if (password.length < 6) return { ok: false, error: "Kata sandi minimal 6 karakter." };
-    if (isDemo) return { ok: false, error: "Mode demo: pakai akun contoh admin@gtgcomputer.my.id / admin123." };
-    const sb = getSupabase();
-    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    const { data, error } = await sb.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { name: name.trim() } } });
-    if (error) {
-      if (/rate limit/i.test(error.message)) return { ok: false, error: "Batas kirim email tercapai. Tunggu sekitar 1 jam, atau minta admin membuatkan akun." };
-      if (/already registered/i.test(error.message)) return { ok: false, error: "Email sudah terdaftar. Silakan masuk." };
-      return { ok: false, error: error.message };
+    if (isDemo) {
+      if (!isRegistrationOpen(dbRef.current.settings.registration_open)) {
+        return { ok: false, error: REGISTRATION_CLOSED_MESSAGE };
+      }
+      return { ok: false, error: "Mode demo: pakai akun contoh admin@gtgcomputer.my.id / admin123." };
     }
-    if (data.session) return login(email, password);
+    // Pendaftaran lewat server (app/api/register) agar saklar
+    // pendaftaran di Pengaturan ditegakkan di server: saat
+    // ditutup admin, akun baru ditolak walaupun formulir dilewati.
+    let res: Response;
+    try {
+      res = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase(), password }),
+      });
+    } catch {
+      return { ok: false, error: "Tidak bisa menghubungi server. Periksa koneksi internet, lalu coba lagi." };
+    }
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean; needsEmailConfirmation?: boolean; error?: string;
+    } | null;
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || "Pendaftaran gagal. Coba lagi." };
+    }
+    if (!data.needsEmailConfirmation) return login(email, password);
     return { ok: true, error: "Pendaftaran diterima. Periksa email untuk konfirmasi, lalu masuk. Akun baru menunggu persetujuan admin dan belum bisa mengakses data apa pun sampai diaktifkan admin." };
   }
 

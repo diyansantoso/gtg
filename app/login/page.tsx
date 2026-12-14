@@ -7,14 +7,30 @@ import { Info, LogIn } from "lucide-react";
 import { useStore } from "../../lib/store";
 import { Btn, ErrorBox, inputCls, labelCls } from "../../components/ui";
 import { AuthShell } from "../../components/AuthShell";
+import { fetchRegistrationOpen, isRegistrationOpen } from "../../lib/registration";
 
 export default function LoginPage() {
-  const { login, user, ready, isDemo } = useStore();
+  const { login, user, ready, isDemo, db } = useStore();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Saklar pendaftaran publik (Pengaturan admin): tautan Daftar
+  // disembunyikan saat ditutup. null = masih memeriksa.
+  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (isDemo) {
+      if (ready) setRegistrationOpen(isRegistrationOpen(db.settings.registration_open));
+      return;
+    }
+    let cancelled = false;
+    void fetchRegistrationOpen().then((value) => {
+      if (!cancelled) setRegistrationOpen(value);
+    });
+    return () => { cancelled = true; };
+  }, [isDemo, ready, db.settings.registration_open]);
 
   useEffect(() => { if (ready && user) router.replace("/"); }, [ready, user, router]);
 
@@ -43,9 +59,16 @@ export default function LoginPage() {
           <LogIn className="h-5 w-5" /> {busy ? "Memproses…" : "Masuk"}
         </Btn>
       </form>
-      <p className="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">
-        Belum punya akun? <Link href="/daftar" className="font-bold text-brand hover:underline dark:text-sky2">Daftar</Link>
-      </p>
+      {registrationOpen === true && (
+        <p className="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">
+          Belum punya akun? <Link href="/daftar" className="font-bold text-brand hover:underline dark:text-sky2">Daftar</Link>
+        </p>
+      )}
+      {registrationOpen === false && (
+        <p className="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">
+          Pendaftaran akun baru sedang ditutup. Hubungi admin GTG COMPUTER bila perlu akun.
+        </p>
+      )}
       {isDemo && (
         <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-relaxed text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />

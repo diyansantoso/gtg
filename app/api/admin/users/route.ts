@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  grantRegistrationAllowance,
+  revokeRegistrationAllowance,
+} from "../../../../lib/registration-server";
 
 /**
  * Kelola pengguna aplikasi (khusus Admin).
@@ -66,10 +70,16 @@ export async function POST(req: Request) {
   if (!name || !email || password.length < 6) {
     return NextResponse.json({ error: "Nama, email, dan kata sandi (minimal 6 karakter) wajib diisi." }, { status: 400 });
   }
+  // Admin tetap bisa membuat pengguna walaupun saklar pendaftaran
+  // publik ditutup: beri izin sekali pakai untuk trigger database
+  // (supabase/pendaftaran-saklar.sql). Sebelum SQL itu dijalankan
+  // langkah ini tidak berpengaruh apa-apa.
+  await grantRegistrationAllowance(auth.admin, email);
   const { data, error } = await auth.admin.auth.admin.createUser({
     email, password, email_confirm: true, user_metadata: { name },
   });
   if (error || !data.user) {
+    await revokeRegistrationAllowance(auth.admin, email);
     return NextResponse.json({ error: `Gagal membuat pengguna: ${error?.message || "tidak dikenal"}` }, { status: 500 });
   }
   // Trigger handle_new_user membuat profil MENUNGGU persetujuan;
