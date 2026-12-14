@@ -6,6 +6,7 @@ import { Download, Printer } from "lucide-react";
 import { ReceiptPreview, type ReceiptViewData } from "../../../components/ReceiptPreview";
 import { SignPad } from "../../../components/SignPad";
 import { Btn } from "../../../components/ui";
+import { kopTagline } from "../../../components/Brand";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
 import type { DocumentSignature, ReceiptStatus, Settings } from "../../../lib/types";
@@ -93,10 +94,10 @@ export default function TandaTerimaPublikPage() {
       {state === "ok" && data && (
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-            <span className="text-sm font-bold text-slate-500">Dokumen A4 · 210 × 297 mm</span>
+            <span className="text-sm font-bold text-slate-500">GTG COMPUTER — Tanda Terima</span>
             <div className="flex flex-1 gap-2 sm:flex-none">
-              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak A4</Btn>
-              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Print</Btn>
+              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh</Btn>
             </div>
           </div>
           <ReceiptPreview data={{ ...data, signature }} settings={settings} />
@@ -104,7 +105,7 @@ export default function TandaTerimaPublikPage() {
             signAvailable={signAvailable} signature={signature}
             onSigned={(sig) => { setSignature(sig); setSignAvailable(false); }} />
           <p className="mt-4 text-center text-xs text-slate-400 print:hidden">
-            Tanda terima resmi {settings.business_name || "GTG COMPUTER"} · IT Support Canggu, Bali.
+            Tanda terima resmi {settings.business_name || "GTG COMPUTER"} · {kopTagline(settings)}.
           </p>
         </>
       )}

@@ -72,13 +72,13 @@ export default function NotaDetailPage() {
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
             <div className="flex flex-1 gap-2 sm:flex-none">
-              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Cetak A4</Btn>
-              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh PDF</Btn>
+              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Print</Btn>
+              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh</Btn>
             </div>
           </div>
           <InvoicePreview paper="A4" settings={db.settings}
             data={toViewData(inv, sum.items, sum.total, sum.paid, sum.remaining, sum.status, client)} />
-          <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">Unduh PDF: pada dialog cetak pilih tujuan "Simpan sebagai PDF", ukuran kertas A4, matikan "Headers and footers" dan nyalakan "Background graphics" agar hanya invoice yang tampil.</p>
+          <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">Unduh: pada dialog cetak pilih tujuan "Simpan sebagai PDF", ukuran kertas A4, matikan "Headers and footers" dan nyalakan "Background graphics" agar hanya invoice yang tampil.</p>
         </div>
 
         <div className="grid min-w-0 items-start gap-5 print:hidden md:grid-cols-2 xl:grid-cols-1">

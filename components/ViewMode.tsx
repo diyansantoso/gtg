@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, LayoutGrid, LayoutList, Rows3, Square } from "lucide-react";
+import { Check, Columns3, LayoutGrid, LayoutList, Rows3, Square } from "lucide-react";
 import { cx } from "../lib/utils";
 
 /** Model tampilan daftar. "kartu" adalah tampilan bawaan seperti sebelumnya. */
-export type ViewMode = "kartu" | "daftar" | "tabel" | "kartu-besar";
+export type ViewMode = "kartu" | "daftar" | "tabel" | "kartu-besar" | "papan";
 
 export const VIEW_MODES: { value: ViewMode; label: string; hint: string; icon: typeof LayoutGrid }[] = [
   { value: "kartu", label: "Kartu", hint: "seperti sekarang", icon: LayoutGrid },
@@ -14,18 +14,26 @@ export const VIEW_MODES: { value: ViewMode; label: string; hint: string; icon: t
   { value: "kartu-besar", label: "Kartu besar", hint: "lebih lega", icon: Square },
 ];
 
+/** Model khusus Pekerjaan: papan proses kerja + model daftar lain. */
+export const PEKERJAAN_VIEW_MODES: typeof VIEW_MODES = [
+  { value: "papan", label: "Papan proses kerja", hint: "Menunggu · Proses · Selesai", icon: Columns3 },
+  ...VIEW_MODES.filter((m) => m.value !== "kartu"),
+];
+
 const isViewMode = (v: string | null): v is ViewMode =>
-  v === "kartu" || v === "daftar" || v === "tabel" || v === "kartu-besar";
+  v === "kartu" || v === "daftar" || v === "tabel" || v === "kartu-besar" || v === "papan";
 
 /** Pilihan model tampilan tersimpan per menu di localStorage. */
-export function useViewMode(menu: string): [ViewMode, (m: ViewMode) => void] {
+export function useViewMode(menu: string, opts?: { defaultMode?: ViewMode; modes?: typeof VIEW_MODES }): [ViewMode, (m: ViewMode) => void] {
   const key = `gtg-view-${menu}`;
-  const [mode, setModeState] = useState<ViewMode>("kartu");
+  const allowed = (opts?.modes || VIEW_MODES).map((m) => m.value);
+  const [mode, setModeState] = useState<ViewMode>(opts?.defaultMode || "kartu");
   useEffect(() => {
     try {
       const saved = localStorage.getItem(key);
-      if (isViewMode(saved)) setModeState(saved);
+      if (isViewMode(saved) && allowed.includes(saved)) setModeState(saved);
     } catch { /* abaikan */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const setMode = (m: ViewMode) => {
     setModeState(m);
@@ -35,14 +43,15 @@ export function useViewMode(menu: string): [ViewMode, (m: ViewMode) => void] {
 }
 
 /** Satu ikon di kanan atas daftar; diketuk muncul pilihan model tampilan. */
-export function ViewModePicker({ mode, onChange, label }: {
+export function ViewModePicker({ mode, onChange, label, modes = VIEW_MODES }: {
   mode: ViewMode;
   onChange: (m: ViewMode) => void;
   label: string;
+  modes?: typeof VIEW_MODES;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const active = VIEW_MODES.find((m) => m.value === mode) || VIEW_MODES[0];
+  const active = modes.find((m) => m.value === mode) || modes[0];
   const ActiveIcon = active.icon;
 
   useEffect(() => {
@@ -79,7 +88,7 @@ export function ViewModePicker({ mode, onChange, label }: {
           <p className="px-4 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-wide text-slate-400 dark:text-slate-500">
             Model tampilan
           </p>
-          {VIEW_MODES.map((m) => {
+          {modes.map((m) => {
             const Icon = m.icon;
             const selected = m.value === mode;
             return (
