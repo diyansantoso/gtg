@@ -1,5 +1,6 @@
 import { RECEIPT_STATUS_FLOW, type Receipt, type ReceiptEstimateEvent, type ReceiptStatus, type ReceiptStatusEvent } from "./types";
 import { formatDateId, receiptNoLabel, waNumber } from "./utils";
+import { telegramWaSentence } from "./telegram-link";
 
 /**
  * Alur perjalanan barang tanda terima:
@@ -88,7 +89,7 @@ export function latestEstimateEvent(
  * dan alasannya ikut disebut supaya pelanggan tahu ini bukan asal ubah.
  */
 export function receiptEstimateWaHref(args: {
-  receipt: Pick<Receipt, "no" | "item_name" | "estimated_done" | "estimate_history">;
+  receipt: Pick<Receipt, "no" | "item_name" | "estimated_done" | "estimate_history" | "share_token">;
   clientName?: string | null;
   clientWhatsapp?: string | null;
   shareUrl: string;
@@ -108,7 +109,9 @@ export function receiptEstimateWaHref(args: {
   }
   if (ev.note) parts.push(ev.note);
   parts.push(`Riwayat lengkapnya tercatat di tanda terima yang sama: ${args.shareUrl}`);
-  const encoded = encodeURIComponent(parts.join(" "));
+  const encoded = encodeURIComponent(
+    parts.join(" ") + telegramWaSentence("receipt", args.receipt.share_token)
+  );
   return args.clientWhatsapp ? `https://wa.me/${waNumber(args.clientWhatsapp)}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
@@ -130,7 +133,7 @@ export function receiptStatusSentence(
 
 /** Tautan wa.me berisi pesan tahap sekarang + tautan tanda terima yang sama. */
 export function receiptWaHref(args: {
-  receipt: Pick<Receipt, "no" | "status" | "item_name" | "estimated_done" | "sign_pin" | "signed_at">;
+  receipt: Pick<Receipt, "no" | "status" | "item_name" | "estimated_done" | "sign_pin" | "signed_at" | "share_token">;
   clientName?: string | null;
   clientWhatsapp?: string | null;
   shareUrl: string;
@@ -141,7 +144,8 @@ export function receiptWaHref(args: {
     `${receiptStatusSentence(receipt)} Lihat tanda terima: ${shareUrl}` +
     (receipt.sign_pin && !receipt.signed_at
       ? `\n\nUntuk tanda tangan penyerah, buka tautan di atas lalu masukkan PIN: ${receipt.sign_pin}`
-      : "");
+      : "") +
+    telegramWaSentence("receipt", receipt.share_token);
   const encoded = encodeURIComponent(text);
   return clientWhatsapp ? `https://wa.me/${waNumber(clientWhatsapp)}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }

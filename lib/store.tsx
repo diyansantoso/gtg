@@ -9,6 +9,24 @@ import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 
+/**
+ * Kabari bot Telegram pelanggan bahwa dokumen berubah.
+ * Fire-and-forget: gagal/tidak aktif tidak pernah mengganggu simpan.
+ * Server hanya mengirim bila status/estimasi benar-benar berubah
+ * dan pelanggan pernah membuka dokumen itu di bot.
+ */
+function notifyTelegram(kind: "invoice" | "rab" | "receipt", token: string | null | undefined): void {
+  if (!token || typeof window === "undefined") return;
+  try {
+    void fetch("/api/telegram/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, token }),
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch { /* abaikan */ }
+}
+
 const DB_KEY = "gtg-kerja-demo-db-v1";
 const USERS_KEY = "gtg-kerja-demo-users-v1";
 const SESSION_KEY = "gtg-kerja-demo-session-v1";
@@ -865,6 +883,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const fresh = await loadSupabase();
     if (fresh) { await syncInvoiceStatus(invoiceId, fresh); await reload(); }
+    notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === invoiceId)?.share_token);
     return { ok: true };
   };
 
@@ -941,6 +960,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await removeProofFile(payment?.proof_path);
     const fresh = await loadSupabase();
     if (fresh && payment) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (payment) notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
     return { ok: true };
   };
 
@@ -975,6 +995,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error } = await sb.from("invoices").update({ status: next }).eq("id", invoiceId);
     if (error) return { ok: false, error: error.message };
     await reload();
+    notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === invoiceId)?.share_token);
     return { ok: true };
   };
 
@@ -1197,6 +1218,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: rabTableError(insError) };
     }
     await reload();
+    if (existing) notifyTelegram("rab", existing.share_token);
     return { ok: true, id: rabId };
   };
 
@@ -1218,6 +1240,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error } = await sb.from("rabs").update({ status }).eq("id", id);
     if (error) return { ok: false, error: rabTableError(error.message) };
     await reload();
+    notifyTelegram("rab", dbRef.current.rabs.find((r) => r.id === id)?.share_token);
     return { ok: true };
   };
 
@@ -1267,6 +1290,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (sb) {
         await sb.from("rabs").update({ invoice_id: res.id, status: "disetujui" }).eq("id", id);
         await reload();
+        notifyTelegram("rab", rab.share_token);
       }
     }
     return { ok: true, id: res.id };
@@ -1320,6 +1344,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       if (error) return { ok: false, error: receiptTableError(error.message) };
       await reload();
+      notifyTelegram("receipt", existing.share_token);
       return { ok: true, id: existing.id };
     }
     let { data, error } = await sb.from("receipts")
@@ -1357,6 +1382,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (error) return { ok: false, error: receiptTableError(error.message) };
     await reload();
+    notifyTelegram("receipt", current?.share_token);
     return { ok: true };
   };
 
@@ -1391,6 +1417,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: receiptTableError(error.message) };
     }
     await reload();
+    notifyTelegram("receipt", current.share_token);
     return { ok: true };
   };
 

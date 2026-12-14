@@ -12,6 +12,7 @@ import { SignInfo } from "../../../../components/SignInfo";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { PAYMENT_METHODS } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO, waNumber } from "../../../../lib/utils";
+import { telegramWaSentence } from "../../../../lib/telegram-link";
 
 export default function NotaDetailPage() {
   const { db, user, addPayment, deletePayment, setInvoiceStatus, deleteInvoice, setShare } = useStore();
@@ -48,7 +49,8 @@ export default function NotaDetailPage() {
     : `Halo ${client?.name || ""}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)}${inv.due_date ? `, jatuh tempo ${formatDateId(inv.due_date)}` : ""}.\n\nLihat invoice: ${shareUrl}`) +
     (inv.sign_pin && !inv.signed_at
       ? `\n\nUntuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: ${inv.sign_pin}`
-      : ""));
+      : "") +
+    telegramWaSentence("invoice", inv.share_token));
   const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {

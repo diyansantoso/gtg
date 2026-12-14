@@ -11,6 +11,7 @@ import { SignInfo } from "../../../../components/SignInfo";
 import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, waNumber } from "../../../../lib/utils";
+import { telegramWaSentence } from "../../../../lib/telegram-link";
 
 export default function RabDetailPage() {
   const { db, user, deleteRab, setRabStatus, setRabShare, convertRabToInvoice } = useStore();
@@ -34,7 +35,8 @@ export default function RabDetailPage() {
     `${rab.valid_until ? `, berlaku s.d. ${formatDateId(rab.valid_until)}` : ""}. Lihat RAB: ${shareUrl}` +
     (rab.sign_pin && !rab.signed_at
       ? `\n\nBila setuju, buka tautan di atas, klik "Setujui & Tanda Tangan", lalu masukkan PIN: ${rab.sign_pin}`
-      : "")
+      : "") +
+    telegramWaSentence("rab", rab.share_token)
   );
   const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
 
