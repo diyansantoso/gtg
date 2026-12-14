@@ -2,18 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { Pencil, Trash2 } from "lucide-react";
 import { Shell } from "../../../components/Shell";
-import { Btn, Card, CardBody, CardHeader, Empty, Modal, PageTitle, StatusBadge } from "../../../components/ui";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Modal, PageTitle, StatusBadge } from "../../../components/ui";
 import { ProductForm } from "../../../components/ProductForm";
 import { invoiceSummary, useStore } from "../../../lib/store";
 import { formatDateId, formatRp, invoiceNoLabel } from "../../../lib/utils";
 
 export default function ProdukDetailPage() {
-  const { db } = useStore();
+  const { db, deleteProduct } = useStore();
   const params = useParams();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
   const product = db.products.find((p) => p.id === String(params.id || ""));
   if (!product) return <Shell><PageTitle title="Produk tidak ditemukan" /><Card><Empty text="Data produk ini tidak ada." /></Card></Shell>;
 
@@ -22,10 +24,25 @@ export default function ProdukDetailPage() {
     .filter((x) => x.inv);
   const margin = product.cost_price != null ? product.sell_price - product.cost_price : null;
 
+  async function remove() {
+    const stockNote = product!.track_stock && product!.stock > 0 ? ` Stok tercatat ${product!.stock} ${product!.unit} ikut terhapus.` : "";
+    if (!confirm(`Hapus produk "${product!.name}" permanen?${stockNote} Invoice/RAB lama tetap utuh karena nama dan harga item tersimpan di dokumen.`)) return;
+    setError("");
+    const res = await deleteProduct(product!.id);
+    if (res.ok) router.push("/produk");
+    else setError(res.error || "Gagal menghapus produk.");
+  }
+
   return (
     <Shell>
       <PageTitle title={product.name} subtitle={`${product.sku || "-"} · ${product.category} · ${product.is_active ? "Aktif" : "Nonaktif"}`}
-        action={<Btn variant="outline" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit Produk</Btn>} />
+        action={(
+          <div className="flex flex-wrap gap-2">
+            <Btn variant="outline" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit Produk</Btn>
+            <Btn variant="outline" onClick={() => void remove()} className="!border-red-200 !text-red-600 hover:!bg-red-50 dark:!border-red-900 dark:!text-red-400 dark:hover:!bg-red-950/40"><Trash2 className="h-4 w-4" /> Hapus</Btn>
+          </div>
+        )} />
+      {error && <div className="mb-4"><ErrorBox text={error} /></div>}
       <div className="grid gap-5 md:grid-cols-2">
         <Card>
           <CardHeader title="Detail Produk" />

@@ -2,21 +2,22 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { PackageCheck, PackageX, Pencil, Plus, Search } from "lucide-react";
+import { PackageCheck, PackageX, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ProductForm } from "../../components/ProductForm";
-import { Btn, Card, CardBody, Empty, inputCls, Modal, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, Empty, ErrorBox, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import type { Product } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
 
 export default function ProdukPage() {
-  const { db, saveProduct } = useStore();
+  const { db, saveProduct, deleteProduct } = useStore();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
+  const [error, setError] = useState("");
   const [viewMode, setViewMode] = useViewMode("produk");
 
   const categories = useMemo(
@@ -42,6 +43,14 @@ export default function ProdukPage() {
     );
   };
 
+  async function remove(p: Product) {
+    const stockNote = p.track_stock && p.stock > 0 ? ` Stok tercatat ${p.stock} ${p.unit} ikut terhapus.` : "";
+    if (!confirm(`Hapus produk "${p.name}" permanen?${stockNote} Invoice/RAB lama tetap utuh karena nama dan harga item tersimpan di dokumen.`)) return;
+    setError("");
+    const res = await deleteProduct(p.id);
+    if (!res.ok) setError(res.error || "Gagal menghapus produk.");
+  }
+
   const actions = (p: Product, compact = false) => (
     <div className={cx("flex flex-wrap gap-2", compact && "flex-nowrap")}>
       <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} title="Edit"
@@ -52,6 +61,10 @@ export default function ProdukPage() {
         aria-label={`${p.is_active ? "Nonaktifkan" : "Aktifkan"} ${p.name}`} title={p.is_active ? "Nonaktifkan" : "Aktifkan"}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
         {p.is_active ? <><PackageX className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><PackageCheck className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+      </button>
+      <button type="button" onClick={() => void remove(p)} aria-label={`Hapus ${p.name}`} title="Hapus"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
+        <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
       </button>
     </div>
   );
@@ -100,6 +113,7 @@ export default function ProdukPage() {
         </label>
       </div>
 
+      {error && <div className="mb-4"><ErrorBox text={error} /></div>}
       {viewMode === "kartu" && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{rows.map((p) => productCard(p, false))}</div>
       )}
@@ -129,7 +143,7 @@ export default function ProdukPage() {
                 <th className="hidden w-[16%] px-3 py-3 font-extrabold md:table-cell">Kategori</th>
                 <th className="w-[18%] px-2 py-3 font-extrabold sm:px-3">Stok</th>
                 <th className="w-[18%] px-2 py-3 text-right font-extrabold sm:px-3">Harga</th>
-                <th className="w-[104px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+                <th className="w-[148px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

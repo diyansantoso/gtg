@@ -1,16 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { MessageCircle } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { Shell } from "../../../components/Shell";
-import { Card, CardBody, CardHeader, Empty, PageTitle, StatusBadge } from "../../../components/ui";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, StatusBadge } from "../../../components/ui";
+import type { Client } from "../../../lib/types";
 import { invoiceSummary, useStore } from "../../../lib/store";
 import { formatDateId, formatRp, invoiceNoLabel, waNumber } from "../../../lib/utils";
 
 export default function PelangganDetailPage() {
-  const { db } = useStore();
+  const { db, saveClient, deleteClient } = useStore();
   const params = useParams();
+  const router = useRouter();
+  const [editing, setEditing] = useState<Partial<Client> | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const client = db.clients.find((c) => c.id === String(params.id || ""));
   if (!client) return <Shell><PageTitle title="Pelanggan tidak ditemukan" /><Card><Empty text="Data pelanggan ini tidak ada." /></Card></Shell>;
 
@@ -20,15 +26,40 @@ export default function PelangganDetailPage() {
   const totalTransaksi = invoices.filter(({ sum }) => sum.status !== "batal").reduce((s, x) => s + x.sum.total, 0);
   const sisa = invoices.reduce((s, x) => s + (x.sum.status === "batal" ? 0 : x.sum.remaining), 0);
 
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing?.name) return;
+    setBusy(true); setError("");
+    const res = await saveClient(editing as Partial<Client> & { name: string });
+    setBusy(false);
+    if (res.ok) setEditing(null);
+    else setError(res.error || "Gagal menyimpan.");
+  }
+
+  async function remove() {
+    if (!confirm(`Hapus pelanggan "${client!.name}" permanen? Pelanggan yang masih punya riwayat pekerjaan/invoice/RAB/tanda terima tidak bisa dihapus agar dokumen lama tetap utuh — untuk itu gunakan Nonaktifkan di menu Pelanggan.`)) return;
+    setError("");
+    const res = await deleteClient(client!.id);
+    if (res.ok) router.push("/pelanggan");
+    else setError(res.error || "Gagal menghapus pelanggan.");
+  }
+
   return (
     <Shell>
       <PageTitle title={client.name} subtitle={`${client.whatsapp || "-"}${client.address ? ` · ${client.address}` : ""}`}
-        action={client.whatsapp ? (
-          <a href={`https://wa.me/${waNumber(client.whatsapp)}`} target="_blank" rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
-            <MessageCircle className="h-4 w-4" /> WhatsApp
-          </a>
-        ) : undefined} />
+        action={(
+          <div className="flex flex-wrap gap-2">
+            {client.whatsapp && (
+              <a href={`https://wa.me/${waNumber(client.whatsapp)}`} target="_blank" rel="noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
+                <MessageCircle className="h-4 w-4" /> WhatsApp
+              </a>
+            )}
+            <Btn variant="outline" onClick={() => setEditing(client)}><Pencil className="h-4 w-4" /> Edit</Btn>
+            <Btn variant="outline" onClick={() => void remove()} className="!border-red-200 !text-red-600 hover:!bg-red-50 dark:!border-red-900 dark:!text-red-400 dark:hover:!bg-red-950/40"><Trash2 className="h-4 w-4" /> Hapus</Btn>
+          </div>
+        )} />
+      {error && !editing && <div className="mb-4"><ErrorBox text={error} /></div>}
       {client.notes && <p className="mb-4 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm text-sky-800 dark:text-sky-200">{client.notes}</p>}
       <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
         {[
@@ -80,6 +111,21 @@ export default function PelangganDetailPage() {
           </CardBody>
         </Card>
       </div>
+      {editing && (
+        <Modal title="Edit Pelanggan" onClose={() => setEditing(null)}>
+          <form onSubmit={submit} className="space-y-4">
+            <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
+            <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
+            <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
+            <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
+            <ErrorBox text={error} />
+            <FormActions>
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>
+              <Btn variant="outline" onClick={() => setEditing(null)}>Batal</Btn>
+            </FormActions>
+          </form>
+        </Modal>
+      )}
     </Shell>
   );
 }

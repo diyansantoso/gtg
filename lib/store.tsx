@@ -56,7 +56,15 @@ interface Store {
   logout: () => Promise<void>;
   reload: () => Promise<void>;
   saveClient: (c: Partial<Client> & { name: string }) => Promise<Result & { id?: string }>;
+  /** Hapus pelanggan permanen. Ditolak bila masih punya riwayat
+   * (pekerjaan/invoice/RAB/tanda terima/jadwal) agar dokumen lama utuh;
+   * untuk itu gunakan Nonaktifkan. */
+  deleteClient: (id: string) => Promise<Result>;
   saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result>;
+  /** Hapus produk permanen beserta catatan stoknya. Item invoice/RAB lama
+   * tetap utuh karena nama & harga tersimpan di dokumen (product_id
+   * menjadi null, sesuai FK on delete set null). */
+  deleteProduct: (id: string) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
@@ -84,6 +92,9 @@ interface Store {
    * Hanya untuk dokumen yang belum ditandatangani. */
   resetSignPin: (kind: "invoice" | "rab" | "receipt", id: string) => Promise<Result & { pin?: string }>;
   saveService: (s: Partial<Service> & { name: string }) => Promise<Result & { id?: string }>;
+  /** Hapus jasa permanen. Item invoice/RAB lama tetap utuh karena nama &
+   * harga tersimpan sebagai teks di dokumen. */
+  deleteService: (id: string) => Promise<Result>;
   saveSchedule: (s: Partial<Schedule> & { title: string; scheduled_date: string }) => Promise<Result & { id?: string }>;
   setScheduleStatus: (id: string, status: ScheduleStatus, workRecordId?: string | null) => Promise<Result>;
   completeSchedule: (id: string, workRecordId: string) => Promise<Result>;
@@ -741,6 +752,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const res = await upsertRow("work_records", isDemo ? row : (payload as WorkRecord), (d) => ({ ...d, work: replaceById(d.work, row) }));
     return { ...res, id: row.id };
   };
+
+  const deleteClient: Store["deleteClient"] = async (id) => {
+    const d = dbRef.current;
+    const client = d.clients.find((x) => x.id === id);
+    if (!client) return { ok: false, error: "Pelanggan tidak ditemukan." };
+    const refs = [
+      [d.work.filter((x) => x.client_id === id).length, "pekerjaan"],
+      [d.invoices.filter((x) => x.client_id === id).length, "invoice"],
+      [d.rabs.filter((x) => x.client_id === id).length, "RAB"],
+      [d.receipts.filter((x) => x.client_id === id).length, "tanda terima"],
+      [d.schedules.filter((x) => x.client_id === id).length, "jadwal"],
+    ].filter(([n]) => Number(n) > 0).map(([n, label]) => `${n} ${label}`);
+    if (refs.length > 0) {
+      return { ok: false, error: `Pelanggan "${client.name}" tidak bisa dihapus karena masih punya riwayat: ${refs.join(", ")}. Dokumen lama harus tetap utuh — gunakan tombol Nonaktifkan bila pelanggan sudah tidak dipakai.` };
+    }
+    return deleteRow("clients", id, (db) => ({ ...db, clients: db.clients.filter((x) => x.id !== id) }));
+  };
+
+  const deleteProduct: Store["deleteProduct"] = async (id) =>
+    deleteRow("products", id, (d) => ({
+      ...d,
+      products: d.products.filter((x) => x.id !== id),
+      items: d.items.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
+      rabItems: d.rabItems.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
+    }));
+
+  const deleteService: Store["deleteService"] = async (id) =>
+    deleteRow("services", id, (d) => ({ ...d, services: d.services.filter((x) => x.id !== id) }));
 
   const deleteWork: Store["deleteWork"] = async (id) =>
     deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
@@ -1632,8 +1671,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => ({
     ready, isDemo, user, pendingUser, recheckApproval, db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
-    saveClient, saveProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
-    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
+    saveClient, deleteClient, saveProduct, deleteProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ready, isDemo, user, pendingUser, db, schedulesError, rabsError, receiptsError]);

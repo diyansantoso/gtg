@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Pencil, Plus, Search, UserX, UserCheck } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, UserX, UserCheck } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
@@ -13,7 +13,7 @@ import { cx, formatRp } from "../../lib/utils";
 type Row = { c: Client; workCount: number; invoiceCount: number; remaining: number };
 
 export default function PelangganPage() {
-  const { db, saveClient } = useStore();
+  const { db, saveClient, deleteClient } = useStore();
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Client> | null>(null);
@@ -46,6 +46,13 @@ export default function PelangganPage() {
     else setError(res.error || "Gagal menyimpan.");
   }
 
+  async function remove(c: Client) {
+    if (!confirm(`Hapus pelanggan "${c.name}" permanen? Pelanggan yang masih punya riwayat pekerjaan/invoice/RAB/tanda terima tidak bisa dihapus agar dokumen lama tetap utuh — untuk itu gunakan Nonaktifkan.`)) return;
+    setError("");
+    const res = await deleteClient(c.id);
+    if (!res.ok) setError(res.error || "Gagal menghapus pelanggan.");
+  }
+
   const actions = (c: Client, compact = false) => (
     <div className="flex flex-wrap gap-2">
       <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} title="Edit"
@@ -56,6 +63,10 @@ export default function PelangganPage() {
         aria-label={`${c.is_active ? "Nonaktifkan" : "Aktifkan"} ${c.name}`} title={c.is_active ? "Nonaktifkan" : "Aktifkan"}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
         {c.is_active ? <><UserX className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><UserCheck className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+      </button>
+      <button type="button" onClick={() => void remove(c)} aria-label={`Hapus ${c.name}`} title="Hapus"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
+        <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
       </button>
     </div>
   );
@@ -95,6 +106,7 @@ export default function PelangganPage() {
         </div>
       </div>
 
+      {error && <div className="mb-4"><ErrorBox text={error} /></div>}
       {(viewMode === "kartu" || viewMode === "kartu-besar") && (
         <Card><CardBody className={cx("grid gap-3", viewMode === "kartu" ? "md:grid-cols-2" : "lg:grid-cols-2")}>
           {rows.map((r) => clientCard(r, viewMode === "kartu-besar"))}
@@ -125,7 +137,7 @@ export default function PelangganPage() {
                 <th className="hidden w-[20%] px-3 py-3 font-extrabold md:table-cell">WhatsApp</th>
                 <th className="w-[20%] px-2 py-3 font-extrabold sm:px-3">Riwayat</th>
                 <th className="w-[20%] px-2 py-3 text-right font-extrabold sm:px-3">Sisa</th>
-                <th className="w-[104px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+                <th className="w-[148px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

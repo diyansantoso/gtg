@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Ban, FileText, Pencil, Plus, Search, Wrench } from "lucide-react";
+import { Ban, FileText, Pencil, Plus, Search, Trash2, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ServiceForm } from "../../components/ServiceForm";
 import { Btn, Card, CardBody, Empty, ErrorBox, inputCls, Modal, PageTitle } from "../../components/ui";
@@ -12,7 +12,7 @@ import type { Service } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
 
 export default function JasaPage() {
-  const { db, saveService } = useStore();
+  const { db, saveService, deleteService } = useStore();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [showInactive, setShowInactive] = useState(false);
@@ -38,6 +38,13 @@ export default function JasaPage() {
     if (!res.ok) setError(res.error || "Gagal mengubah status jasa.");
   }
 
+  async function remove(s: Service) {
+    if (!confirm(`Hapus jasa "${s.name}" permanen? Invoice/RAB lama tetap utuh karena nama dan harga item tersimpan di dokumen.`)) return;
+    setError("");
+    const res = await deleteService(s.id);
+    if (!res.ok) setError(res.error || "Gagal menghapus jasa.");
+  }
+
   const statusBadge = (s: Service) => (
     <span className={cx("shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold",
       s.is_active ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400")}>
@@ -61,6 +68,10 @@ export default function JasaPage() {
         aria-label={`${s.is_active ? "Nonaktifkan" : "Aktifkan"} ${s.name}`} title={s.is_active ? "Nonaktifkan" : "Aktifkan"}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
         {s.is_active ? <><Ban className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><Wrench className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+      </button>
+      <button type="button" onClick={() => void remove(s)} aria-label={`Hapus ${s.name}`} title="Hapus"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
+        <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
       </button>
     </div>
   );
@@ -130,7 +141,7 @@ export default function JasaPage() {
                   <th className="hidden w-[16%] px-3 py-3 font-extrabold md:table-cell">Kategori</th>
                   <th className="w-[18%] px-2 py-3 font-extrabold sm:px-3">Status</th>
                   <th className="w-[18%] px-2 py-3 text-right font-extrabold sm:px-3">Harga</th>
-                  <th className="w-[148px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+                  <th className="w-[196px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
