@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Pencil, Plus, Search, Trash2, UserX, UserCheck } from "lucide-react";
+import { Lock, Pencil, Plus, Search, Trash2, UserX, UserCheck, Users, X } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
+import { ClientSharingBadge, ClientSharingField } from "../../components/ClientSharingField";
 import { invoiceSummary, useStore } from "../../lib/store";
 import type { Client } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
@@ -13,7 +14,11 @@ import { cx, formatRp } from "../../lib/utils";
 type Row = { c: Client; workCount: number; invoiceCount: number; remaining: number };
 
 export default function PelangganPage() {
-  const { db, user, saveClient, deleteClient } = useStore();
+  const { db, user, saveClient, deleteClient, bulkSetClientSharing } = useStore();
+  const isAdmin = user?.role === "admin";
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Client> | null>(null);
@@ -22,9 +27,9 @@ export default function PelangganPage() {
   const [viewMode, setViewMode] = useViewMode("pelanggan");
 
   const rows = useMemo<Row[]>(() => db.clients
-    // Teknisi hanya melihat pelanggan buatannya sendiri (pelanggan
-    // yang terikat dokumen lamanya tidak ikut tampil di daftar ini).
-    .filter((c) => !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id)
+    // Teknisi melihat pelanggan buatannya sendiri + yang dibagikan
+    // admin (bawaan dibagikan). Yang hanya admin tidak tampil.
+    .filter((c) => !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id || c.shared_with_technicians !== false)
     .filter((c) => showInactive || c.is_active)
     .filter((c) => {
       const q = search.trim().toLowerCase();
@@ -42,6 +47,14 @@ export default function PelangganPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!editing?.name) return;
+    // Konfirmasi pilihan berbagi saat pelanggan baru dibuat.
+    if (!editing.id) {
+      const shared = editing.shared_with_technicians !== false;
+      const msg = shared
+        ? `Pelanggan baru "${editing.name}" akan DIBAGIKAN ke semua teknisi. Lanjutkan?`
+        : `Pelanggan baru "${editing.name}" hanya untuk ${isAdmin ? "admin" : "kamu"}, teknisi lain tidak melihatnya. Lanjutkan?`;
+      if (!confirm(msg)) return;
+    }
     setBusy(true); setError("");
     const res = await saveClient(editing as Partial<Client> & { name: string });
     setBusy(false);
@@ -56,7 +69,37 @@ export default function PelangganPage() {
     if (!res.ok) setError(res.error || "Gagal menghapus pelanggan.");
   }
 
-  const actions = (c: Client, compact = false) => (
+  const canManage = (c: Client) => isAdmin || !user || c.created_by === undefined || c.created_by === user.id;
+  const visibleIds = rows.map((r) => r.c.id);
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+  function toggleSelect(id: string) {
+    setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
+  function toggleSelectAll() {
+    setSelected(allSelected ? new Set() : new Set(visibleIds));
+  }
+  async function bulkShare(shared: boolean) {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (!confirm(shared
+      ? `Bagikan ${ids.length} pelanggan terpilih ke semua teknisi?`
+      : `Jadikan ${ids.length} pelanggan terpilih hanya untuk admin? Teknisi tidak akan melihatnya lagi.`)) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    const res = await bulkSetClientSharing(ids, shared);
+    setBulkBusy(false);
+    if (res.ok) {
+      setSelected(new Set());
+      setNotice(shared ? `${ids.length} pelanggan dibagikan ke semua teknisi.` : `${ids.length} pelanggan kini hanya untuk admin.`);
+    } else setError(res.error || "Gagal mengubah berbagi pelanggan.");
+  }
+  const selectBox = (c: Client) => isAdmin ? (
+    <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggleSelect(c.id)}
+      aria-label={`Pilih ${c.name}`} className="h-5 w-5 shrink-0 cursor-pointer accent-sky-600" />
+  ) : null;
+
+  const actions = (c: Client, compact = false) => !canManage(c) ? (
+    <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">Dibagikan admin</span>
+  ) : (
     <div className="flex flex-wrap gap-2">
       <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} title="Edit"
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
@@ -78,8 +121,10 @@ export default function PelangganPage() {
     <div key={c.id} className={cx("min-w-0 rounded-3xl border border-slate-200/70 bg-slate-50/70 transition duration-200 hover:border-brand/30 hover:bg-white hover:shadow-card dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-brand/40 dark:hover:bg-slate-800/70", big ? "p-6" : "p-4")}>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {selectBox(c)}
           <Link href={`/pelanggan/${c.id}`} className={cx("min-w-0 break-words font-bold text-navy-700 hover:underline dark:text-slate-50", big && "text-lg")}>{c.name}</Link>
           {!c.is_active && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Nonaktif</span>}
+          <ClientSharingBadge shared={c.shared_with_technicians !== false} />
         </p>
         <p className={cx("mt-0.5 truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
         <p className={cx("text-slate-400 dark:text-slate-500", big ? "text-sm" : "text-xs")}>{workCount} pekerjaan · {invoiceCount} invoice</p>
@@ -94,7 +139,7 @@ export default function PelangganPage() {
   return (
     <Shell>
       <PageTitle title="Pelanggan" subtitle="Data pelanggan GTG Computer beserta riwayat dan sisa tagihannya."
-        action={<Btn onClick={() => setEditing({ is_active: true })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>} />
+        action={<Btn onClick={() => setEditing({ is_active: true, shared_with_technicians: true })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -110,6 +155,29 @@ export default function PelangganPage() {
       </div>
 
       {error && <div className="mb-4"><ErrorBox text={error} /></div>}
+      {notice && <p className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{notice}</p>}
+      {isAdmin && rows.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-3xl border border-slate-200/80 bg-white/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
+            <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} className="h-5 w-5 cursor-pointer accent-sky-600" />
+            Pilih semua
+          </label>
+          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">{selected.size} dipilih</span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Btn variant="navy" disabled={bulkBusy || selected.size === 0} onClick={() => void bulkShare(true)} className="px-3 py-2">
+              <Users className="h-4 w-4" /> Bagikan ke Semua Teknisi
+            </Btn>
+            <Btn variant="outline" disabled={bulkBusy || selected.size === 0} onClick={() => void bulkShare(false)} className="px-3 py-2">
+              <Lock className="h-4 w-4" /> Hanya Admin
+            </Btn>
+            {selected.size > 0 && (
+              <Btn variant="outline" disabled={bulkBusy} onClick={() => setSelected(new Set())} className="px-3 py-2">
+                <X className="h-4 w-4" /> Batal Pilih
+              </Btn>
+            )}
+          </div>
+        </div>
+      )}
       {(viewMode === "kartu" || viewMode === "kartu-besar") && (
         <Card><CardBody className={cx("grid gap-3", viewMode === "kartu" ? "md:grid-cols-2" : "lg:grid-cols-2")}>
           {rows.map((r) => clientCard(r, viewMode === "kartu-besar"))}
@@ -120,8 +188,12 @@ export default function PelangganPage() {
         <Card><CardBody className="divide-y divide-slate-100 !p-0 dark:divide-slate-800">
           {rows.map(({ c, workCount, invoiceCount, remaining }) => (
             <div key={c.id} className="flex min-w-0 items-center gap-3 px-4 py-3">
+              {selectBox(c)}
               <div className="min-w-0 flex-1">
-                <Link href={`/pelanggan/${c.id}`} className="block truncate font-bold text-navy-700 hover:underline dark:text-slate-50">{c.name}{!c.is_active ? " · Nonaktif" : ""}</Link>
+                <p className="flex flex-wrap items-center gap-2">
+                  <Link href={`/pelanggan/${c.id}`} className="min-w-0 truncate font-bold text-navy-700 hover:underline dark:text-slate-50">{c.name}{!c.is_active ? " · Nonaktif" : ""}</Link>
+                  <ClientSharingBadge shared={c.shared_with_technicians !== false} />
+                </p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">{c.whatsapp || "-"} · {workCount} pekerjaan · {invoiceCount} invoice</p>
               </div>
               {remaining > 0 && <p className="shrink-0 whitespace-nowrap text-sm font-bold text-red-600 dark:text-red-400">sisa {formatRp(remaining)}</p>}
@@ -147,7 +219,11 @@ export default function PelangganPage() {
               {rows.map(({ c, workCount, invoiceCount, remaining }) => (
                 <tr key={c.id} className="align-middle">
                   <td className="min-w-0 px-3 py-3 sm:px-4">
-                    <Link href={`/pelanggan/${c.id}`} className="block break-words font-bold leading-snug text-navy-700 hover:underline dark:text-slate-50">{c.name}</Link>
+                    <p className="flex flex-wrap items-center gap-2">
+                      {selectBox(c)}
+                      <Link href={`/pelanggan/${c.id}`} className="min-w-0 break-words font-bold leading-snug text-navy-700 hover:underline dark:text-slate-50">{c.name}</Link>
+                      <ClientSharingBadge shared={c.shared_with_technicians !== false} />
+                    </p>
                     <span className="block break-words text-xs text-slate-500 dark:text-slate-400">{!c.is_active ? "Nonaktif · " : ""}<span className="md:hidden">{c.whatsapp || "-"}</span></span>
                   </td>
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{c.whatsapp || "-"}</td>
@@ -169,6 +245,9 @@ export default function PelangganPage() {
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
             <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
+            <ClientSharingField shared={editing.shared_with_technicians !== false}
+              onChange={(shared) => setEditing({ ...editing, shared_with_technicians: shared })}
+              privateLabel={isAdmin ? "Hanya Admin" : "Hanya Saya"} />
             <ErrorBox text={error} />
             <FormActions>
               <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>

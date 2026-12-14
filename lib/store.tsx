@@ -70,8 +70,12 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     [...invoices, ...rabs, ...receipts, ...work, ...schedules]
       .map((x) => x.client_id).filter(Boolean) as string[],
   );
+  // Pelanggan yang dibagikan (shared_with_technicians, bawaan true)
+  // juga terlihat teknisi untuk dipakai pada dokumennya, tetapi
+  // tidak bisa ia ubah/hapus (penjaga mutasi + RLS). Yang tidak
+  // dibagikan hanya pemiliknya (admin/teknisi pembuat).
   const clients = db.clients.some((c) => c.created_by !== undefined)
-    ? db.clients.filter((c) => c.created_by === profile.id || referencedClientIds.has(c.id))
+    ? db.clients.filter((c) => c.created_by === profile.id || c.shared_with_technicians !== false || referencedClientIds.has(c.id))
     : db.clients;
   return {
     ...db,
@@ -120,6 +124,9 @@ interface Store {
    * (pekerjaan/invoice/RAB/tanda terima/jadwal) agar dokumen lama utuh;
    * untuk itu gunakan Nonaktifkan. */
   deleteClient: (id: string) => Promise<Result>;
+  /** Admin: ubah status berbagi banyak pelanggan sekaligus
+   * (dibagikan ke semua teknisi / hanya admin). */
+  bulkSetClientSharing: (ids: string[], shared: boolean) => Promise<Result>;
   saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result>;
   /** Hapus produk permanen beserta catatan stoknya. Item invoice/RAB lama
    * tetap utuh karena nama & harga tersimpan di dokumen (product_id
@@ -753,14 +760,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (existingClientId && clientId === existingClientId) return null;
     const client = dbRef.current.clients.find((c) => c.id === clientId);
     if (!client) return { ok: false, error: "Pelanggan tidak ditemukan. Pilih pelanggan buatanmu sendiri atau buat pelanggan baru." };
-    if (client.created_by === undefined || client.created_by === me.id) return null;
+    if (client.created_by === undefined || client.created_by === me.id || client.shared_with_technicians !== false) return null;
     // Kelanjutan dokumen sendiri (mis. RAB buatanmu dijadikan invoice)
     // untuk pelanggan yang sudah terikat dokumenmu tetap boleh.
     const d = dbRef.current;
     const alreadyMine = [...d.invoices, ...d.rabs, ...d.receipts, ...d.work, ...d.schedules]
       .some((x) => x.client_id === clientId && x.created_by === me.id);
     if (alreadyMine) return null;
-    return { ok: false, error: "Pelanggan ini bukan buatanmu. Teknisi hanya bisa memakai pelanggan buatannya sendiri — buat pelanggan baru bila perlu." };
+    return { ok: false, error: "Pelanggan ini tidak dibagikan ke teknisi. Teknisi hanya bisa memakai pelanggan buatannya sendiri atau yang dibagikan admin — buat pelanggan baru bila perlu." };
   };
 
   // --- Helper mutasi generik ---
@@ -774,11 +781,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Kolom garansi per item/katalog mungkin belum ditambah (SQL belum
       // dijalankan): simpan tanpa garansi bila memang kosong; bila garansi
       // diisi, jangan diam-diam membuangnya — minta SQL dijalankan.
-      if (/created_by/i.test(error.message)) {
-        const { created_by: _cb, ...rest } = row as Record<string, unknown>;
-        const retry = await sb.from(table).upsert(rest);
-        if (!retry.error) { await reload(); return { ok: true }; }
-        return { ok: false, error: retry.error.message };
+      if (/created_by|shared_with_technicians/i.test(error.message)) {
+        // Kolom pemilik/berbagi belum ada (SQL belum dijalankan):
+        // simpan tanpa kolom yang disebut error saja, ulangi bila
+        // kolom opsional lain juga belum ada.
+        let rest = { ...(row as Record<string, unknown>) };
+        let lastError = error.message;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (/shared_with_technicians/i.test(lastError)) delete rest.shared_with_technicians;
+          if (/created_by/i.test(lastError)) delete rest.created_by;
+          const retry = await sb.from(table).upsert(rest);
+          if (!retry.error) { await reload(); return { ok: true }; }
+          lastError = retry.error.message;
+          if (!/created_by|shared_with_technicians/i.test(lastError)) break;
+        }
+        return { ok: false, error: lastError };
       }
       if (/started_at|completed_at/i.test(error.message)) {
         const { started_at: _s, completed_at: _c2, ...rest } = row as Record<string, unknown>;
@@ -844,7 +861,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (c.id && !existing) return { ok: false, error: "Pelanggan tidak ditemukan." };
     const row: Client = {
-      id: c.id || uid(), created_by: existing?.created_by || user?.id || null, name: c.name.trim(), whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
+      id: c.id || uid(), created_by: existing?.created_by || user?.id || null,
+      shared_with_technicians: c.shared_with_technicians ?? existing?.shared_with_technicians ?? true,
+      name: c.name.trim(), whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
       address: c.address ?? existing?.address ?? null, notes: c.notes ?? existing?.notes ?? null,
       is_active: c.is_active ?? existing?.is_active ?? true, created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -924,6 +943,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: `Pelanggan "${client.name}" tidak bisa dihapus karena masih punya riwayat: ${refs.join(", ")}. Dokumen lama harus tetap utuh — gunakan tombol Nonaktifkan bila pelanggan sudah tidak dipakai.` };
     }
     return deleteRow("clients", id, (db) => ({ ...db, clients: db.clients.filter((x) => x.id !== id) }));
+  };
+
+  const bulkSetClientSharing: Store["bulkSetClientSharing"] = async (ids, shared) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Mengubah berbagi pelanggan"); if (adminOnly) return adminOnly;
+    const uniqueIds = [...new Set(ids)].filter((id) => dbRef.current.clients.some((c) => c.id === id));
+    if (uniqueIds.length === 0) return { ok: false, error: "Tidak ada pelanggan yang dipilih." };
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, clients: dbRef.current.clients.map((c) => (uniqueIds.includes(c.id) ? { ...c, shared_with_technicians: shared } : c)) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.from("clients")
+      .update({ shared_with_technicians: shared }).in("id", uniqueIds).select("id");
+    if (error) {
+      if (/shared_with_technicians|column|schema cache|PGRST204|42703/i.test(error.message)) {
+        return { ok: false, error: "Kolom berbagi pelanggan belum ada di database. Jalankan SQL supabase/pelanggan-berbagi-teknisi.sql di Supabase SQL Editor, lalu coba lagi." };
+      }
+      return { ok: false, error: error.message };
+    }
+    if (!data || data.length === 0) return { ok: false, error: "Tidak ada pelanggan yang berubah. Muat ulang halaman lalu coba lagi." };
+    await reload();
+    return { ok: true };
   };
 
   const deleteProduct: Store["deleteProduct"] = async (id) => {
@@ -1938,7 +1981,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
-    saveClient, deleteClient, saveProduct, deleteProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveProduct, deleteProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,

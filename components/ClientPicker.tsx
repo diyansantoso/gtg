@@ -4,6 +4,7 @@ import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { useStore } from "../lib/store";
+import { ClientSharingField } from "./ClientSharingField";
 
 /**
  * Pemilih pelanggan bersama untuk formulir invoice & catatan pekerjaan.
@@ -18,20 +19,21 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const [whatsapp, setWhatsapp] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [shared, setShared] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Pelanggan lama dengan nama sama persis (peringatan duplikat).
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
 
-  // Teknisi hanya memilih pelanggan buatannya sendiri; pelanggan
-  // admin/teknisi lain tidak tampil di pemilih ini.
+  // Teknisi memilih pelanggan buatannya sendiri + yang dibagikan
+  // admin (bawaan dibagikan); yang hanya admin tidak tampil.
   const ownClients = db.clients.filter((c) =>
-    !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id);
+    !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id || c.shared_with_technicians !== false);
   const options = ownClients.filter((c) => c.is_active);
   const duplicate = duplicateId ? ownClients.find((c) => c.id === duplicateId) : undefined;
 
   function openForm() {
-    setName(""); setWhatsapp(""); setAddress(""); setNotes("");
+    setName(""); setWhatsapp(""); setAddress(""); setNotes(""); setShared(true);
     setError(""); setDuplicateId(null);
     setOpen(true);
   }
@@ -43,8 +45,14 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
       const existing = ownClients.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
       if (existing) { setDuplicateId(existing.id); setError(""); return; }
     }
+    // Konfirmasi pilihan berbagi saat pelanggan baru dibuat.
+    const isAdmin = user?.role === "admin";
+    if (!confirm(shared
+      ? `Pelanggan baru "${cleanName}" akan DIBAGIKAN ke semua teknisi. Lanjutkan?`
+      : `Pelanggan baru "${cleanName}" hanya untuk ${isAdmin ? "admin" : "kamu"}, teknisi lain tidak melihatnya. Lanjutkan?`)) return;
     setBusy(true); setError("");
     const res = await saveClient({
+      shared_with_technicians: shared,
       name: cleanName,
       whatsapp: whatsapp.trim() || null,
       address: address.trim() || null,
@@ -92,6 +100,8 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
             <Field label="Catatan" optional>
               <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan tentang pelanggan ini" />
             </Field>
+            <ClientSharingField shared={shared} onChange={setShared}
+              privateLabel={user?.role === "admin" ? "Hanya Admin" : "Hanya Saya"} />
 
             {duplicate && (
               <div className="space-y-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">

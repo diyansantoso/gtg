@@ -79,7 +79,7 @@ export function profileApprovalStatus(p: Pick<Profile, "approval_status" | "is_a
 export function isProfileApproved(p: Pick<Profile, "approval_status" | "is_active">): boolean {
   return p.approval_status === "aktif" && p.is_active === true;
 }
-export interface Client { id: string; created_by?: string | null; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
+export interface Client { id: string; created_by?: string | null; /** Dibagikan ke semua teknisi (bawaan true). undefined = kolom belum ada (SQL berbagi belum dijalankan) -> dianggap dibagikan. */ shared_with_technicians?: boolean; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
 export interface Product { id: string; created_by?: string | null; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */

@@ -8,6 +8,7 @@ import { Shell } from "../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, StatusBadge } from "../../../components/ui";
 import type { Client } from "../../../lib/types";
 import { invoiceSummary, useStore } from "../../../lib/store";
+import { ClientSharingBadge, ClientSharingField } from "../../../components/ClientSharingField";
 import { formatDateId, formatRp, invoiceNoLabel, waNumber } from "../../../lib/utils";
 
 export default function PelangganDetailPage() {
@@ -18,10 +19,13 @@ export default function PelangganDetailPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const foundClient = db.clients.find((c) => c.id === String(params.id || ""));
-  // Teknisi hanya membuka detail pelanggan buatannya sendiri.
+  // Teknisi membuka detail pelanggan buatannya sendiri + yang
+  // dibagikan admin; yang hanya admin tidak bisa dibuka.
   const client = foundClient && user && user.role !== "admin"
     && foundClient.created_by !== undefined && foundClient.created_by !== user.id
+    && foundClient.shared_with_technicians === false
     ? undefined : foundClient;
+  const canManage = !!client && (!user || user.role === "admin" || client.created_by === undefined || client.created_by === user.id);
   if (!client) return <Shell><PageTitle title="Pelanggan tidak ditemukan" /><Card><Empty text="Data pelanggan ini tidak ada." /></Card></Shell>;
 
   const work = db.work.filter((w) => w.client_id === client.id);
@@ -59,11 +63,15 @@ export default function PelangganDetailPage() {
                 <MessageCircle className="h-4 w-4" /> WhatsApp
               </a>
             )}
-            <Btn variant="outline" onClick={() => setEditing(client)}><Pencil className="h-4 w-4" /> Edit</Btn>
-            <Btn variant="outline" onClick={() => void remove()} className="!border-red-200 !text-red-600 hover:!bg-red-50 dark:!border-red-900 dark:!text-red-400 dark:hover:!bg-red-950/40"><Trash2 className="h-4 w-4" /> Hapus</Btn>
+            {canManage && <Btn variant="outline" onClick={() => setEditing(client)}><Pencil className="h-4 w-4" /> Edit</Btn>}
+            {canManage && <Btn variant="outline" onClick={() => void remove()} className="!border-red-200 !text-red-600 hover:!bg-red-50 dark:!border-red-900 dark:!text-red-400 dark:hover:!bg-red-950/40"><Trash2 className="h-4 w-4" /> Hapus</Btn>}
           </div>
         )} />
       {error && !editing && <div className="mb-4"><ErrorBox text={error} /></div>}
+      <p className="mb-4 flex flex-wrap items-center gap-2">
+        <ClientSharingBadge shared={client.shared_with_technicians !== false} />
+        {!canManage && <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pelanggan ini dibagikan admin — bisa dipakai pada dokumenmu, tetapi hanya admin yang bisa mengubahnya.</span>}
+      </p>
       {client.notes && <p className="mb-4 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm text-sky-800 dark:text-sky-200">{client.notes}</p>}
       <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
         {[
@@ -122,6 +130,9 @@ export default function PelangganDetailPage() {
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
             <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
+            <ClientSharingField shared={editing.shared_with_technicians !== false}
+              onChange={(shared) => setEditing({ ...editing, shared_with_technicians: shared })}
+              privateLabel={user?.role === "admin" ? "Hanya Admin" : "Hanya Saya"} />
             <ErrorBox text={error} />
             <FormActions>
               <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Pelanggan"}</Btn>
