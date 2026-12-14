@@ -7,6 +7,7 @@ import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./
 import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
+import { appendStatusHistory, normalizeStatusHistory } from "./receipt-flow";
 
 const DB_KEY = "gtg-kerja-demo-db-v1";
 const USERS_KEY = "gtg-kerja-demo-users-v1";
@@ -188,6 +189,7 @@ function normalizeReceipt(r: Receipt): Receipt {
     received_date: String(r.received_date || "").slice(0, 10),
     estimated_done: r.estimated_done ? String(r.estimated_done).slice(0, 10) : null,
     photo_data: r.photo_data ?? null,
+    status_history: normalizeStatusHistory(r.status_history),
     share_enabled: r.share_enabled !== false,
     sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null,
     signed_at: r.signed_at ?? null, signature_data: r.signature_data ?? null,
@@ -1275,12 +1277,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       received_date: input.received_date, estimated_done: input.estimated_done,
       photo_data: input.photo_data, status: input.status, notes: input.notes,
     };
+    const status_history = existing
+      ? appendStatusHistory(existing, header.status)
+      : [{ status: header.status, at: new Date().toISOString() }];
     if (isDemo) {
       const d = dbRef.current;
       const receipt: Receipt = existing
-        ? { ...existing, ...header, updated_at: new Date().toISOString() }
+        ? { ...existing, ...header, status_history, updated_at: new Date().toISOString() }
         : {
-            id: uid(), no: Math.max(0, ...d.receipts.map((r) => r.no)) + 1, ...header,
+            id: uid(), no: Math.max(0, ...d.receipts.map((r) => r.no)) + 1, ...header, status_history,
             share_token: randomToken(), share_enabled: true, sign_pin: randomPin(),
             created_by: user?.id || null, created_at: new Date().toISOString(),
           };
@@ -1293,13 +1298,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     if (existing) {
-      const { error } = await sb.from("receipts").update(header).eq("id", existing.id);
+      let { error } = await sb.from("receipts").update({ ...header, status_history }).eq("id", existing.id);
+      // Database sebelum SQL alur tanda terima: kolom riwayat belum ada,
+      // simpan tanpa riwayat supaya aplikasi tetap jalan.
+      if (error && /status_history/.test(error.message)) {
+        ({ error } = await sb.from("receipts").update(header).eq("id", existing.id));
+      }
       if (error) return { ok: false, error: receiptTableError(error.message) };
       await reload();
       return { ok: true, id: existing.id };
     }
-    const { data, error } = await sb.from("receipts")
-      .insert({ ...header, created_by: user?.id || null }).select().single();
+    let { data, error } = await sb.from("receipts")
+      .insert({ ...header, status_history, created_by: user?.id || null }).select().single();
+    if (error && /status_history/.test(error.message)) {
+      ({ data, error } = await sb.from("receipts")
+        .insert({ ...header, created_by: user?.id || null }).select().single());
+    }
     if (error || !data) return { ok: false, error: receiptTableError(error?.message || "Gagal membuat tanda terima.") };
     await reload();
     return { ok: true, id: data.id as string };
@@ -1314,13 +1328,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
+    const current = dbRef.current.receipts.find((r) => r.id === id);
+    const status_history = current ? appendStatusHistory(current, status) : undefined;
     if (isDemo) {
-      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, status } : r)) });
+      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, status, status_history } : r)) });
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    const { error } = await sb.from("receipts").update({ status }).eq("id", id);
+    let { error } = await sb.from("receipts").update({ status, status_history }).eq("id", id);
+    // Database sebelum SQL alur tanda terima: ubah status saja.
+    if (error && /status_history/.test(error.message)) {
+      ({ error } = await sb.from("receipts").update({ status }).eq("id", id));
+    }
     if (error) return { ok: false, error: receiptTableError(error.message) };
     await reload();
     return { ok: true };

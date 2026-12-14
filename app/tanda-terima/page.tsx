@@ -2,16 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Pencil, Plus, Search, TriangleAlert } from "lucide-react";
+import { ArrowRight, MessageCircle, Pencil, Plus, Search, TriangleAlert } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, FilterBar, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import { RECEIPT_STATUS_OPTIONS, type Receipt } from "../../lib/types";
+import { nextReceiptStatus, receiptWaHref } from "../../lib/receipt-flow";
 import { cx, formatDateId, receiptNoLabel } from "../../lib/utils";
 
 export default function TandaTerimaPage() {
-  const { db, receiptsError } = useStore();
+  const { db, receiptsError, setReceiptStatus } = useStore();
+  const [busyId, setBusyId] = useState("");
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("tanda-terima");
@@ -23,6 +26,37 @@ export default function TandaTerimaPage() {
       .join(" ").toLowerCase().includes(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [db, search, status]);
+
+  // Tombol cepat: lanjut tahap berikutnya + kirim WA tautan yang sama.
+  const quickActions = (r: Receipt) => {
+    const next = nextReceiptStatus(r.status);
+    const nextLabel = next ? RECEIPT_STATUS_OPTIONS.find((o) => o.value === next)?.label : null;
+    const client = db.clients.find((c) => c.id === r.client_id);
+    const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/tanda-terima/${r.share_token}` : `/tanda-terima/${r.share_token}`;
+    return (
+      <span className="flex shrink-0 items-center gap-2">
+        {next && nextLabel && (
+          <button type="button" disabled={busyId === r.id} title={`Ubah status ke ${nextLabel}`}
+            onClick={() => {
+              setBusyId(r.id); setError("");
+              void setReceiptStatus(r.id, next).then((res) => {
+                setBusyId("");
+                if (!res.ok) setError(res.error || "Gagal mengubah status.");
+              });
+            }}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-teal-600 px-3.5 py-2 text-sm font-bold text-white transition hover:bg-teal-700 disabled:opacity-60">
+            {nextLabel} <ArrowRight className="h-4 w-4" />
+          </button>
+        )}
+        <a href={receiptWaHref({ receipt: r, clientName: client?.name, clientWhatsapp: client?.whatsapp, shareUrl })}
+          target="_blank" rel="noreferrer" title="Kirim WA tautan tanda terima (pesan sesuai status)"
+          aria-label={`Kirim WhatsApp tanda terima ${receiptNoLabel(r.no)}`}
+          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-emerald-600 px-3.5 py-2 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40 ${!r.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
+          <MessageCircle className="h-4 w-4" /> WA
+        </a>
+      </span>
+    );
+  };
 
   const editAction = (r: Receipt, compact = false) => (
     <Link href={`/tanda-terima/edit/${r.id}`} aria-label={`Edit tanda terima ${receiptNoLabel(r.no)}`} title="Edit"
@@ -49,9 +83,12 @@ export default function TandaTerimaPage() {
         )}
         {editAction(r)}
       </div>
-      <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
-        <StatusBadge status={r.status} />
-        {r.signed_at && <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Sudah ditandatangani</span>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
+        <span className="flex items-center gap-2">
+          <StatusBadge status={r.status} />
+          {r.signed_at && <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Sudah ditandatangani</span>}
+        </span>
+        {quickActions(r)}
       </div>
     </div>
   );
@@ -68,6 +105,9 @@ export default function TandaTerimaPage() {
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {receiptsError}
         </p>
+      )}
+      {error && (
+        <p role="alert" className="mb-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">{error}</p>
       )}
       <FilterBar>
         <label className="relative min-w-0 flex-1">
@@ -98,6 +138,7 @@ export default function TandaTerimaPage() {
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientName(r.client_id)} · {formatDateId(r.received_date)}</p>
               </Link>
               <span className="hidden shrink-0 sm:block"><StatusBadge status={r.status} /></span>
+              {quickActions(r)}
               {editAction(r, true)}
             </div>
           ))}
@@ -113,7 +154,7 @@ export default function TandaTerimaPage() {
                 <th className="hidden w-[22%] px-3 py-3 font-extrabold md:table-cell">Pelanggan</th>
                 <th className="w-[24%] px-2 py-3 font-extrabold sm:px-3">Status</th>
                 <th className="hidden w-[18%] px-3 py-3 font-extrabold lg:table-cell">Estimasi</th>
-                <th className="w-[60px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+                <th className="w-[190px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -126,7 +167,7 @@ export default function TandaTerimaPage() {
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(r.client_id)}</td>
                   <td className="px-2 py-3 sm:px-3"><StatusBadge status={r.status} /></td>
                   <td className="hidden px-3 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{r.estimated_done ? formatDateId(r.estimated_done) : "-"}</td>
-                  <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(r, true)}</div></td>
+                  <td className="px-3 py-3 sm:px-4"><div className="flex flex-wrap justify-end gap-2">{quickActions(r)}{editAction(r, true)}</div></td>
                 </tr>
               ))}
             </tbody>

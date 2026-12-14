@@ -17,9 +17,13 @@ export type ReceiptStatus = "diterima" | "proses" | "siap_diambil" | "sudah_diam
 export const RECEIPT_STATUS_OPTIONS: Array<{ value: ReceiptStatus; label: string }> = [
   { value: "diterima", label: "Diterima" },
   { value: "proses", label: "Proses" },
-  { value: "siap_diambil", label: "Siap Diambil" },
+  { value: "siap_diambil", label: "Siap Diambil/Diantar" },
   { value: "sudah_diambil", label: "Sudah Diambil" },
 ];
+/** Urutan alur perjalanan barang tanda terima. */
+export const RECEIPT_STATUS_FLOW: ReceiptStatus[] = ["diterima", "proses", "siap_diambil", "sudah_diambil"];
+/** Satu catatan waktu perubahan status tanda terima. */
+export interface ReceiptStatusEvent { status: ReceiptStatus; at: string; }
 export const RAB_GROUP_OPTIONS: Array<{ value: RabGroup; label: string }> = [
   { value: "perangkat", label: "Perangkat" },
   { value: "jasa", label: "Jasa" },
@@ -79,6 +83,8 @@ export interface Receipt {
   /** Foto barang opsional (data URL hasil kompres di browser). */
   photo_data?: string | null;
   status: ReceiptStatus;
+  /** Riwayat waktu tiap perubahan status (kolom opsional sebelum SQL alur). */
+  status_history?: ReceiptStatusEvent[] | null;
   share_token: string; share_enabled: boolean; notes: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik penyerah + PIN (lihat Invoice). */

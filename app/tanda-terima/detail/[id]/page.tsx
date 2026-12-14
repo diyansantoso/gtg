@@ -7,10 +7,12 @@ import { Check, Copy, Download, Link2, Link2Off, MessageCircle, Pencil, Printer,
 import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
 import { ReceiptPreview } from "../../../../components/ReceiptPreview";
+import { ReceiptStatusFlow } from "../../../../components/ReceiptStatusFlow";
+import { nextReceiptStatus, receiptHistoryForDisplay, receiptWaHref } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
 import { useStore } from "../../../../lib/store";
-import { RECEIPT_STATUS_OPTIONS, type ReceiptStatus } from "../../../../lib/types";
-import { formatDateId, receiptNoLabel, waNumber } from "../../../../lib/utils";
+import { RECEIPT_STATUS_OPTIONS } from "../../../../lib/types";
+import { receiptNoLabel } from "../../../../lib/utils";
 
 export default function TandaTerimaDetailPage() {
   const { db, user, deleteReceipt, setReceiptStatus, setReceiptShare } = useStore();
@@ -29,18 +31,11 @@ export default function TandaTerimaDetailPage() {
   const shareUrl = typeof window !== "undefined"
     ? `${window.location.origin}/tanda-terima/${receipt.share_token}`
     : `/tanda-terima/${receipt.share_token}`;
-  const statusText = receipt.status === "siap_diambil"
-    ? `Barang ${receipt.item_name} sudah siap diambil di GTG Computer.`
-    : receipt.status === "sudah_diambil"
-      ? `Barang ${receipt.item_name} sudah diambil. Terima kasih.`
-      : `Barang ${receipt.item_name} sudah kami terima${receipt.estimated_done ? `, estimasi selesai ${formatDateId(receipt.estimated_done)}` : ""}.`;
-  const waText = encodeURIComponent(
-    `Halo ${client?.name || ""}, berikut tanda terima ${receiptNoLabel(receipt.no)} dari GTG Computer. ${statusText} Lihat tanda terima: ${shareUrl}` +
-    (receipt.sign_pin && !receipt.signed_at
-      ? `\n\nUntuk tanda tangan penyerah, buka tautan di atas lalu masukkan PIN: ${receipt.sign_pin}`
-      : "")
-  );
-  const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
+  // Satu tautan yang sama dikirim ulang tiap tahap; pesan menyesuaikan status.
+  const waHref = receiptWaHref({ receipt, clientName: client?.name, clientWhatsapp: client?.whatsapp, shareUrl });
+  const statusLabel = RECEIPT_STATUS_OPTIONS.find((o) => o.value === receipt.status)?.label || receipt.status;
+  const nextStatus = nextReceiptStatus(receipt.status);
+  const nextLabel = nextStatus ? RECEIPT_STATUS_OPTIONS.find((o) => o.value === nextStatus)?.label : null;
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setBusy(true); setError("");
@@ -69,6 +64,7 @@ export default function TandaTerimaDetailPage() {
             condition: receipt.condition, complaint: receipt.complaint, purpose: receipt.purpose,
             receivedDate: receipt.received_date, estimatedDone: receipt.estimated_done,
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
+            statusHistory: receiptHistoryForDisplay(receipt),
             clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             signature: receipt.signed_at && receipt.signature_data
               ? { name: receipt.signed_name || client?.name || "-", at: receipt.signed_at, data: receipt.signature_data }
@@ -91,7 +87,7 @@ export default function TandaTerimaDetailPage() {
               </div>
               <a href={waHref} target="_blank" rel="noreferrer"
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!receipt.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
-                <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
+                <MessageCircle className="h-5 w-5" /> Kirim WA: {statusLabel}
               </a>
               <SignInfo kind="receipt" id={receipt.id} pin={receipt.sign_pin}
                 signedName={receipt.signed_name} signedAt={receipt.signed_at}
@@ -110,16 +106,19 @@ export default function TandaTerimaDetailPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Status & Tindakan" subtitle="Diterima → Proses → Siap Diambil → Sudah Diambil" />
+            <CardHeader title="Status & Tindakan" subtitle="Diterima → Proses → Siap Diambil/Diantar → Sudah Diambil. Waktu tiap perubahan tercatat di riwayat dokumen." />
             <CardBody className="space-y-3">
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Status barang
-                <select value={receipt.status} disabled={busy}
-                  onChange={(e) => void act(() => setReceiptStatus(receipt.id, e.target.value as ReceiptStatus))}
-                  className={`${inputCls} mt-1.5`}>
-                  {RECEIPT_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </label>
+              <ReceiptStatusFlow status={receipt.status} busy={busy}
+                onChange={(s) => void act(() => setReceiptStatus(receipt.id, s))} />
+              {nextStatus && nextLabel && (
+                <Btn variant="navy" disabled={busy} className="w-full"
+                  onClick={() => void act(() => setReceiptStatus(receipt.id, nextStatus))}>
+                  Lanjut ke tahap: {nextLabel}
+                </Btn>
+              )}
+              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                Setelah ubah status, kirim lagi tautan yang sama lewat tombol WhatsApp di kartu Bagikan — pesan otomatis menyesuaikan tahap barang, berlaku pelanggan ambil sendiri maupun diantar/diambil GTG Computer di lokasi.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Link href={`/tanda-terima/edit/${receipt.id}`}><Btn variant="navy"><Pencil className="h-4 w-4" /> Edit</Btn></Link>
                 {user?.role === "admin" && (

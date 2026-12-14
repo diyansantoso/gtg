@@ -10,6 +10,7 @@ import { kopTagline } from "../../../components/Brand";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
 import type { DocumentSignature, ReceiptStatus, Settings } from "../../../lib/types";
+import { normalizeStatusHistory, receiptHistoryForDisplay } from "../../../lib/receipt-flow";
 
 /** Halaman tanda terima publik — tanpa login, via token. */
 export default function TandaTerimaPublikPage() {
@@ -44,6 +45,7 @@ export default function TandaTerimaPublikPage() {
             condition: receipt.condition, complaint: receipt.complaint, purpose: receipt.purpose,
             receivedDate: receipt.received_date, estimatedDone: receipt.estimated_done,
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
+            statusHistory: receiptHistoryForDisplay(receipt),
             clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
           });
           setState("ok");
@@ -72,6 +74,7 @@ export default function TandaTerimaPublikPage() {
         estimatedDone: (r.estimated_done as string) || null,
         photoData: (r.photo_data as string) || null,
         status: (r.status as ReceiptStatus) || "diterima",
+        statusHistory: normalizeStatusHistory(r.status_history),
         notes: (r.notes as string) || null,
         clientName: String(r.client_name || "-"),
         clientAddress: (r.client_address as string) || null,

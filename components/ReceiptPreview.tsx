@@ -1,6 +1,6 @@
 "use client";
 
-import type { DocumentSignature, ReceiptStatus, Settings } from "../lib/types";
+import type { DocumentSignature, ReceiptStatus, ReceiptStatusEvent, Settings } from "../lib/types";
 import { formatDateId, formatDateTimeId, receiptNoLabel } from "../lib/utils";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack } from "./SheetStack";
@@ -22,12 +22,14 @@ export interface ReceiptViewData {
   clientAddress?: string | null;
   clientWhatsapp?: string | null;
   signature?: DocumentSignature | null;
+  /** Riwayat waktu perjalanan barang (Diterima -> ... -> Sudah Diambil). */
+  statusHistory?: ReceiptStatusEvent[];
 }
 
 const STATUS_DOC_LABEL: Record<ReceiptStatus, string> = {
   diterima: "Diterima",
   proses: "Dalam Proses",
-  siap_diambil: "Siap Diambil",
+  siap_diambil: "Siap Diambil/Diantar",
   sudah_diambil: "Sudah Diambil",
 };
 
@@ -104,6 +106,27 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
 
             {data.notes && (
               <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-500">{data.notes}</p>
+            )}
+
+            {data.statusHistory && data.statusHistory.length > 0 && (
+              <div className="mt-5">
+                <p className="text-xs font-extrabold uppercase tracking-wide text-navy-700">Riwayat Perjalanan Barang</p>
+                <ol className="mt-2 space-y-0">
+                  {data.statusHistory.map((e, i) => (
+                    <li key={`${e.status}-${e.at}-${i}`} className="relative flex gap-3 pb-3 last:pb-0">
+                      {i < (data.statusHistory?.length || 0) - 1 && (
+                        <span aria-hidden="true" className="absolute left-[5px] top-4 h-full w-px bg-slate-200" />
+                      )}
+                      <span aria-hidden="true" className={`relative mt-1 h-[11px] w-[11px] shrink-0 rounded-full border-2 ${i === (data.statusHistory?.length || 0) - 1 ? "border-teal-600 bg-teal-500" : "border-slate-300 bg-white"}`}
+                        style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }} />
+                      <span className="text-sm">
+                        <span className="font-semibold">{STATUS_DOC_LABEL[e.status]}</span>
+                        <span className="text-slate-500"> · {formatDateTimeId(e.at)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
             )}
 
             <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
