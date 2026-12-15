@@ -23,13 +23,21 @@ function aiConfig(): { baseUrl: string; apiKey: string; model: string } | null {
   // atau OpenRouter tanpa /v1 tetap diterima.
   let baseUrl = (process.env.BOT_AI_BASE_URL || "").trim().replace(/\/+$/, "");
   baseUrl = baseUrl.replace(/\/chat\/completions$/i, "");
-  if (/^https:\/\/openrouter\.ai\/api$/i.test(baseUrl)) baseUrl += "/v1";
-  const apiKey = (process.env.BOT_AI_API_KEY || "").trim();
-  const model = (process.env.BOT_AI_MODEL || "").trim();
+  if (/^https:\/\/openrouter\.ai(\/api|\/v1)?$/i.test(baseUrl)) {
+    baseUrl = "https://openrouter.ai/api/v1";
+  }
+  const apiKey = (process.env.BOT_AI_API_KEY || "")
+    .trim()
+    .replace(/^Bearer\s+/i, "")
+    .replace(/^["']|["']$/g, "");
+  const model = (process.env.BOT_AI_MODEL || "").trim().replace(/^["']|["']$/g, "");
   if (!baseUrl || !apiKey || !model) return null;
   if (!/^https:\/\//i.test(baseUrl)) return null;
   return { baseUrl, apiKey, model };
 }
+
+/** Error penyedia terakhir (tanpa kunci) untuk tombol Tes Model AI admin. */
+export let lastBotAiError = "";
 
 export function botAiConfigured(): boolean {
   return aiConfig() !== null;
@@ -81,7 +89,7 @@ function systemPrompt(lang: BotLang, config?: BotConfig): string {
  * Mengembalikan null bila env belum lengkap, penyedia gagal/timeout,
  * atau jawaban kosong — pemanggil memakai fallback aturan.
  */
-export async function askBotAi(
+async function askBotAiInner(
   question: string,
   lang: BotLang,
   botConfig?: BotConfig
@@ -107,7 +115,12 @@ export async function askBotAi(
           "X-Title": "GTG COMPUTER Bot",
         },
         body: JSON.stringify({
-          model: config.model,
+          // Percobaan kedua OpenRouter memakai router model gratis
+          // resmi bila model :free pilihan sudah tidak ada / penuh.
+          model:
+            attempt === 1 && isOpenRouter && config.model !== "openrouter/free"
+              ? "openrouter/free"
+              : config.model,
           temperature: 0.2,
           // Cukup besar supaya model reasoning gratis tidak kehabisan
           // token sebelum menulis jawaban akhir.
@@ -125,8 +138,12 @@ export async function askBotAi(
         // Log server saja (tanpa kunci) supaya penyebab bisa dicek
         // di Vercel Logs: 401 kunci salah, 404 model tidak ada,
         // 429 batas gratis tercapai.
-        console.error(`[bot-ai] penyedia HTTP ${response.status}: ${detail}`);
-        if ((response.status === 429 || response.status >= 500) && attempt === 0) {
+        lastBotAiError = `HTTP ${response.status}: ${detail}`;
+        console.error(`[bot-ai] penyedia ${lastBotAiError}`);
+        if (
+          (response.status === 429 || response.status === 404 || response.status >= 500) &&
+          attempt === 0
+        ) {
           await new Promise((r) => setTimeout(r, 900));
           continue;
         }
@@ -142,7 +159,8 @@ export async function askBotAi(
         error?: { message?: string };
       } | null;
       if (data?.error?.message) {
-        console.error(`[bot-ai] penyedia error: ${data.error.message.slice(0, 300)}`);
+        lastBotAiError = data.error.message.slice(0, 300);
+        console.error(`[bot-ai] penyedia error: ${lastBotAiError}`);
         return null;
       }
       const raw = data?.choices?.[0]?.message?.content;
@@ -170,4 +188,39 @@ export async function askBotAi(
     }
   }
   return null;
+}
+
+export async function askBotAi(
+  question: string,
+  lang: BotLang,
+  botConfig?: BotConfig
+): Promise<string | null> {
+  lastBotAiError = "";
+  return askBotAiInner(question, lang, botConfig);
+}
+
+/** Tes model AI untuk admin: jawaban contoh + error penyedia bila gagal. */
+export async function testBotAi(): Promise<{
+  ok: boolean;
+  configured: boolean;
+  model: string;
+  host: string;
+  answer: string | null;
+  error: string;
+}> {
+  const config = aiConfig();
+  if (!config) {
+    return { ok: false, configured: false, model: "", host: "", answer: null, error: "Env BOT_AI_* belum lengkap." };
+  }
+  const answer = await askBotAi("Laptop saya lemot, kira-kira kenapa?", "id");
+  let host = "";
+  try { host = new URL(config.baseUrl).host; } catch { host = ""; }
+  return {
+    ok: Boolean(answer),
+    configured: true,
+    model: config.model,
+    host,
+    answer,
+    error: answer ? "" : lastBotAiError || "Penyedia tidak memberi jawaban.",
+  };
 }

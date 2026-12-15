@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import { Bot, ExternalLink } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { BotSettings } from "../../components/BotSettings";
-import { Card, CardBody, CardHeader, Empty, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, CardHeader, Empty, PageTitle } from "../../components/ui";
+import { getSupabase } from "../../lib/supabase";
 import { useStore } from "../../lib/store";
 
 export default function BotAiPage() {
@@ -19,6 +20,40 @@ export default function BotAiPage() {
     aiConfigured?: boolean;
     aiEnabled?: boolean;
   } | null>(null);
+
+  const [testResult, setTestResult] = useState("");
+  const [testing, setTesting] = useState(false);
+
+  async function testAi() {
+    setTesting(true);
+    setTestResult("");
+    try {
+      const sb = getSupabase();
+      const { data } = sb
+        ? await sb.auth.getSession()
+        : { data: { session: null } };
+      const token = data.session?.access_token;
+      const res = await fetch("/api/bot/ai-test", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const d = await res.json().catch(() => null);
+      if (d?.ok) {
+        setTestResult(
+          `Model AI jalan (${d.host}, model ${d.model}). Contoh jawaban: ${d.answer}`
+        );
+      } else {
+        setTestResult(
+          `Model AI belum jalan${d?.model ? ` (model ${d.model})` : ""}: ${d?.error || "tidak dikenal"}. ` +
+            "401 = kunci salah, 404 = nama model tidak ada, 429 = batas gratis tercapai. Perbaiki env di Vercel lalu redeploy."
+        );
+      }
+    } catch {
+      setTestResult("Gagal menghubungi server untuk tes model AI.");
+    } finally {
+      setTesting(false);
+    }
+  }
 
   useEffect(() => {
     fetch("/api/bot/chat")
@@ -75,6 +110,19 @@ export default function BotAiPage() {
               pertanyaan/respon buatan sendiri di atas. Model AI hanya menjawab pertanyaan bebas yang
               tidak dikenali aturan, mengikuti persona yang kamu atur.
             </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Btn type="button" variant="navy" disabled={testing} onClick={() => void testAi()}>
+                {testing ? "Mengetes…" : "Tes Model AI"}
+              </Btn>
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                Menampilkan jawaban contoh atau error penyedia persisnya.
+              </span>
+            </div>
+            {testResult && (
+              <p className="rounded-2xl bg-slate-50 px-4 py-3 font-semibold dark:bg-slate-800/60">
+                {testResult}
+              </p>
+            )}
             <p>
               <a
                 href="/bot-demo.html"
