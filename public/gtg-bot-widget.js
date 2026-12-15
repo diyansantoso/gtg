@@ -8,6 +8,11 @@
  *
  * data-lang: "id" untuk halaman Indonesia, "en" untuk Inggris.
  * Widget hanya menampilkan chat; bot dan database berjalan di server.
+ *
+ * Desain: panel modern navy-teal, tombol menu berbentuk kartu pilihan,
+ * tombol Menu Utama selalu tampil, indikator mengetik, progres langkah
+ * booking/cek status, nyaman di desktop dan HP (safe-area, target
+ * sentuh 48px, input 16px agar iOS tidak zoom otomatis).
  */
 (function () {
   var script = document.currentScript;
@@ -16,46 +21,110 @@
   var state = null;
   var opened = false;
   var greeted = false;
+  var sending = false;
+
+  var L = {
+    id: {
+      open: "Chat Kami",
+      subtitle: "Asisten layanan • balas otomatis",
+      placeholder: "Ketik pesan, atau menu untuk kembali...",
+      send: "Kirim",
+      close: "Tutup chat",
+      whatsapp: "Chat WhatsApp",
+      bookingStep: "Booking langkah",
+      statusStep: "Cek status langkah",
+      of: "dari",
+      error: "Koneksi bermasalah. Silakan chat WhatsApp 0857-3812-7969.",
+    },
+    en: {
+      open: "Chat with us",
+      subtitle: "Service assistant • auto-reply",
+      placeholder: "Type a message, or menu to go back...",
+      send: "Send",
+      close: "Close chat",
+      whatsapp: "Chat on WhatsApp",
+      bookingStep: "Booking step",
+      statusStep: "Status check step",
+      of: "of",
+      error: "Connection problem. Please chat on WhatsApp 0857-3812-7969.",
+    },
+  }[lang];
 
   var style = document.createElement("style");
   style.textContent =
-    "#gtg-bot-btn{position:fixed;right:16px;bottom:16px;z-index:99998;min-height:52px;padding:0 20px;border:0;border-radius:999px;background:#0b2a4a;color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25);cursor:pointer}" +
-    "#gtg-bot-panel{position:fixed;right:16px;bottom:80px;z-index:99999;width:min(380px,calc(100vw - 24px));height:min(560px,calc(100dvh - 110px));display:none;flex-direction:column;background:#fff;color:#0f172a;border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.3);font-family:system-ui,sans-serif}" +
-    "#gtg-bot-panel.open{display:flex}" +
-    "#gtg-bot-head{background:linear-gradient(135deg,#0b2a4a,#0e7490);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}" +
-    "#gtg-bot-head b{font-size:16px}#gtg-bot-head span{display:block;font-size:12px;opacity:.85}" +
-    "#gtg-bot-close{background:transparent;border:0;color:#fff;font-size:22px;cursor:pointer;min-width:44px;min-height:44px}" +
-    "#gtg-bot-msgs{flex:1;overflow-y:auto;padding:14px;background:#f1f5f9;display:flex;flex-direction:column;gap:8px}" +
-    ".gtg-msg{max-width:86%;padding:10px 12px;border-radius:16px;white-space:pre-line;line-height:1.45;font-size:15px}" +
-    ".gtg-msg.bot{background:#fff;align-self:flex-start;border-bottom-left-radius:4px}" +
-    ".gtg-msg.me{background:#0e7490;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}" +
-    "#gtg-bot-quick{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:#fff}" +
-    "#gtg-bot-quick button{min-height:44px;padding:8px 14px;border:1px solid #0e7490;border-radius:999px;background:#ecfeff;color:#155e75;font-weight:600;cursor:pointer}" +
-    "#gtg-bot-form{display:flex;gap:8px;padding:10px 12px;background:#fff;border-top:1px solid #e2e8f0}" +
-    "#gtg-bot-input{flex:1;min-height:48px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:14px;font-size:16px}" +
-    "#gtg-bot-send{min-height:48px;padding:0 18px;border:0;border-radius:14px;background:#0b2a4a;color:#fff;font-weight:700;cursor:pointer}" +
-    "@media (prefers-color-scheme:dark){#gtg-bot-panel{background:#0f172a;color:#e2e8f0}#gtg-bot-msgs{background:#020617}.gtg-msg.bot{background:#1e293b}#gtg-bot-quick,#gtg-bot-form{background:#0f172a}#gtg-bot-input{background:#1e293b;color:#e2e8f0;border-color:#334155}}";
+    "#gtg-bot-btn{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));z-index:99998;min-height:54px;padding:0 22px;border:0;border-radius:999px;background:linear-gradient(135deg,#0b2a4a,#0e7490);color:#fff;font:600 15px system-ui,-apple-system,sans-serif;box-shadow:0 12px 32px rgba(11,42,74,.35);cursor:pointer;display:inline-flex;align-items:center;gap:9px;transition:transform .18s ease,box-shadow .18s ease}" +
+    "#gtg-bot-btn:hover{transform:translateY(-2px);box-shadow:0 16px 38px rgba(11,42,74,.4)}" +
+    "#gtg-bot-btn:focus-visible,#gtg-bot-close:focus-visible,#gtg-bot-quick button:focus-visible,#gtg-bot-send:focus-visible{outline:3px solid #2dd4bf;outline-offset:2px}" +
+    "#gtg-bot-panel{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));z-index:99999;width:min(392px,calc(100vw - 24px));height:min(600px,calc(100dvh - 108px));display:none;flex-direction:column;background:#f8fafc;color:#0f172a;border:1px solid rgba(15,23,42,.08);border-radius:24px;overflow:hidden;box-shadow:0 28px 70px rgba(2,20,40,.35);font-family:system-ui,-apple-system,sans-serif}" +
+    "#gtg-bot-panel.open{display:flex;animation:gtg-bot-in .22s ease}" +
+    "@keyframes gtg-bot-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}" +
+    "#gtg-bot-head{background:linear-gradient(135deg,#0b2a4a 0%,#0e5a74 55%,#0e7490 100%);color:#fff;padding:16px;display:flex;align-items:center;gap:12px}" +
+    "#gtg-bot-avatar{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:rgba(255,255,255,.14);border:1.5px solid rgba(45,212,191,.75);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;letter-spacing:.4px;position:relative}" +
+    "#gtg-bot-avatar::after{content:'';position:absolute;right:0;bottom:1px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #0b3a56}" +
+    "#gtg-bot-head-text{flex:1;min-width:0}" +
+    "#gtg-bot-head b{display:block;font-size:16px;line-height:1.25}" +
+    "#gtg-bot-head span{display:block;font-size:12.5px;opacity:.88;margin-top:2px}" +
+    "#gtg-bot-progress{display:none;margin-top:9px}" +
+    "#gtg-bot-progress.show{display:block}" +
+    "#gtg-bot-progress-label{font-size:11.5px;font-weight:600;opacity:.92;margin-bottom:5px}" +
+    "#gtg-bot-progress-track{height:5px;border-radius:999px;background:rgba(255,255,255,.25);overflow:hidden}" +
+    "#gtg-bot-progress-bar{height:100%;width:0;border-radius:999px;background:#2dd4bf;transition:width .3s ease}" +
+    "#gtg-bot-close{background:rgba(255,255,255,.12);border:0;color:#fff;font-size:20px;line-height:1;cursor:pointer;min-width:44px;min-height:44px;border-radius:50%}" +
+    "#gtg-bot-msgs{flex:1;overflow-y:auto;padding:16px 14px;background:radial-gradient(420px 220px at 110% -40px,rgba(45,212,191,.16),transparent 65%),#eef4f7;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}" +
+    ".gtg-row{display:flex;align-items:flex-end;gap:8px}" +
+    ".gtg-row.me{justify-content:flex-end}" +
+    ".gtg-mini{width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:linear-gradient(135deg,#0b2a4a,#0e7490);color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800}" +
+    ".gtg-msg{max-width:84%;padding:11px 14px;border-radius:18px;white-space:pre-line;line-height:1.5;font-size:15px;box-shadow:0 2px 10px rgba(15,23,42,.07);animation:gtg-msg-in .18s ease}" +
+    "@keyframes gtg-msg-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}" +
+    ".gtg-msg.bot{background:#fff;align-self:flex-start;border-bottom-left-radius:6px}" +
+    ".gtg-msg.me{background:linear-gradient(135deg,#0e7490,#0b2a4a);color:#fff;align-self:flex-end;border-bottom-right-radius:6px}" +
+    ".gtg-typing{display:inline-flex;gap:5px;align-items:center;padding:14px}" +
+    ".gtg-typing i{width:7px;height:7px;border-radius:50%;background:#0e7490;opacity:.35;animation:gtg-blink 1s infinite}" +
+    ".gtg-typing i:nth-child(2){animation-delay:.18s}.gtg-typing i:nth-child(3){animation-delay:.36s}" +
+    "@keyframes gtg-blink{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}" +
+    "#gtg-bot-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;background:#fff;border-top:1px solid #e2e8f0;max-height:196px;overflow-y:auto}" +
+    "#gtg-bot-quick:empty{display:none}" +
+    "#gtg-bot-quick button{min-height:48px;padding:9px 12px;border:1.5px solid #99d5e0;border-radius:14px;background:#ecfeff;color:#0b4a5e;font:600 14px system-ui,sans-serif;cursor:pointer;transition:background .15s ease,transform .15s ease}" +
+    "#gtg-bot-quick button:hover{background:#cffafe;transform:translateY(-1px)}" +
+    "#gtg-bot-quick button:disabled{opacity:.55;cursor:default;transform:none}" +
+    "#gtg-bot-quick button.gtg-utama{grid-column:1/-1;background:#0b2a4a;border-color:#0b2a4a;color:#fff}" +
+    "#gtg-bot-quick button.gtg-utama:hover{background:#123a63}" +
+    "#gtg-bot-quick button.gtg-wa{grid-column:1/-1;background:#22c55e;border-color:#22c55e;color:#fff}" +
+    "#gtg-bot-quick button.gtg-wa:hover{background:#16a34a}" +
+    "#gtg-bot-form{display:flex;gap:9px;align-items:center;padding:11px 12px calc(11px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e2e8f0}" +
+    "#gtg-bot-input{flex:1;min-width:0;min-height:48px;padding:11px 16px;border:1.5px solid #cbd5e1;border-radius:999px;font-size:16px;font-family:inherit;background:#f8fafc;color:inherit}" +
+    "#gtg-bot-input:focus{outline:none;border-color:#0e7490;background:#fff;box-shadow:0 0 0 3px rgba(14,116,144,.16)}" +
+    "#gtg-bot-send{flex:0 0 48px;width:48px;height:48px;border:0;border-radius:50%;background:linear-gradient(135deg,#0e7490,#0b2a4a);color:#fff;font-size:19px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(11,42,74,.3)}" +
+    "#gtg-bot-send:disabled{opacity:.55;cursor:default}" +
+    "@media (max-width:640px){#gtg-bot-panel{right:12px;left:12px;width:auto;bottom:calc(12px + env(safe-area-inset-bottom));height:min(680px,calc(100dvh - 24px));border-radius:22px}#gtg-bot-btn{right:calc(14px + env(safe-area-inset-right))}.gtg-msg{max-width:88%}}" +
+    "@media (prefers-color-scheme:dark){#gtg-bot-panel{background:#0f172a;color:#e2e8f0;border-color:rgba(148,163,184,.2)}#gtg-bot-msgs{background:radial-gradient(420px 220px at 110% -40px,rgba(45,212,191,.12),transparent 65%),#020617}.gtg-msg.bot{background:#1e293b}#gtg-bot-quick,#gtg-bot-form{background:#0f172a;border-top-color:#1e293b}#gtg-bot-quick button{background:#083344;border-color:#155e75;color:#a5f3fc}#gtg-bot-quick button:hover{background:#0b4356}#gtg-bot-quick button.gtg-utama{background:#0e7490;border-color:#0e7490;color:#fff}#gtg-bot-input{background:#1e293b;color:#e2e8f0;border-color:#334155}#gtg-bot-input:focus{background:#1e293b}}" +
+    "@media (prefers-reduced-motion:reduce){#gtg-bot-panel.open,.gtg-msg{animation:none}#gtg-bot-msgs{scroll-behavior:auto}#gtg-bot-btn,#gtg-bot-quick button,#gtg-bot-progress-bar{transition:none}.gtg-typing i{animation:none;opacity:.7}}";
   document.head.appendChild(style);
 
   var btn = document.createElement("button");
   btn.id = "gtg-bot-btn";
   btn.type = "button";
-  btn.textContent = lang === "en" ? "Chat with us" : "Chat Kami";
-  btn.setAttribute("aria-label", btn.textContent);
+  btn.innerHTML = '<span aria-hidden="true">&#128172;</span><span></span>';
+  btn.lastChild.textContent = L.open;
+  btn.setAttribute("aria-label", L.open);
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-controls", "gtg-bot-panel");
 
   var panel = document.createElement("section");
   panel.id = "gtg-bot-panel";
   panel.setAttribute("aria-label", "GTG COMPUTER chat");
   panel.innerHTML =
-    '<div id="gtg-bot-head"><div><b>GTG COMPUTER</b><span>' +
-    (lang === "en" ? "Service assistant" : "Asisten layanan") +
-    '</span></div><button id="gtg-bot-close" type="button" aria-label="Close">&times;</button></div>' +
-    '<div id="gtg-bot-msgs"></div><div id="gtg-bot-quick"></div>' +
-    '<form id="gtg-bot-form"><input id="gtg-bot-input" autocomplete="off" placeholder="' +
-    (lang === "en" ? "Type a message..." : "Ketik pesan...") +
-    '"><button id="gtg-bot-send" type="submit">' +
-    (lang === "en" ? "Send" : "Kirim") +
-    "</button></form>";
+    '<div id="gtg-bot-head"><div id="gtg-bot-avatar" aria-hidden="true">GTG</div>' +
+    '<div id="gtg-bot-head-text"><b>GTG COMPUTER</b><span></span>' +
+    '<div id="gtg-bot-progress"><div id="gtg-bot-progress-label"></div>' +
+    '<div id="gtg-bot-progress-track"><div id="gtg-bot-progress-bar"></div></div></div></div>' +
+    '<button id="gtg-bot-close" type="button">&times;</button></div>' +
+    '<div id="gtg-bot-msgs" role="log" aria-live="polite"></div>' +
+    '<div id="gtg-bot-quick"></div>' +
+    '<form id="gtg-bot-form"><input id="gtg-bot-input" autocomplete="off">' +
+    '<button id="gtg-bot-send" type="submit" aria-label="' + L.send + '">&#8593;</button></form>';
+  panel.querySelector("#gtg-bot-head span").textContent = L.subtitle;
+  panel.querySelector("#gtg-bot-close").setAttribute("aria-label", L.close);
 
   document.body.appendChild(btn);
   document.body.appendChild(panel);
@@ -64,13 +133,77 @@
   var quick = panel.querySelector("#gtg-bot-quick");
   var form = panel.querySelector("#gtg-bot-form");
   var input = panel.querySelector("#gtg-bot-input");
+  var sendBtn = panel.querySelector("#gtg-bot-send");
+  var progress = panel.querySelector("#gtg-bot-progress");
+  var progressLabel = panel.querySelector("#gtg-bot-progress-label");
+  var progressBar = panel.querySelector("#gtg-bot-progress-bar");
+  input.placeholder = L.placeholder;
+  input.setAttribute("aria-label", L.placeholder);
+
+  function scrollDown() {
+    msgs.scrollTop = msgs.scrollHeight;
+  }
 
   function addMsg(text, who) {
+    var row = document.createElement("div");
+    row.className = "gtg-row " + who;
+    if (who === "bot") {
+      var mini = document.createElement("div");
+      mini.className = "gtg-mini";
+      mini.setAttribute("aria-hidden", "true");
+      mini.textContent = "GTG";
+      row.appendChild(mini);
+    }
     var div = document.createElement("div");
     div.className = "gtg-msg " + who;
     div.textContent = text;
-    msgs.appendChild(div);
-    msgs.scrollTop = msgs.scrollHeight;
+    row.appendChild(div);
+    msgs.appendChild(row);
+    scrollDown();
+    return row;
+  }
+
+  var typingRow = null;
+  function showTyping(show) {
+    if (show && !typingRow) {
+      typingRow = addMsg("", "bot");
+      typingRow.querySelector(".gtg-msg").className = "gtg-msg bot gtg-typing";
+      typingRow.querySelector(".gtg-msg").innerHTML = "<i></i><i></i><i></i>";
+      scrollDown();
+    } else if (!show && typingRow) {
+      typingRow.remove();
+      typingRow = null;
+    }
+  }
+
+  // Progres langkah supaya pelanggan tahu alurnya sampai mana.
+  function updateProgress() {
+    var steps = {
+      booking_name: [L.bookingStep, 1, 6],
+      booking_whatsapp: [L.bookingStep, 2, 6],
+      booking_service: [L.bookingStep, 3, 6],
+      booking_need: [L.bookingStep, 4, 6],
+      booking_area: [L.bookingStep, 5, 6],
+      booking_confirm: [L.bookingStep, 6, 6],
+      status_code: [L.statusStep, 1, 2],
+      status_pin: [L.statusStep, 2, 2],
+    };
+    var info = state && steps[state.step];
+    if (!info) {
+      progress.className = "";
+      return;
+    }
+    progress.className = "show";
+    progressLabel.textContent =
+      info[0] + " " + info[1] + " " + L.of + " " + info[2];
+    progressBar.style.width = Math.round((info[1] / info[2]) * 100) + "%";
+  }
+
+  function setBusy(busy) {
+    sending = busy;
+    sendBtn.disabled = busy;
+    var buttons = quick.querySelectorAll("button");
+    for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
   }
 
   function setQuick(replies, whatsappUrl) {
@@ -78,8 +211,14 @@
     (replies || []).forEach(function (r) {
       var b = document.createElement("button");
       b.type = "button";
-      b.textContent = r.label;
+      if (r.action === "menu") {
+        b.className = "gtg-utama";
+        b.textContent = "\u2302 " + r.label;
+      } else {
+        b.textContent = r.label;
+      }
       b.addEventListener("click", function () {
+        if (sending) return;
         addMsg(r.label, "me");
         send("", r.action);
       });
@@ -88,15 +227,19 @@
     if (whatsappUrl) {
       var a = document.createElement("button");
       a.type = "button";
-      a.textContent = "WhatsApp";
+      a.className = "gtg-wa";
+      a.textContent = L.whatsapp;
       a.addEventListener("click", function () {
         window.open(whatsappUrl, "_blank", "noopener");
       });
       quick.appendChild(a);
     }
+    scrollDown();
   }
 
   function send(message, action) {
+    setBusy(true);
+    showTyping(true);
     fetch(api, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -112,38 +255,55 @@
         return res.json();
       })
       .then(function (data) {
+        showTyping(false);
         state = data.state || state;
         addMsg(data.text || "...", "bot");
         setQuick(data.quickReplies, data.whatsappUrl);
+        updateProgress();
       })
       .catch(function () {
-        addMsg(
-          lang === "en"
-            ? "Connection problem. Please chat on WhatsApp 0857-3812-7969."
-            : "Koneksi bermasalah. Silakan chat WhatsApp 0857-3812-7969.",
-          "bot"
+        showTyping(false);
+        addMsg(L.error, "bot");
+        setQuick(
+          [{ label: lang === "en" ? "Main Menu" : "Menu Utama", action: "menu" }],
+          "https://wa.me/6285738127969"
         );
-        setQuick([], "https://wa.me/6285738127969");
+        updateProgress();
+      })
+      .then(function () {
+        setBusy(false);
       });
   }
 
-  btn.addEventListener("click", function () {
-    opened = !opened;
+  function setOpen(next) {
+    opened = next;
     panel.classList.toggle("open", opened);
+    btn.setAttribute("aria-expanded", opened ? "true" : "false");
     if (opened && !greeted) {
       greeted = true;
       send("", "menu");
     }
-    if (opened) input.focus();
+    if (opened) {
+      scrollDown();
+      // Di HP jangan paksa keyboard terbuka; pelanggan pilih menu dulu.
+      if (window.innerWidth > 640) input.focus();
+    }
+  }
+
+  btn.addEventListener("click", function () {
+    setOpen(!opened);
   });
   panel.querySelector("#gtg-bot-close").addEventListener("click", function () {
-    opened = false;
-    panel.classList.remove("open");
+    setOpen(false);
+    btn.focus();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && opened) setOpen(false);
   });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     var text = input.value.trim();
-    if (!text) return;
+    if (!text || sending) return;
     input.value = "";
     addMsg(text, "me");
     send(text, "");
