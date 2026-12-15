@@ -77,6 +77,14 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   const chatId =
     update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
   if (!chatId) return;
+
+  // /id — owner melihat chat ID-nya sendiri untuk diisi ke
+  // TELEGRAM_OWNER_CHAT_ID di Vercel (notifikasi booking baru).
+  if (/^\/id\b/i.test(String(update.message?.text || "").trim())) {
+    await sendMessage(chatId, `Chat ID Anda: ${chatId}`);
+    return;
+  }
+
   if (!sb) {
     await sendMessage(chatId, NOT_READY);
     return;

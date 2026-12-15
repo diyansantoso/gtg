@@ -6,6 +6,7 @@ import {
   type BotState,
 } from "../../../../lib/bot/engine";
 import { checkReceiptStatus, saveBooking } from "../../../../lib/bot/store";
+import { notifyOwnerNewBooking } from "../../../../lib/bot/notify-owner";
 
 /**
  * Webhook/API bot chat GTG COMPUTER fase 1 (aturan + menu).
@@ -124,6 +125,13 @@ export async function POST(req: Request) {
       ? `Halo GTG COMPUTER, saya ${result.booking.name}. Booking ${result.booking.service}. Kebutuhan: ${result.booking.need}. Area: ${result.booking.area}.`
       : `Hello GTG COMPUTER, I am ${result.booking.name}. Booking ${result.booking.service}. Problem: ${result.booking.need}. Area: ${result.booking.area}.`;
     whatsappUrl = waUrl(summary);
+    if (saved) {
+      // Kabari owner di Telegram; gagal notifikasi tidak
+      // menggagalkan booking yang sudah tersimpan.
+      await notifyOwnerNewBooking(result.booking, saved.id).catch(
+        () => false
+      );
+    }
     text = saved
       ? id
         ? "Booking Anda sudah tersimpan. Kami hubungi lewat WhatsApp untuk konfirmasi jadwal. Bila ingin lebih cepat, tekan tombol WhatsApp di bawah."
