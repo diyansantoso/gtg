@@ -112,7 +112,7 @@ export const SERVICES: Array<{
 const T = {
   id: {
     hello:
-      "Halo, saya asisten GTG COMPUTER. Saya bisa membantu info layanan, booking servis, dan cek status proses servis. Pilih menu di bawah, atau ketik pertanyaan singkat.",
+      "Halo, saya asisten GTG COMPUTER. Saya bisa membantu info layanan, booking servis, dan cek status proses servis. Pilih menu di bawah, atau ketik pertanyaan singkat. Ketik menu kapan saja untuk kembali ke menu utama.",
     menu: "Menu utama",
     services: "Layanan",
     prices: "Harga",
@@ -147,7 +147,7 @@ const T = {
   },
   en: {
     hello:
-      "Hello, I am the GTG COMPUTER assistant. I can help with services, booking a repair, and checking your repair status. Choose a menu below, or type a short question.",
+      "Hello, I am the GTG COMPUTER assistant. I can help with services, booking a repair, and checking your repair status. Choose a menu below, or type a short question. Type menu anytime to return to the main menu.",
     menu: "Main menu",
     services: "Services",
     prices: "Prices",
@@ -287,15 +287,34 @@ export function handleBotMessage(input: BotInput): BotReply {
     text: string,
     next: BotState,
     extra: Partial<BotReply> = {}
-  ): BotReply => ({
-    text,
-    quickReplies: extra.quickReplies || menuReplies(lang),
-    state: next,
-    ...extra,
-  });
+  ): BotReply => {
+    // Setiap jawaban bot selalu diakhiri tombol Menu Utama, termasuk
+    // langkah tengah booking/cek status dan jawaban akhir setelah
+    // booking terkirim atau status ditampilkan, supaya pelanggan
+    // tidak terjebak di satu alur.
+    const base = extra.quickReplies || menuReplies(lang);
+    const quickReplies = base.some((q) => q.action === "menu")
+      ? base
+      : [...base, { label: t.backMenu, action: "menu" }];
+    return {
+      text,
+      state: next,
+      ...extra,
+      quickReplies,
+    };
+  };
 
   // Aksi menu selalu bisa dipakai untuk keluar dari alur mana pun.
   if (action === "menu") return reply(t.hello, { step: "menu", draft: {} });
+  // Mengetik menu/kembali juga selalu kembali ke menu utama, dari
+  // langkah booking atau cek status mana pun.
+  const command = message.toLowerCase().replace(/[.!?]+$/, "").trim();
+  if (
+    ["menu", "menu utama", "main menu", "kembali", "back", "utama"].includes(
+      command
+    )
+  )
+    return reply(t.hello, { step: "menu", draft: {} });
   if (action === "services" || action === "prices")
     return reply(serviceText(lang), { step: "menu", draft: {} });
   if (action === "faq") return reply(t.faqText, { step: "menu", draft: {} });
