@@ -83,6 +83,13 @@
     ".gtg-typing i:nth-child(2){animation-delay:.18s}.gtg-typing i:nth-child(3){animation-delay:.36s}" +
     "@keyframes gtg-blink{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}" +
     "#gtg-bot-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;background:#fff;border-top:1px solid #e2e8f0;max-height:196px;overflow-y:auto}" +
+    "#gtg-bot-actions{display:flex;gap:8px;padding:0 12px 12px;background:#fff}" +
+    "#gtg-bot-actions:empty{display:none}" +
+    "#gtg-bot-actions button{flex:1;min-height:48px;padding:9px 12px;border-radius:14px;font:700 14px system-ui,sans-serif;cursor:pointer;border:1.5px solid transparent}" +
+    "#gtg-bot-actions button.gtg-utama{background:#0b2a4a;color:#fff}" +
+    "#gtg-bot-actions button.gtg-wa{background:#22c55e;color:#fff}" +
+    "#gtg-bot-actions button.gtg-wa:hover{background:#16a34a}" +
+    "#gtg-bot-actions button:disabled{opacity:.55;cursor:default}" +
     "#gtg-bot-quick:empty{display:none}" +
     "#gtg-bot-quick button{min-height:48px;padding:9px 12px;border:1.5px solid #99d5e0;border-radius:14px;background:#ecfeff;color:#0b4a5e;font:600 14px system-ui,sans-serif;cursor:pointer;transition:background .15s ease,transform .15s ease}" +
     "#gtg-bot-quick button:hover{background:#cffafe;transform:translateY(-1px)}" +
@@ -97,7 +104,7 @@
     "#gtg-bot-send{flex:0 0 48px;width:48px;height:48px;border:0;border-radius:50%;background:linear-gradient(135deg,#0e7490,#0b2a4a);color:#fff;font-size:19px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(11,42,74,.3)}" +
     "#gtg-bot-send:disabled{opacity:.55;cursor:default}" +
     "@media (max-width:640px){#gtg-bot-panel{right:12px;left:12px;width:auto;bottom:calc(12px + env(safe-area-inset-bottom));height:min(680px,calc(100dvh - 24px));border-radius:22px}#gtg-bot-btn{right:calc(14px + env(safe-area-inset-right))}.gtg-msg{max-width:88%}}" +
-    "@media (prefers-color-scheme:dark){#gtg-bot-panel{background:#0f172a;color:#e2e8f0;border-color:rgba(148,163,184,.2)}#gtg-bot-msgs{background:radial-gradient(420px 220px at 110% -40px,rgba(45,212,191,.12),transparent 65%),#020617}.gtg-msg.bot{background:#1e293b}#gtg-bot-quick,#gtg-bot-form{background:#0f172a;border-top-color:#1e293b}#gtg-bot-quick button{background:#083344;border-color:#155e75;color:#a5f3fc}#gtg-bot-quick button:hover{background:#0b4356}#gtg-bot-quick button.gtg-utama{background:#0e7490;border-color:#0e7490;color:#fff}#gtg-bot-input{background:#1e293b;color:#e2e8f0;border-color:#334155}#gtg-bot-input:focus{background:#1e293b}}" +
+    "@media (prefers-color-scheme:dark){#gtg-bot-panel{background:#0f172a;color:#e2e8f0;border-color:rgba(148,163,184,.2)}#gtg-bot-msgs{background:radial-gradient(420px 220px at 110% -40px,rgba(45,212,191,.12),transparent 65%),#020617}.gtg-msg.bot{background:#1e293b}#gtg-bot-quick,#gtg-bot-actions,#gtg-bot-form{background:#0f172a;border-top-color:#1e293b}#gtg-bot-quick button{background:#083344;border-color:#155e75;color:#a5f3fc}#gtg-bot-quick button:hover{background:#0b4356}#gtg-bot-quick button.gtg-utama{background:#0e7490;border-color:#0e7490;color:#fff}#gtg-bot-input{background:#1e293b;color:#e2e8f0;border-color:#334155}#gtg-bot-input:focus{background:#1e293b}}" +
     "@media (prefers-reduced-motion:reduce){#gtg-bot-panel.open,.gtg-msg{animation:none}#gtg-bot-msgs{scroll-behavior:auto}#gtg-bot-btn,#gtg-bot-quick button,#gtg-bot-progress-bar{transition:none}.gtg-typing i{animation:none;opacity:.7}}";
   document.head.appendChild(style);
 
@@ -120,7 +127,7 @@
     '<div id="gtg-bot-progress-track"><div id="gtg-bot-progress-bar"></div></div></div></div>' +
     '<button id="gtg-bot-close" type="button">&times;</button></div>' +
     '<div id="gtg-bot-msgs" role="log" aria-live="polite"></div>' +
-    '<div id="gtg-bot-quick"></div>' +
+    '<div id="gtg-bot-quick"></div><div id="gtg-bot-actions"></div>' +
     '<form id="gtg-bot-form"><input id="gtg-bot-input" autocomplete="off">' +
     '<button id="gtg-bot-send" type="submit" aria-label="' + L.send + '">&#8593;</button></form>';
   panel.querySelector("#gtg-bot-head span").textContent = L.subtitle;
@@ -131,6 +138,7 @@
 
   var msgs = panel.querySelector("#gtg-bot-msgs");
   var quick = panel.querySelector("#gtg-bot-quick");
+  var actions = panel.querySelector("#gtg-bot-actions");
   var form = panel.querySelector("#gtg-bot-form");
   var input = panel.querySelector("#gtg-bot-input");
   var sendBtn = panel.querySelector("#gtg-bot-send");
@@ -202,29 +210,51 @@
   function setBusy(busy) {
     sending = busy;
     sendBtn.disabled = busy;
-    var buttons = quick.querySelectorAll("button");
+    var buttons = panel.querySelectorAll("#gtg-bot-quick button,#gtg-bot-actions button");
     for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
   }
 
   function setQuick(replies, whatsappUrl) {
     quick.innerHTML = "";
+    actions.innerHTML = "";
+    var hasWhatsapp = false;
     (replies || []).forEach(function (r) {
       var b = document.createElement("button");
       b.type = "button";
-      if (r.action === "menu") {
+      if (r.action === "whatsapp") {
+        // Langsung buka WhatsApp, tanpa balasan chat dan tanpa
+        // mengirim aksi ke server.
+        hasWhatsapp = true;
+        b.className = "gtg-wa";
+        b.textContent = L.whatsapp;
+        b.addEventListener("click", function () {
+          window.open(
+            whatsappUrl || "https://wa.me/6285738127969",
+            "_blank",
+            "noopener"
+          );
+        });
+        actions.appendChild(b);
+      } else if (r.action === "menu") {
         b.className = "gtg-utama";
         b.textContent = "\u2302 " + r.label;
+        b.addEventListener("click", function () {
+          if (sending) return;
+          addMsg(r.label, "me");
+          send("", r.action);
+        });
+        actions.appendChild(b);
       } else {
         b.textContent = r.label;
+        b.addEventListener("click", function () {
+          if (sending) return;
+          addMsg(r.label, "me");
+          send("", r.action);
+        });
+        quick.appendChild(b);
       }
-      b.addEventListener("click", function () {
-        if (sending) return;
-        addMsg(r.label, "me");
-        send("", r.action);
-      });
-      quick.appendChild(b);
     });
-    if (whatsappUrl) {
+    if (whatsappUrl && !hasWhatsapp) {
       var a = document.createElement("button");
       a.type = "button";
       a.className = "gtg-wa";
@@ -232,7 +262,7 @@
       a.addEventListener("click", function () {
         window.open(whatsappUrl, "_blank", "noopener");
       });
-      quick.appendChild(a);
+      actions.appendChild(a);
     }
     scrollDown();
   }

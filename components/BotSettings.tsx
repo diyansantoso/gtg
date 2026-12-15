@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Pengaturan Bot chat GTG — diedit Diyan sendiri tanpa mengubah kode.
- * Sapaan, FAQ, jawaban tidak-paham, saklar model AI, dan daftar
+ * Pengaturan Bot AI GTG — halaman tersendiri menu Bot AI,
+ * diedit Diyan sendiri tanpa mengubah kode.
+ * Persona model AI, sapaan, FAQ, jawaban tidak-paham, saklar
+ * model AI, dan daftar
  * pertanyaan/respon buatan sendiri. Tersimpan JSON di app_settings
  * kunci bot_config; bot membacanya paling lambat 30 detik setelah simpan.
  */
@@ -53,14 +55,14 @@ export function BotSettings() {
       setSaved(true);
       setTimeout(() => setSaved(false), 4000);
     } else {
-      setError(res.error || "Gagal menyimpan Pengaturan Bot.");
+      setError(res.error || "Gagal menyimpan Pengaturan Bot AI.");
     }
   }
 
   return (
     <Card>
       <CardHeader
-        title="Pengaturan Bot Chat"
+        title="Pengaturan Bot AI"
         subtitle="Atur sendiri pertanyaan dan respon bot di gtg.my.id tanpa mengubah kode. Kolom kosong memakai teks bawaan. Perubahan berlaku paling lambat 30 detik setelah disimpan."
       />
       <CardBody>
@@ -109,6 +111,20 @@ export function BotSettings() {
               <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${config.aiEnabled ? "left-6" : "left-1"}`} />
             </span>
           </button>
+
+          <Field label="Persona model AI" optional>
+            <textarea
+              rows={5}
+              value={config.aiPersona}
+              onChange={(e) => set("aiPersona", e.target.value)}
+              className={inputCls}
+              placeholder="cth. Kamu asisten GTG COMPUTER yang ramah dan singkat. Panggil pelanggan dengan Kak. Hanya jawab seputar layanan GTG, arahkan booking ke WhatsApp."
+            />
+          </Field>
+          <p className="-mt-3 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+            Persona menentukan siapa bot ini dan gaya jawabannya saat model AI menjawab pertanyaan bebas.
+            Kosong memakai persona bawaan. Persona tidak bisa mengubah harga, garansi, dan aturan keamanan bot.
+          </p>
 
           <div className="space-y-3">
             <div>
@@ -161,12 +177,12 @@ export function BotSettings() {
           {error && <p className="text-sm font-semibold text-red-600 dark:text-red-400">{error}</p>}
           {saved && (
             <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-              Pengaturan Bot tersimpan. Coba chat di gtg.my.id atau it.gtg.my.id/bot-demo.html.
+              Pengaturan Bot AI tersimpan. Coba chat di gtg.my.id atau it.gtg.my.id/bot-demo.html.
             </p>
           )}
           <FormActions inModal={false}>
             <Btn type="submit" variant="navy" disabled={busy} className="flex-1">
-              {busy ? "Menyimpan…" : "Simpan Pengaturan Bot"}
+              {busy ? "Menyimpan…" : "Simpan Pengaturan Bot AI"}
             </Btn>
           </FormActions>
         </form>

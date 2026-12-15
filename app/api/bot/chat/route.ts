@@ -72,8 +72,20 @@ export async function OPTIONS(req: Request) {
 }
 
 export async function GET(req: Request) {
+  // Status untuk cek cepat: ai hanya true bila env model AI terisi
+  // DAN saklar Model AI di menu Bot AI menyala. Dua-duanya harus
+  // beres supaya pertanyaan bebas dijawab model AI.
+  const config = await loadBotConfig();
+  const aiConfigured = botAiConfigured();
   return NextResponse.json(
-    { ok: true, bot: "gtg-chat", phase: 2, ai: botAiConfigured() },
+    {
+      ok: true,
+      bot: "gtg-chat",
+      phase: 2,
+      ai: aiConfigured && config.aiEnabled,
+      aiConfigured,
+      aiEnabled: config.aiEnabled,
+    },
     { headers: corsHeaders(req.headers.get("origin")) }
   );
 }

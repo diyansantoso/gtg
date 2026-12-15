@@ -1,6 +1,7 @@
 /**
  * Pengaturan bot chat GTG yang bisa diedit Diyan sendiri dari
- * it.gtg.my.id menu Pengaturan → Pengaturan Bot, tanpa mengubah kode.
+ * it.gtg.my.id menu Bot AI (halaman tersendiri, bukan menu
+ * Pengaturan umum), tanpa mengubah kode.
  *
  * Disimpan sebagai JSON di app_settings kunci "bot_config" (tabel yang
  * sudah ada; tulis hanya admin, bot server membaca lewat service_role).
@@ -30,6 +31,13 @@ export interface BotConfig {
   unknownEn: string;
   /** Saklar model AI pertanyaan bebas (tetap butuh env BOT_AI_*). */
   aiEnabled: boolean;
+  /**
+   * Persona model AI buatan Diyan sendiri: siapa bot ini, gaya
+   * bahasa, dan batasan tambahan. Kosong = persona bawaan.
+   * Persona tidak bisa menimpa fakta resmi dan aturan keras di
+   * lib/bot/ai.ts (harga, garansi, larangan mengarang, dll).
+   */
+  aiPersona: string;
   /** Pertanyaan & respon buatan Diyan sendiri. */
   customQa: BotCustomQa[];
 }
@@ -45,6 +53,7 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
   unknownId: "",
   unknownEn: "",
   aiEnabled: true,
+  aiPersona: "",
   customQa: [],
 };
 
@@ -86,6 +95,7 @@ export function normalizeBotConfig(raw: unknown): BotConfig {
     unknownId: text(v.unknownId, 600),
     unknownEn: text(v.unknownEn, 600),
     aiEnabled: v.aiEnabled !== false,
+    aiPersona: text(v.aiPersona, 1500),
     customQa,
   };
 }

@@ -19,7 +19,11 @@ import { SERVICES, type BotLang } from "./engine";
 import type { BotConfig } from "./config";
 
 function aiConfig(): { baseUrl: string; apiKey: string; model: string } | null {
-  const baseUrl = (process.env.BOT_AI_BASE_URL || "").trim().replace(/\/+$/, "");
+  // Rapikan kesalahan isi yang umum: alamat lengkap .../chat/completions
+  // atau OpenRouter tanpa /v1 tetap diterima.
+  let baseUrl = (process.env.BOT_AI_BASE_URL || "").trim().replace(/\/+$/, "");
+  baseUrl = baseUrl.replace(/\/chat\/completions$/i, "");
+  if (/^https:\/\/openrouter\.ai\/api$/i.test(baseUrl)) baseUrl += "/v1";
   const apiKey = (process.env.BOT_AI_API_KEY || "").trim();
   const model = (process.env.BOT_AI_MODEL || "").trim();
   if (!baseUrl || !apiKey || !model) return null;
@@ -54,6 +58,13 @@ function systemPrompt(lang: BotLang, config?: BotConfig): string {
     ...(config?.customQa || []).map(
       (q) => `- Info tambahan resmi dari owner: ${q.question} -> ${q.answerId || q.answerEn}`
     ),
+    ...(config?.aiPersona
+      ? [
+          "",
+          "Persona dari owner (menu Bot AI) — ikuti gaya dan batasan ini selama tidak bertentangan dengan fakta resmi dan aturan keras di bawah:",
+          config.aiPersona,
+        ]
+      : []),
     "",
     "Aturan keras:",
     "- Hanya jawab seputar layanan GTG COMPUTER di atas. Di luar itu, tolak sopan dan arahkan ke menu atau WhatsApp.",
@@ -79,38 +90,84 @@ export async function askBotAi(
   const cleanQuestion = question.replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!config || !cleanQuestion) return null;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15_000);
-  try {
-    const response = await fetch(`${config.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        temperature: 0.2,
-        max_tokens: 350,
-        messages: [
-          { role: "system", content: systemPrompt(lang, botConfig) },
-          { role: "user", content: cleanQuestion },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    if (!response.ok) return null;
-    const data = (await response.json().catch(() => null)) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    } | null;
-    const text = data?.choices?.[0]?.message?.content
-      ?.replace(/\s+\n/g, "\n")
-      .trim()
-      .slice(0, 1200);
-    return text ? text : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const isOpenRouter = /openrouter\.ai/i.test(config.baseUrl);
+  // Dua percobaan: model gratis OpenRouter sering kena batas sesaat
+  // (429/5xx) atau jawaban kosong karena token habis untuk reasoning.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const response = await fetch(`${config.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${config.apiKey}`,
+          // Dianjurkan OpenRouter untuk atribusi aplikasi.
+          "HTTP-Referer": "https://gtg.my.id",
+          "X-Title": "GTG COMPUTER Bot",
+        },
+        body: JSON.stringify({
+          model: config.model,
+          temperature: 0.2,
+          // Cukup besar supaya model reasoning gratis tidak kehabisan
+          // token sebelum menulis jawaban akhir.
+          max_tokens: attempt === 0 ? 700 : 1200,
+          ...(isOpenRouter ? { reasoning: { exclude: true } } : {}),
+          messages: [
+            { role: "system", content: systemPrompt(lang, botConfig) },
+            { role: "user", content: cleanQuestion },
+          ],
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 300);
+        // Log server saja (tanpa kunci) supaya penyebab bisa dicek
+        // di Vercel Logs: 401 kunci salah, 404 model tidak ada,
+        // 429 batas gratis tercapai.
+        console.error(`[bot-ai] penyedia HTTP ${response.status}: ${detail}`);
+        if ((response.status === 429 || response.status >= 500) && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 900));
+          continue;
+        }
+        return null;
+      }
+      const data = (await response.json().catch(() => null)) as {
+        choices?: Array<{
+          message?: {
+            content?: string | Array<{ type?: string; text?: string }>;
+          };
+          finish_reason?: string;
+        }>;
+        error?: { message?: string };
+      } | null;
+      if (data?.error?.message) {
+        console.error(`[bot-ai] penyedia error: ${data.error.message.slice(0, 300)}`);
+        return null;
+      }
+      const raw = data?.choices?.[0]?.message?.content;
+      const joined = Array.isArray(raw)
+        ? raw.map((part) => part.text || "").join("")
+        : raw || "";
+      const text = joined.replace(/\s+\n/g, "\n").trim().slice(0, 1200);
+      if (text) return text;
+      console.error(
+        `[bot-ai] jawaban kosong (finish_reason=${data?.choices?.[0]?.finish_reason || "?"})`
+      );
+      if (attempt === 0) continue;
+      return null;
+    } catch (e) {
+      console.error(
+        `[bot-ai] gagal menghubungi penyedia: ${e instanceof Error ? e.message : "unknown"}`
+      );
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 900));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
