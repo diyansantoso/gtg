@@ -12,6 +12,7 @@ import { invoiceNoLabel } from "../../lib/utils";
 import { IMAGE_PRESETS, compressImageToDataUrl } from "../../lib/imageCompression";
 import { isRegistrationOpen } from "../../lib/registration";
 import { OwnAccountSettings } from "../../components/OwnAccountSettings";
+import { BotSettings } from "../../components/BotSettings";
 
 const PROFILE_KEYS = ["business_name", "tagline", "address", "whatsapp", "phone", "email", "invoice_footer",
   "kop_design", "kop_show_logo", "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
@@ -152,7 +153,7 @@ export default function PengaturanPage() {
 
   return (
     <Shell>
-      <PageTitle title="Pengaturan" subtitle="Profil usaha, logo, cap stempel, pembayaran, dan pendaftaran akun." />
+      <PageTitle title="Pengaturan" subtitle="Profil usaha, logo, cap stempel, pembayaran, pendaftaran akun, dan bot chat." />
       <ErrorBox text={error} />
       <div className="grid items-start gap-5 md:grid-cols-2">
         <Card>
@@ -355,6 +356,9 @@ export default function PengaturanPage() {
             </CardBody>
           </Card>
         </div>
+      </div>
+      <div className="mt-5">
+        <BotSettings />
       </div>
       <div className="mt-5">
         <OwnAccountSettings />

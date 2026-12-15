@@ -5,8 +5,9 @@ import {
   type BotLang,
   type BotState,
 } from "../../../../lib/bot/engine";
-import { checkReceiptStatus, saveBooking } from "../../../../lib/bot/store";
+import { checkReceiptStatus, loadBotConfig, saveBooking } from "../../../../lib/bot/store";
 import { notifyOwnerNewBooking } from "../../../../lib/bot/notify-owner";
+import { askBotAi, botAiConfigured } from "../../../../lib/bot/ai";
 
 /**
  * Webhook/API bot chat GTG COMPUTER fase 1 (aturan + menu).
@@ -72,7 +73,7 @@ export async function OPTIONS(req: Request) {
 
 export async function GET(req: Request) {
   return NextResponse.json(
-    { ok: true, bot: "gtg-chat", phase: 1 },
+    { ok: true, bot: "gtg-chat", phase: 2, ai: botAiConfigured() },
     { headers: corsHeaders(req.headers.get("origin")) }
   );
 }
@@ -105,15 +106,33 @@ export async function POST(req: Request) {
   const lang: BotLang = body.lang === "en" ? "en" : "id";
   const id = lang === "id";
 
+  const config = await loadBotConfig();
   const result = handleBotMessage({
     message: typeof body.message === "string" ? body.message.slice(0, 1000) : "",
     action: typeof body.action === "string" ? body.action.slice(0, 80) : "",
     lang,
     state: body.state,
+    config,
   });
 
   let text = result.text;
   let whatsappUrl = result.whatsappUrl;
+
+  // Fase 2: hanya pertanyaan bebas yang tidak dikenali aturan yang
+  // diteruskan ke model AI terbatas konteks GTG. Bila env model AI
+  // belum diisi, penyedia gagal, atau batas kirim AI tercapai, bot
+  // memakai jawaban aturan lama dan mengarahkan ke WhatsApp.
+  if (result.aiQuestion) {
+    whatsappUrl = waUrl(
+      id
+        ? `Halo GTG COMPUTER, saya mau bertanya: ${result.aiQuestion}`
+        : `Hello GTG COMPUTER, I have a question: ${result.aiQuestion}`
+    );
+    if (config.aiEnabled && !rateLimited(`ai:${ip}`, 20, 10 * 60 * 1000)) {
+      const aiText = await askBotAi(result.aiQuestion, lang, config).catch(() => null);
+      if (aiText) text = aiText;
+    }
+  }
 
   if (result.booking) {
     const saved = await saveBooking(

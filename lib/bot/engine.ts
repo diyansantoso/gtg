@@ -10,6 +10,8 @@
  * setelah pengecekan/survey. Tidak ada harga/testimoni karangan.
  */
 
+import type { BotConfig } from "./config";
+
 export type BotLang = "id" | "en";
 
 export interface BookingDraft {
@@ -54,6 +56,13 @@ export interface BotReply {
   statusCheck?: { code: string; pin: string };
   /** Tautan WhatsApp siap buka, bila relevan. */
   whatsappUrl?: string;
+  /**
+   * Terisi hanya bila pertanyaan bebas tidak dikenali aturan dan
+   * sedang tidak berada di tengah alur booking/cek status. Server
+   * boleh meneruskannya ke model AI (lib/bot/ai.ts); bila model AI
+   * belum dikonfigurasi/gagal, teks unknown di atas yang dipakai.
+   */
+  aiQuestion?: string;
 }
 
 export const BUSINESS_WHATSAPP = "6285738127969";
@@ -186,9 +195,14 @@ export function waUrl(text: string): string {
   return `https://wa.me/${BUSINESS_WHATSAPP}?text=${encodeURIComponent(text)}`;
 }
 
-function menuReplies(lang: BotLang): QuickReply[] {
+function menuReplies(lang: BotLang, config?: BotConfig): QuickReply[] {
   const t = T[lang];
+  const custom = (config?.customQa || []).slice(0, 6).map((q, i) => ({
+    label: q.question,
+    action: `qa:${i}`,
+  }));
   return [
+    ...custom,
     { label: t.services, action: "services" },
     { label: t.prices, action: "prices" },
     { label: t.booking, action: "booking" },
@@ -271,12 +285,22 @@ export interface BotInput {
   action?: string;
   lang?: BotLang;
   state?: BotState;
+  /** Pengaturan buatan Diyan (Pengaturan Bot); kosong = bawaan. */
+  config?: BotConfig;
 }
 
 /** Satu langkah percakapan. Server menyimpan/mengembalikan state ke widget. */
 export function handleBotMessage(input: BotInput): BotReply {
   const lang: BotLang = input.lang === "en" ? "en" : "id";
-  const t = T[lang];
+  const base = T[lang];
+  const cfg = input.config;
+  // Teks yang bisa diedit Diyan di Pengaturan Bot menimpa bawaan.
+  const t = {
+    ...base,
+    hello: (lang === "id" ? cfg?.greetingId : cfg?.greetingEn) || base.hello,
+    faqText: (lang === "id" ? cfg?.faqId : cfg?.faqEn) || base.faqText,
+    unknown: (lang === "id" ? cfg?.unknownId : cfg?.unknownEn) || base.unknown,
+  };
   const message = clean(input.message || "", 1000);
   const action = clean(input.action || "", 80);
   const state: BotState = input.state?.step
@@ -292,7 +316,7 @@ export function handleBotMessage(input: BotInput): BotReply {
     // langkah tengah booking/cek status dan jawaban akhir setelah
     // booking terkirim atau status ditampilkan, supaya pelanggan
     // tidak terjebak di satu alur.
-    const base = extra.quickReplies || menuReplies(lang);
+    const base = extra.quickReplies || menuReplies(lang, cfg);
     const quickReplies = base.some((q) => q.action === "menu")
       ? base
       : [...base, { label: t.backMenu, action: "menu" }];
@@ -315,6 +339,14 @@ export function handleBotMessage(input: BotInput): BotReply {
     )
   )
     return reply(t.hello, { step: "menu", draft: {} });
+  if (action.startsWith("qa:")) {
+    const qa = cfg?.customQa[Number(action.slice(3))];
+    if (qa)
+      return reply(
+        (lang === "en" ? qa.answerEn : qa.answerId) || qa.answerId || qa.answerEn,
+        { step: "menu", draft: {} }
+      );
+  }
   if (action === "services" || action === "prices")
     return reply(serviceText(lang), { step: "menu", draft: {} });
   if (action === "faq") return reply(t.faqText, { step: "menu", draft: {} });
@@ -416,10 +448,30 @@ export function handleBotMessage(input: BotInput): BotReply {
     );
   }
 
-  // Pertanyaan bebas dijawab aturan FAQ sederhana.
+  // Pertanyaan bebas dijawab aturan FAQ sederhana dulu. Yang tidak
+  // dikenali aturan ditandai aiQuestion supaya server bisa mencoba
+  // model AI terbatas konteks GTG; menu/booking/status/FAQ di atas
+  // tidak pernah lewat model AI.
   if (message) {
+    // Pertanyaan/respon buatan Diyan didahulukan dari aturan bawaan.
+    const lower = message.toLowerCase();
+    const custom = cfg?.customQa.find((q) =>
+      q.keywords
+        .split(",")
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean)
+        .some((k) => lower.includes(k))
+    );
+    if (custom)
+      return reply(
+        (lang === "en" ? custom.answerEn : custom.answerId) ||
+          custom.answerId ||
+          custom.answerEn,
+        { step: "menu", draft: {} }
+      );
     const answer = faqAnswer(lang, message);
     if (answer) return reply(answer, { step: "menu", draft: {} });
+    return reply(t.unknown, { step: "menu", draft: {} }, { aiQuestion: message });
   }
-  return reply(message ? t.unknown : t.hello, { step: "menu", draft: {} });
+  return reply(t.hello, { step: "menu", draft: {} });
 }

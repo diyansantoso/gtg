@@ -145,3 +145,36 @@ export async function checkReceiptStatus(
   }
   return { ok: true, text: lines.join("\n") };
 }
+
+import {
+  BOT_CONFIG_KEY,
+  DEFAULT_BOT_CONFIG,
+  normalizeBotConfig,
+  type BotConfig,
+} from "./config";
+
+// Cache singkat supaya tiap pesan tidak selalu membaca database;
+// perubahan Pengaturan Bot berlaku paling lambat 30 detik.
+let configCache: { at: number; config: BotConfig } | null = null;
+
+/** Baca Pengaturan Bot buatan Diyan dari app_settings. */
+export async function loadBotConfig(): Promise<BotConfig> {
+  if (configCache && Date.now() - configCache.at < 30_000)
+    return configCache.config;
+  const sb = getServiceClient();
+  let config = { ...DEFAULT_BOT_CONFIG };
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from("app_settings")
+        .select("value")
+        .eq("key", BOT_CONFIG_KEY)
+        .maybeSingle();
+      if (data?.value) config = normalizeBotConfig(data.value);
+    } catch {
+      // Database belum siap: bot tetap jalan dengan bawaan.
+    }
+  }
+  configCache = { at: Date.now(), config };
+  return config;
+}
