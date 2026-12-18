@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { RAB_GROUP_LABEL, type DocumentSignature, type RabGroup, type Settings } from "../lib/types";
 import { formatDateId, formatDateTimeId, formatRp, rabNoLabel, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
@@ -86,7 +88,20 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
   // Kapasitas dikalibrasi dari tinggi cetak nyata: kop+intro+penutup
   // (total, ketentuan 5 poin, tanda tangan) memakan sebagian besar
   // halaman pertama. Bila tidak muat, lanjut halaman berikut utuh.
-  const pages = paginateItems(rows, (r) => r.height, 13, 18, 10.8);
+  // Auto-fit: total baris sampai 17 dibiarkan satu lembar dulu agar
+  // SheetStack merapatkan sampai pas 1 halaman. Bila gagal (lewat
+  // jauh), kembali ke paginasi normal banyak lembar ukuran normal.
+  const [fitFailed, setFitFailed] = useState(false);
+  const dataSignature = JSON.stringify(data);
+  useEffect(() => { setFitFailed(false); }, [dataSignature]);
+  const pages = paginateItems(rows, (r) => r.height, 13, 18, 10.8, fitFailed ? undefined : 17);
+  // Judul kelompok tidak boleh tertinggal sendirian di bawah halaman:
+  // pindahkan ke awal halaman berikutnya bersama itemnya.
+  for (let i = 0; i < pages.length - 1; i++) {
+    while (pages[i].length > 1 && pages[i][pages[i].length - 1].kind === "group") {
+      pages[i + 1].unshift(pages[i].pop()!);
+    }
+  }
   // Kelompok yang dimulai di halaman sebelumnya ditandai (lanjutan)
   // pada baris pertama halaman berikutnya bila masih kelompok sama.
   const seenGroups = new Set<RabGroup>();
@@ -104,7 +119,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
   return (
     <div className="print-area">
       <style>{`@media print { @page { size: A4; margin: 0; } }`}</style>
-      <SheetStack targetWidth={794}>
+      <SheetStack targetWidth={794} onAutoFitFailed={() => setFitFailed(true)}>
         <div className="space-y-6 print:space-y-0">
           {pages.map((pageRows, pageIdx) => {
             const first = pageIdx === 0;

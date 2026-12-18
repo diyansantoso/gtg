@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import {
   DOCUMENT_TITLE_DEFAULT,
   type DocumentSignature, type Invoice, type InvoiceItem, type Paper, type Settings,
@@ -63,7 +65,13 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   // Cadangan penutup: terbilang/total + ketentuan + tanda tangan.
   // Kapasitas dikalibrasi dari tinggi cetak nyata agar penutup tidak
   // terpotong; item banyak lanjut halaman berikut dengan kepala tabel.
-  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? Math.ceil(i.detail.length / 58) * 0.38 : 0) + (i.warranty ? Math.ceil(i.warranty.length / 58) * 0.38 : 0), 14, 18, 10);
+  // Auto-fit sama seperti RAB: total item sampai 18 dibiarkan satu
+  // lembar dulu untuk dirapatkan pas 1 halaman; gagal = paginasi
+  // normal banyak lembar ukuran normal.
+  const [fitFailed, setFitFailed] = useState(false);
+  const dataSignature = JSON.stringify(data);
+  useEffect(() => { setFitFailed(false); }, [dataSignature]);
+  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? Math.ceil(i.detail.length / 58) * 0.38 : 0) + (i.warranty ? Math.ceil(i.warranty.length / 58) * 0.38 : 0), 14, 18, 10, fitFailed ? undefined : 18);
 
   const terms: string[] = [
     data.dueDate
@@ -78,7 +86,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   return (
     <div className="print-area">
       <style>{`@media print { @page { size: ${paper}; margin: 0; } }`}</style>
-      <SheetStack targetWidth={paper === "A4" ? 794 : 559}>
+      <SheetStack targetWidth={paper === "A4" ? 794 : 559} onAutoFitFailed={() => setFitFailed(true)}>
         <div className="space-y-6 print:space-y-0">
           {pages.map((items, pageIdx) => {
             const first = pageIdx === 0;

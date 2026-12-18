@@ -160,6 +160,84 @@ body {
   border-top: 1px solid #e2e8f0; padding-top: 8px;
 }
 
+/* Auto-fit dokumen 1 halaman (kelas dipasang SheetStack setelah
+   mengukur tinggi lembar): dokumen yang hanya lewat sedikit dari
+   A4 dirapatkan bertahap sampai pas, berlaku sama di pratinjau
+   layar dan cetak/PDF. Tingkat 1 hanya spasi/padding, tingkat 2
+   huruf turun 1px, tingkat 3 huruf isi minimum 12,5px dan huruf
+   keterangan minimum 10,5px (tetap terbaca saat dicetak).
+   Margin kiri-kanan tidak diubah agar tetap seimbang; padding
+   atas-bawah dikurangi sama besar. Bila tingkat 3 pun tidak muat,
+   SheetStack membatalkan kelas ini dan dokumen lanjut ke halaman
+   berikutnya dengan ukuran normal. */
+.doc-fit-1 .doc-sheet { padding: 30px 49px 38px; }
+.doc-fit-2 .doc-sheet { padding: 26px 49px 32px; }
+.doc-fit-3 .doc-sheet { padding: 22px 49px 26px; }
+
+.doc-fit-1 .doc-sheet .mt-5 { margin-top: 14px; }
+.doc-fit-1 .doc-sheet .mt-4 { margin-top: 12px; }
+.doc-fit-1 .doc-sheet .mt-3 { margin-top: 9px; }
+.doc-fit-2 .doc-sheet .mt-5 { margin-top: 11px; }
+.doc-fit-2 .doc-sheet .mt-4 { margin-top: 9px; }
+.doc-fit-2 .doc-sheet .mt-3 { margin-top: 7px; }
+.doc-fit-3 .doc-sheet .mt-5 { margin-top: 9px; }
+.doc-fit-3 .doc-sheet .mt-4 { margin-top: 8px; }
+.doc-fit-3 .doc-sheet .mt-3 { margin-top: 6px; }
+
+.doc-fit-1 .rab-items td, .doc-fit-1 .invoice-items td, .doc-fit-1 .receipt-items td {
+  padding-top: 6px; padding-bottom: 6px;
+}
+.doc-fit-2 .rab-items td, .doc-fit-2 .invoice-items td, .doc-fit-2 .receipt-items td {
+  padding-top: 5px; padding-bottom: 5px;
+}
+.doc-fit-3 .rab-items td, .doc-fit-3 .invoice-items td, .doc-fit-3 .receipt-items td {
+  padding-top: 4px; padding-bottom: 4px;
+}
+.doc-fit-1 .rab-items th, .doc-fit-1 .invoice-items th { padding-top: 6px; padding-bottom: 6px; }
+.doc-fit-2 .rab-items th, .doc-fit-2 .invoice-items th { padding-top: 5px; padding-bottom: 5px; }
+.doc-fit-3 .rab-items th, .doc-fit-3 .invoice-items th { padding-top: 4px; padding-bottom: 4px; }
+
+.doc-fit-1 .doc-terms { padding-top: 9px; padding-bottom: 9px; }
+.doc-fit-2 .doc-terms { padding-top: 8px; padding-bottom: 8px; }
+.doc-fit-3 .doc-terms { padding-top: 7px; padding-bottom: 7px; }
+.doc-fit-2 .doc-terms li, .doc-fit-3 .doc-terms li { margin-top: 2px; }
+
+.doc-fit-1 .doc-signature-space { height: 60px !important; }
+.doc-fit-2 .doc-signature-space { height: 52px !important; }
+.doc-fit-3 .doc-signature-space { height: 44px !important; }
+.doc-fit-1 .doc-signature-space svg { width: 78px; height: 78px; }
+.doc-fit-2 .doc-signature-space svg { width: 72px; height: 72px; }
+.doc-fit-3 .doc-signature-space svg { width: 64px; height: 64px; }
+.doc-fit-1 .doc-signature img { max-height: 60px; }
+.doc-fit-2 .doc-signature img { max-height: 52px; }
+.doc-fit-3 .doc-signature img { max-height: 44px; }
+
+/* Riwayat tanda terima dan foto barang ikut merapat */
+.doc-fit-2 .doc-sheet li.pb-3 { padding-bottom: 8px; }
+.doc-fit-3 .doc-sheet li.pb-3 { padding-bottom: 6px; }
+.doc-fit-2 .doc-sheet figure img { max-height: 180px; }
+.doc-fit-3 .doc-sheet figure img { max-height: 150px; }
+
+/* Tingkat 2: huruf turun 1px, line-height sedikit rapat */
+.doc-fit-2 .doc-sheet .text-sm { font-size: 13px; line-height: 18px; }
+.doc-fit-2 .doc-sheet .text-xs { font-size: 11px; line-height: 15px; }
+.doc-fit-2 .doc-sheet .text-base { font-size: 15px; line-height: 20px; }
+.doc-fit-2 .doc-sheet .leading-relaxed { line-height: 1.45; }
+.doc-fit-2 .doc-sheet .leading-5 { line-height: 18px; }
+.doc-fit-2 .doc-sheet .text-\[11px\] { font-size: 10.5px; }
+.doc-fit-2 .doc-sheet .text-\[12\.5px\] { font-size: 12px; }
+.doc-fit-2 .doc-sheet .text-\[20px\] { font-size: 18.5px; }
+
+/* Tingkat 3: batas minimum terbaca (isi 12,5px, keterangan 10,5px) */
+.doc-fit-3 .doc-sheet .text-sm { font-size: 12.5px; line-height: 17px; }
+.doc-fit-3 .doc-sheet .text-xs { font-size: 10.5px; line-height: 14px; }
+.doc-fit-3 .doc-sheet .text-base { font-size: 14px; line-height: 18px; }
+.doc-fit-3 .doc-sheet .leading-relaxed { line-height: 1.4; }
+.doc-fit-3 .doc-sheet .leading-5 { line-height: 16px; }
+.doc-fit-3 .doc-sheet .text-\[11px\] { font-size: 10px; }
+.doc-fit-3 .doc-sheet .text-\[12\.5px\] { font-size: 11.5px; }
+.doc-fit-3 .doc-sheet .text-\[20px\] { font-size: 17px; }
+
 /* Cetak/PDF: hanya lembar dokumen yang keluar, satu lembar per
    halaman kertas, ukuran mm persis dengan margin aman di dalam
    lembar (halaman @page tanpa margin). */
@@ -194,6 +272,9 @@ body {
     padding: 9mm 13mm 9mm; border-radius: 0; box-shadow: none !important;
     overflow: visible; break-after: page; page-break-after: always;
     display: block;
+    /* Lembar yang mengalir ke halaman berikutnya tetap dapat
+       padding atas-bawah di tiap halaman, margin tetap seimbang */
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .doc-sheet:last-child { break-after: auto; page-break-after: auto; }
@@ -203,6 +284,12 @@ body {
   .doc-sheet.invoice-a5, .doc-sheet.rab-a5 { zoom: 0.704; }
   .doc-page-number { left: 13mm; right: 13mm; bottom: 8mm; }
   .invoice-items thead, .rab-items thead { display: table-header-group; }
+  /* Latar kepala tabel per sel agar tidak ada garis putih vertikal
+     antar kolom pada hasil cetak/PDF */
+  .invoice-items th, .rab-items th {
+    background: #142b4a; border: 0;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
   .invoice-items tr, .rab-items tr, .receipt-items tr { break-inside: avoid; }
   /* Blok penutup tidak boleh terpotong setengah: total, ketentuan,
      dan tanda tangan pindah utuh ke halaman berikutnya bila sisa
@@ -222,6 +309,13 @@ body {
     padding-top: 7px; padding-bottom: 7px;
   }
   .doc-terms { padding-top: 10px; padding-bottom: 10px; }
+  /* Auto-fit saat cetak: padding kertas persis mm, kiri-kanan tetap
+     13mm seimbang, atas-bawah dikurangi sama besar per tingkat.
+     Ukuran lembar tetap 210mm penuh (tanpa zoom/skala tambahan)
+     agar pas A4 dan tidak miring/tergeser. */
+  .doc-fit-1 .doc-sheet { padding: 7.5mm 13mm 7.5mm; }
+  .doc-fit-2 .doc-sheet { padding: 6.5mm 13mm 6.5mm; }
+  .doc-fit-3 .doc-sheet { padding: 5.5mm 13mm 5.5mm; }
 }
 
 /* Animasi grafik laporan */
