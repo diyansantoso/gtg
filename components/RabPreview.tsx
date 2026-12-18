@@ -118,7 +118,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
 
   return (
     <div className="print-area">
-      <style>{`@media print { @page { size: A4; margin: 0; } }`}</style>
+      <style>{`@page { size: A4; margin: 0; }`}</style>
       <SheetStack targetWidth={794} onAutoFitFailed={() => setFitFailed(true)}>
         <div className="space-y-6 print:space-y-0">
           {pages.map((pageRows, pageIdx) => {

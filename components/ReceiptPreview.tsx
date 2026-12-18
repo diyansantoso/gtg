@@ -59,7 +59,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
 
   return (
     <div className="print-area">
-      <style>{`@media print { @page { size: A4; margin: 0; } }`}</style>
+      <style>{`@page { size: A4; margin: 0; }`}</style>
       <SheetStack targetWidth={794}>
         <div className="doc-sheet relative mx-auto overflow-hidden bg-white text-slate-800 shadow-card print:shadow-none">
           <div className="relative z-10">

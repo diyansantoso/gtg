@@ -85,7 +85,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
 
   return (
     <div className="print-area">
-      <style>{`@media print { @page { size: ${paper}; margin: 0; } }`}</style>
+      <style>{`@page { size: ${paper}; margin: 0; }`}</style>
       <SheetStack targetWidth={paper === "A4" ? 794 : 559} onAutoFitFailed={() => setFitFailed(true)}>
         <div className="space-y-6 print:space-y-0">
           {pages.map((items, pageIdx) => {

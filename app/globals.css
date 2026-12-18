@@ -242,9 +242,26 @@ body {
    halaman kertas, ukuran mm persis dengan margin aman di dalam
    lembar (halaman @page tanpa margin). */
 @media print {
+  html, body { margin: 0 !important; padding: 0 !important; }
   body { background: #fff !important; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
+  /* Pembungkus halaman TIDAK boleh ikut menggeser lembar: halaman
+     publik memakai max-w-4xl px-4 py-8 dan halaman detail memakai
+     padding sidebar + main max-w-6xl + grid panel. Tanpa reset ini
+     lembar mulai belasan px dari tepi kertas (tidak pas tengah)
+     dan sisa min-height-nya tumpah menjadi halaman kedua kosong,
+     padahal isi dokumen cukup 1 halaman. Semua leluhur print-area
+     dinolkan margin/padding/lebarnya dan dijadikan block statis,
+     sehingga lembar mulai persis di tepi kertas dan margin dalam
+     lembar (13mm kiri-kanan) yang menentukan posisi konten. */
+  *:has(.print-area) {
+    margin: 0 !important; padding: 0 !important;
+    max-width: none !important; width: auto !important;
+    min-height: 0 !important; display: block !important;
+    position: static !important; transform: none !important;
+    animation: none !important; overflow: visible !important;
+  }
   /* Animasi fade-up Shell mempertahankan transform (fill both) yang
      menjadi containing block print-area absolut, sehingga lembar
      mulai di bawah judul halaman dan tumpah ke halaman kedua.
