@@ -83,20 +83,28 @@ export function paginateItems<T>(
     used += h;
   }
   pages.push(current);
-  // Halaman terakhir harus muat blok penutup; bila terlalu penuh,
-  // pindahkan item ekor ke lembar baru.
-  let guard = 0;
-  while (guard++ < 50) {
-    const last = pages[pages.length - 1];
-    const lastCap = pages.length === 1 ? firstCapacity : middleCapacity;
-    const lastUsed = last.reduce((s, i) => s + heightOf(i), 0);
-    if (last.length <= 1 || lastUsed + closingReserve <= lastCap) break;
-    const moved = last.pop()!;
-    if (pages.length === 1 || lastUsed - heightOf(moved) + closingReserve > lastCap) {
-      pages.push([moved]);
-    } else {
-      pages.push([moved]);
+  // Dokumen satu lembar dibiarkan satu lembar: saat cetak isinya
+  // mengalir alami ke halaman berikut bila tidak muat, dengan blok
+  // tanda tangan utuh (CSS print break-inside: avoid).
+  if (pages.length === 1) return pages;
+  // Dokumen banyak lembar: lembar terakhir harus muat blok penutup.
+  // Pindahkan item ekor secukupnya ke lembar baru agar seimbang,
+  // bukan hanya satu item yang membuat halaman nyaris kosong.
+  const last = pages[pages.length - 1];
+  const lastUsed = last.reduce((s, i) => s + heightOf(i), 0);
+  if (lastUsed + closingReserve > middleCapacity && last.length > 1) {
+    const moved: T[] = [];
+    let movedUsed = 0;
+    while (
+      last.length > 1 &&
+      last.reduce((s, i) => s + heightOf(i), 0) + closingReserve > middleCapacity &&
+      movedUsed + heightOf(last[last.length - 1]) + closingReserve <= middleCapacity
+    ) {
+      const item = last.pop()!;
+      moved.unshift(item);
+      movedUsed += heightOf(item);
     }
+    if (moved.length > 0) pages.push(moved);
   }
   return pages;
 }

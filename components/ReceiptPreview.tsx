@@ -85,7 +85,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
             </p>
 
             <div className={data.photoData ? "mt-4 grid grid-cols-[minmax(0,1fr)_220px] items-start gap-5" : "mt-4"}>
-              <table className="w-full text-sm">
+              <table className="receipt-items w-full text-sm">
                 <tbody>
                   {rows.map(([label, value]) => (
                     <tr key={label} className="border-b border-slate-100 align-top">
@@ -158,7 +158,8 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
               </div>
             )}
 
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+            <div className="doc-keep-closing">
+            <div className="doc-terms mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
               style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
               <p className="text-xs font-extrabold uppercase tracking-wide text-navy-700">Ketentuan</p>
               <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-600">
@@ -166,11 +167,11 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
               </ol>
             </div>
 
-            <div className="mt-[11px] mb-[10px] flex justify-between gap-5 px-16 text-[12.5px]"
+            <div className="doc-signature mt-[11px] mb-[10px] flex justify-between gap-5 px-16 text-[12.5px]"
               style={{ breakInside: "avoid" }}>
               <div className="relative w-[230px] text-center">
                 <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Penyerah,</p>
-                <div className="flex h-[76px] items-center justify-center">
+                <div className="doc-signature-space flex h-[76px] items-center justify-center">
                   {data.signature && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={data.signature.data} alt={`Tanda tangan ${data.signature.name}`}
@@ -188,7 +189,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
                 <p className="mb-1 leading-5 text-slate-500">
                   Canggu, {formatDateId(data.receivedDate)}<br />Penerima,
                 </p>
-                <div className="relative flex h-[76px] items-center justify-center self-center">
+                <div className="doc-signature-space relative flex h-[76px] items-center justify-center self-center">
                   {stamp.enabled && (
                     <div className="pointer-events-none" aria-hidden="true">
                       <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={84} />
@@ -198,6 +199,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
                 <p className="self-center font-extrabold underline underline-offset-[3px] text-navy-700">Diyan Santoso</p>
                 <p className="mt-0.5 self-center text-xs text-slate-500">GTG COMPUTER</p>
               </div>
+            </div>
             </div>
           </div>
         </div>

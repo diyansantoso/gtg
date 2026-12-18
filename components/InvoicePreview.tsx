@@ -60,8 +60,10 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   const stamp = stampFromSettings(settings);
   const docTitle = (settings.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
   const itemsTotal = data.items.reduce((s, i) => s + i.subtotal, 0);
-  // Cadangan penutup 11: terbilang/total + ketentuan + tanda tangan.
-  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? 0.45 : 0) + (i.warranty ? 0.4 : 0), 20, 28, 11);
+  // Cadangan penutup: terbilang/total + ketentuan + tanda tangan.
+  // Kapasitas dikalibrasi dari tinggi cetak nyata agar penutup tidak
+  // terpotong; item banyak lanjut halaman berikut dengan kepala tabel.
+  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? Math.ceil(i.detail.length / 58) * 0.38 : 0) + (i.warranty ? Math.ceil(i.warranty.length / 58) * 0.38 : 0), 14, 18, 10);
 
   const terms: string[] = [
     data.dueDate
@@ -145,8 +147,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                   )}
 
                   {last && (
-                    <div style={{ breakInside: "avoid" }}>
-                      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_288px] items-start gap-8">
+                    <div className="doc-closing">
+                      <div className="doc-totals mt-4 grid grid-cols-[minmax(0,1fr)_288px] items-start gap-8">
                         <div className="min-w-0 flex-1 text-sm">
                           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Terbilang</p>
                           <p className="mt-1 max-w-md break-words font-semibold italic leading-relaxed text-navy-700">“{terbilang(data.total)}”</p>
@@ -178,7 +180,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                         </div>
                       </div>
 
-                      <div className="mt-5 border-t border-slate-100 pt-3">
+                      <div className="doc-keep-closing">
+                      <div className="doc-terms mt-5 border-t border-slate-100 pt-3">
                         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Ketentuan Pembayaran</p>
                         <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[11px] leading-relaxed text-slate-500">
                           {terms.map((t, i) => <li key={i}>{t}</li>)}
@@ -189,11 +192,11 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                         Demikian invoice ini kami sampaikan. Terima kasih atas kepercayaan Anda.
                       </p>
 
-                      <div className="mb-[10px] mt-[11px] flex justify-between gap-5 px-16 text-[12.5px]"
+                      <div className="doc-signature mb-[10px] mt-[11px] flex justify-between gap-5 px-16 text-[12.5px]"
                         style={{ breakInside: "avoid" }}>
                         <div className="relative w-[230px] text-center">
                           <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Diterima oleh pelanggan,</p>
-                          <div className="flex h-[76px] items-center justify-center">
+                          <div className="doc-signature-space flex h-[76px] items-center justify-center">
                             {data.signature && (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={data.signature.data} alt={`Tanda tangan ${data.signature.name}`}
@@ -211,7 +214,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                           <p className="mb-1 leading-5 text-slate-500">
                             Canggu, {formatDateId(data.issueDate)}<br />Hormat kami.
                           </p>
-                          <div className="relative flex h-[76px] items-center justify-center self-center">
+                          <div className="doc-signature-space relative flex h-[76px] items-center justify-center self-center">
                             {stamp.enabled && (
                               <div className="pointer-events-none" aria-hidden="true">
                                 <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={84} />
@@ -221,6 +224,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                           <p className="self-center font-extrabold text-navy-700 underline underline-offset-[3px]">Diyan Santoso</p>
                           <p className="mt-0.5 self-center text-xs text-slate-500">GTG COMPUTER</p>
                         </div>
+                      </div>
                       </div>
                     </div>
                   )}

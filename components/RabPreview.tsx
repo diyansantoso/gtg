@@ -60,7 +60,7 @@ function buildRows(items: RabViewItem[]): Row[] {
     rows.push({ kind: "group", group, continued: false, height: 0.8 });
     for (const item of groupItems) {
       number += 1;
-      rows.push({ kind: "item", item, number, height: 1 + (item.detail ? 0.45 : 0) + (item.warranty ? 0.4 : 0) });
+      rows.push({ kind: "item", item, number, height: 1 + (item.detail ? Math.ceil(item.detail.length / 58) * 0.38 : 0) + (item.warranty ? Math.ceil(item.warranty.length / 58) * 0.38 : 0) });
     }
     rows.push({
       kind: "subtotal", group,
@@ -83,7 +83,10 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
   const stamp = stampFromSettings(settings);
   const totals = rabViewTotals(data);
   const rows = buildRows(data.items);
-  const pages = paginateItems(rows, (r) => r.height, 20, 28, 10.5);
+  // Kapasitas dikalibrasi dari tinggi cetak nyata: kop+intro+penutup
+  // (total, ketentuan 5 poin, tanda tangan) memakan sebagian besar
+  // halaman pertama. Bila tidak muat, lanjut halaman berikut utuh.
+  const pages = paginateItems(rows, (r) => r.height, 13, 18, 10.8);
   // Kelompok yang dimulai di halaman sebelumnya ditandai (lanjutan)
   // pada baris pertama halaman berikutnya bila masih kelompok sama.
   const seenGroups = new Set<RabGroup>();
@@ -208,8 +211,8 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                   )}
 
                   {last && (
-                    <div style={{ breakInside: "avoid" }}>
-                      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_288px] items-start gap-8">
+                    <div className="doc-closing">
+                      <div className="doc-totals mt-4 grid grid-cols-[minmax(0,1fr)_288px] items-start gap-8">
                         <div className="min-w-0 flex-1 text-sm">
                           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Terbilang</p>
                           <p className="mt-1 max-w-md break-words font-semibold italic leading-relaxed text-navy-700">“{terbilang(totals.total)}”</p>
@@ -234,7 +237,8 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         </table>
                       </div>
 
-                      <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+                      <div className="doc-keep-closing">
+                      <div className="doc-terms mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
                         style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
                         <p className="text-xs font-extrabold uppercase tracking-wide text-navy-700">Ketentuan Penawaran</p>
                         <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-600">
@@ -250,11 +254,11 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                           masuk ke dalam (inset 64px (~9% lebar dokumen) dari tepi konten,
                           sejajar margin ketentuan), ruang 60px,
                           cap 84px di atas nama kanan. */}
-                      <div className="mt-[11px] mb-[10px] flex justify-between gap-5 px-16 text-[12.5px]"
+                      <div className="doc-signature mt-[11px] mb-[10px] flex justify-between gap-5 px-16 text-[12.5px]"
                         style={{ breakInside: "avoid" }}>
                         <div className="relative w-[230px] text-center">
                           <p className="mb-1 leading-5 text-slate-500"><span aria-hidden="true">&nbsp;</span><br />Disetujui oleh pelanggan,</p>
-                          <div className="flex h-[76px] items-center justify-center">
+                          <div className="doc-signature-space flex h-[76px] items-center justify-center">
                             {data.signature && (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={data.signature.data} alt={`Tanda tangan ${data.signature.name}`}
@@ -272,7 +276,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                           <p className="mb-1 leading-5 text-slate-500">
                             Canggu, {formatDateId(data.issueDate)}<br />Hormat kami.
                           </p>
-                          <div className="relative flex h-[76px] items-center justify-center self-center">
+                          <div className="doc-signature-space relative flex h-[76px] items-center justify-center self-center">
                             {stamp.enabled && (
                               <div className="pointer-events-none" aria-hidden="true">
                                 <Stamp config={{ ...stamp, top: "GTG COMPUTER", bottom: "Canggu, Bali", center: "G" }} size={84} />
@@ -282,6 +286,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                           <p className="self-center font-extrabold underline underline-offset-[3px] text-navy-700">Diyan Santoso</p>
                           <p className="mt-0.5 self-center text-xs text-slate-500">GTG COMPUTER</p>
                         </div>
+                      </div>
                       </div>
                     </div>
                   )}

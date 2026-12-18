@@ -174,24 +174,54 @@ body {
      persis di tepi atas kertas. */
   .animate-fade-up { animation: none !important; transform: none !important; }
   main { padding: 0 !important; max-width: none !important; }
-  .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; }
-  .sheet-scale-outer { height: auto !important; }
-  .sheet-scale-inner { transform: none !important; width: 100% !important; }
+  /* print-area TIDAK absolut: konten absolut terpotong di halaman
+     pertama pada sebagian browser. Aliran normal membuat dokumen
+     panjang lanjut ke halaman berikut dengan tanda tangan utuh. */
+  .print-area { position: static; width: 100%; }
+  /* Kontainer skala layar adalah flex; flex item tidak terpecah
+     antarhalaman dengan baik, jadi saat cetak jadikan block agar
+     lembar panjang mengalir ke halaman berikutnya. */
+  .sheet-scale-outer { display: block !important; height: auto !important; }
+  .sheet-scale-inner { display: block !important; transform: none !important; width: 100% !important; }
   .doc-page-number { display: none !important; }
   .doc-sheet {
-    /* 296mm, bukan 297mm persis: pembulatan subpiksel pada tinggi
-       sehalaman penuh dapat menumpahkan sisa ke halaman kosong. */
-    width: 210mm; height: 296mm; min-height: 0; margin: 0 auto;
-    padding: 10mm 13mm 15mm; border-radius: 0; box-shadow: none !important;
-    overflow: hidden; break-after: page; page-break-after: always;
+    /* Tinggi TIDAK dikunci dan overflow TIDAK disembunyikan:
+       lembar singkat muat 1 halaman, lembar yang isinya lebih
+       tinggi mengalir ke halaman berikutnya (bukan terpotong).
+       min-height 294mm (bukan 297mm persis) agar pembulatan
+       subpiksel tidak menumpahkan sisa ke halaman kosong. */
+    width: 210mm; height: auto; min-height: 294mm; margin: 0 auto;
+    padding: 9mm 13mm 9mm; border-radius: 0; box-shadow: none !important;
+    overflow: visible; break-after: page; page-break-after: always;
+    display: block;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .doc-sheet:last-child { break-after: auto; page-break-after: auto; }
+  /* Flex column menghambat pemecahan halaman di sebagian browser */
+  .invoice-body, .rab-body { display: block; }
   /* A5 148x210mm: lembar A4 diskalakan 0,704 lewat zoom */
   .doc-sheet.invoice-a5, .doc-sheet.rab-a5 { zoom: 0.704; }
   .doc-page-number { left: 13mm; right: 13mm; bottom: 8mm; }
   .invoice-items thead, .rab-items thead { display: table-header-group; }
-  .invoice-items tr, .rab-items tr { break-inside: avoid; }
+  .invoice-items tr, .rab-items tr, .receipt-items tr { break-inside: avoid; }
+  /* Blok penutup tidak boleh terpotong setengah: total, ketentuan,
+     dan tanda tangan pindah utuh ke halaman berikutnya bila sisa
+     ruang halaman ini tidak cukup. */
+  .doc-totals, .doc-terms, .doc-signature, .doc-keep-closing {
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  /* Ruang tanda tangan sedikit lebih ringkas saat cetak agar
+     dokumen singkat tetap nyaman muat 1 halaman */
+  .doc-signature-space { height: 68px !important; }
+  /* Perapatan spasi cetak yang wajar (ukuran font tidak diubah):
+     dokumen singkat muat 1 halaman, dokumen panjang tetap
+     mengalir ke halaman berikutnya. */
+  .doc-sheet .mt-5 { margin-top: 14px; }
+  .doc-sheet .mt-4 { margin-top: 12px; }
+  .rab-items td, .invoice-items td, .receipt-items td {
+    padding-top: 7px; padding-bottom: 7px;
+  }
+  .doc-terms { padding-top: 10px; padding-bottom: 10px; }
 }
 
 /* Animasi grafik laporan */
