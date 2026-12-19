@@ -13,12 +13,13 @@ import { formatDateTimeId } from "../lib/utils";
  * melihat dokumen tidak perlu PIN.
  */
 export function SignInfo({
-  kind, id, pin, signedName, signedAt, signIp, lockedUntil,
+  kind, id, pin, signedName, signedCompanyName, signedAt, signIp, lockedUntil,
 }: {
   kind: "invoice" | "rab" | "receipt";
   id: string;
   pin?: string | null;
   signedName?: string | null;
+  signedCompanyName?: string | null;
   signedAt?: string | null;
   signIp?: string | null;
   lockedUntil?: string | null;
@@ -36,7 +37,7 @@ export function SignInfo({
           <PenLine className="h-4 w-4 shrink-0" /> Sudah ditandatangani pelanggan
         </p>
         <p className="mt-1">
-          {signedName || "-"} · {formatDateTimeId(signedAt)}
+          {signedName || "-"}{signedCompanyName ? ` — ${signedCompanyName}` : ""} · {formatDateTimeId(signedAt)}
           {signIp ? ` · IP ${signIp}` : ""}
         </p>
         <p className="mt-0.5 text-xs opacity-80">

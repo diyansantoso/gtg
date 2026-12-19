@@ -10,6 +10,7 @@ import { Shell } from "../../components/Shell";
 import { Btn, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { AreaChart, DonutChart, RankBars, type AreaPoint } from "../../components/charts";
 import { invoiceSummary, useStore } from "../../lib/store";
+import { clientDisplayName } from "../../lib/client";
 import {
   BULAN_SINGKAT, addDaysISO, cx, deriveStatus, downloadCsv, formatDateId, formatRp, formatRpSingkat,
   invoiceNoLabel, invoiceTotal, todayISO,
@@ -399,7 +400,7 @@ export default function LaporanPage() {
   const today = todayISO();
   const [periode, setPeriode] = useState<Periode>("harian");
   const [metrik, setMetrik] = useState<Metrik>("pendapatan");
-  const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "Tanpa nama";
+  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "Tanpa nama");
 
   /* ---------- Indeks data ---------- */
   const itemsByInvoice = useMemo(() => {

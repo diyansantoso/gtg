@@ -79,7 +79,7 @@ export function profileApprovalStatus(p: Pick<Profile, "approval_status" | "is_a
 export function isProfileApproved(p: Pick<Profile, "approval_status" | "is_active">): boolean {
   return p.approval_status === "aktif" && p.is_active === true;
 }
-export interface Client { id: string; created_by?: string | null; /** Dibagikan ke semua teknisi (bawaan true). undefined = kolom belum ada (SQL berbagi belum dijalankan) -> dianggap dibagikan. */ shared_with_technicians?: boolean; name: string; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
+export interface Client { id: string; created_by?: string | null; /** Dibagikan ke semua teknisi (bawaan true). undefined = kolom belum ada (SQL berbagi belum dijalankan) -> dianggap dibagikan. */ shared_with_technicians?: boolean; /** Nama orang yang menandatangani (wajib). */ name: string; /** Nama perusahaan / tempat, opsional. undefined = kolom belum ada sebelum SQL dijalankan. */ company_name?: string | null; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
 export interface Product { id: string; created_by?: string | null; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */
@@ -87,7 +87,7 @@ export interface WorkRecord { id: string; work_date: string; client_id: string |
 export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (kolom opsional: database
    * lama sebelum SQL tanda-tangan-pin dijalankan belum punya kolom ini). */
-  sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
+  sign_pin?: string | null; signed_name?: string | null; /** Perusahaan/tempat dibekukan saat tanda tangan. */ signed_company_name?: string | null; signed_at?: string | null;
   signature_data?: string | null; sign_ip?: string | null;
   sign_attempts?: number; sign_locked_until?: string | null; }
 export interface InvoiceItem { id: string; invoice_id: string; product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit_price: number; subtotal: number; created_at?: string; }
@@ -115,7 +115,7 @@ export interface RabDocument {
   invoice_id: string | null; created_by: string | null;
   created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (lihat Invoice). */
-  sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
+  sign_pin?: string | null; signed_name?: string | null; /** Perusahaan/tempat dibekukan saat tanda tangan. */ signed_company_name?: string | null; signed_at?: string | null;
   signature_data?: string | null; sign_ip?: string | null;
   sign_attempts?: number; sign_locked_until?: string | null;
 }
@@ -135,12 +135,12 @@ export interface Receipt {
   share_token: string; share_enabled: boolean; notes: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik penyerah + PIN (lihat Invoice). */
-  sign_pin?: string | null; signed_name?: string | null; signed_at?: string | null;
+  sign_pin?: string | null; signed_name?: string | null; /** Perusahaan/tempat dibekukan saat tanda tangan. */ signed_company_name?: string | null; signed_at?: string | null;
   signature_data?: string | null; sign_ip?: string | null;
   sign_attempts?: number; sign_locked_until?: string | null;
 }
 /** Tanda tangan elektronik pelanggan yang tampil di dokumen. */
-export interface DocumentSignature { name: string; at: string; data: string; }
+export interface DocumentSignature { name: string; companyName?: string | null; at: string; data: string; }
 export interface RabItem {
   id: string; rab_id: string; product_id: string | null;
   group_name: RabGroup;

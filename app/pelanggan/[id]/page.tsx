@@ -10,6 +10,7 @@ import type { Client } from "../../../lib/types";
 import { invoiceSummary, useStore } from "../../../lib/store";
 import { ClientSharingBadge, ClientSharingField } from "../../../components/ClientSharingField";
 import { formatDateId, formatRp, invoiceNoLabel, waNumber } from "../../../lib/utils";
+import { clientCompanyName, clientDisplayName, findClientDuplicate } from "../../../lib/client";
 
 export default function PelangganDetailPage() {
   const { db, user, saveClient, deleteClient } = useStore();
@@ -36,7 +37,13 @@ export default function PelangganDetailPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!editing?.name) return;
+    if (!editing?.name?.trim()) return;
+    const duplicate = findClientDuplicate(db.clients, {
+      name: editing.name, company_name: editing.company_name, whatsapp: editing.whatsapp,
+    }, editing.id);
+    if (duplicate && !confirm(
+      `Pelanggan "${clientDisplayName(duplicate.client)}" sudah ada${duplicate.reason === "whatsapp" ? " dengan nomor WhatsApp yang sama" : ""}. Tetap simpan perubahan pelanggan ini?`
+    )) return;
     setBusy(true); setError("");
     const res = await saveClient(editing as Partial<Client> & { name: string });
     setBusy(false);
@@ -45,7 +52,7 @@ export default function PelangganDetailPage() {
   }
 
   async function remove() {
-    if (!confirm(`Hapus pelanggan "${client!.name}" permanen? Pelanggan yang masih punya riwayat pekerjaan/invoice/RAB/tanda terima tidak bisa dihapus agar dokumen lama tetap utuh — untuk itu gunakan Nonaktifkan di menu Pelanggan.`)) return;
+    if (!confirm(`Hapus pelanggan "${clientDisplayName(client!)}" permanen? Pelanggan yang masih punya riwayat pekerjaan/invoice/RAB/tanda terima tidak bisa dihapus agar dokumen lama tetap utuh — untuk itu gunakan Nonaktifkan di menu Pelanggan.`)) return;
     setError("");
     const res = await deleteClient(client!.id);
     if (res.ok) router.push("/pelanggan");
@@ -54,7 +61,7 @@ export default function PelangganDetailPage() {
 
   return (
     <Shell>
-      <PageTitle title={client.name} subtitle={`${client.whatsapp || "-"}${client.address ? ` · ${client.address}` : ""}`}
+      <PageTitle title={client.name} subtitle={`${clientCompanyName(client) ? `${clientCompanyName(client)} · ` : ""}${client.whatsapp || "-"}${client.address ? ` · ${client.address}` : ""}`}
         action={(
           <div className="flex flex-wrap gap-2">
             {client.whatsapp && (
@@ -126,7 +133,8 @@ export default function PelangganDetailPage() {
       {editing && (
         <Modal title="Edit Pelanggan" onClose={() => setEditing(null)}>
           <form onSubmit={submit} className="space-y-4">
-            <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
+            <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} placeholder="Nama orang yang menandatangani" /></Field>
+            <Field label="Nama perusahaan / tempat (opsional)"><input value={editing.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value || null })} className={inputCls} placeholder="cth. Villa K Berawa" /></Field>
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
             <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>

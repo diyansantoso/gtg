@@ -10,6 +10,7 @@ import { InvoicePreview, toViewData } from "../../../../components/InvoicePrevie
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
 import { SignInfo } from "../../../../components/SignInfo";
 import { invoiceSummary, useStore } from "../../../../lib/store";
+import { clientDisplayName } from "../../../../lib/client";
 import { PAYMENT_METHODS } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO, waNumber } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
@@ -45,8 +46,8 @@ export default function NotaDetailPage() {
   const client = db.clients.find((c) => c.id === inv.client_id) || null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/invoice/${inv.share_token}` : `/invoice/${inv.share_token}`;
   const waText = encodeURIComponent((sum.status === "lunas"
-    ? `Halo ${client?.name || ""}, pembayaran invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} sudah kami terima. Terima kasih.\n\nLihat invoice: ${shareUrl}`
-    : `Halo ${client?.name || ""}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)}${inv.due_date ? `, jatuh tempo ${formatDateId(inv.due_date)}` : ""}.\n\nLihat invoice: ${shareUrl}`) +
+    ? `Halo ${client?.name || "Bapak/Ibu"}, pembayaran invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} sudah kami terima. Terima kasih.\n\nLihat invoice: ${shareUrl}`
+    : `Halo ${client?.name || "Bapak/Ibu"}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)}${inv.due_date ? `, jatuh tempo ${formatDateId(inv.due_date)}` : ""}.\n\nLihat invoice: ${shareUrl}`) +
     (inv.sign_pin && !inv.signed_at
       ? `\n\nUntuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: ${inv.sign_pin}`
       : "") +
@@ -63,7 +64,7 @@ export default function NotaDetailPage() {
 
   return (
     <Shell>
-      <PageTitle title={`Invoice ${invoiceNoLabel(inv.no)}`} subtitle={`${client?.name || "-"} · ${formatDateId(inv.issue_date)}`}
+      <PageTitle title={`Invoice ${invoiceNoLabel(inv.no)}`} subtitle={`${clientDisplayName(client)} · ${formatDateId(inv.issue_date)}`}
         action={<StatusBadge status={sum.status} />} />
       {editedNotice && (
         <p className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200 print:hidden" role="status">
@@ -98,7 +99,7 @@ export default function NotaDetailPage() {
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
               <SignInfo kind="invoice" id={inv.id} pin={inv.sign_pin}
-                signedName={inv.signed_name} signedAt={inv.signed_at}
+                signedName={inv.signed_name} signedCompanyName={inv.signed_company_name} signedAt={inv.signed_at}
                 signIp={inv.sign_ip} lockedUntil={inv.sign_locked_until} />
               <div className="flex flex-wrap gap-2">
                 {inv.share_enabled ? (

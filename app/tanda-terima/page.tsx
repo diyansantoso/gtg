@@ -7,6 +7,7 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, FilterBar, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
+import { clientDisplayName } from "../../lib/client";
 import { RECEIPT_STATUS_OPTIONS, type Receipt } from "../../lib/types";
 import { nextReceiptStatus, receiptWaHref } from "../../lib/receipt-flow";
 import { cx, formatDateId, receiptNoLabel } from "../../lib/utils";
@@ -18,7 +19,7 @@ export default function TandaTerimaPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("tanda-terima");
-  const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
+  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
   const rows = useMemo(() => db.receipts.filter((r) => {
     if (status && r.status !== status) return false;
     const q = search.trim().toLowerCase();

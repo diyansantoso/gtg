@@ -5,6 +5,7 @@ import { UserPlus } from "lucide-react";
 import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { useStore } from "../lib/store";
 import { ClientSharingField } from "./ClientSharingField";
+import { clientDisplayName, findClientDuplicate } from "../lib/client";
 
 /**
  * Pemilih pelanggan bersama untuk formulir invoice & catatan pekerjaan.
@@ -16,6 +17,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const { db, user, saveClient } = useStore();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
@@ -24,6 +26,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const [busy, setBusy] = useState(false);
   // Pelanggan lama dengan nama sama persis (peringatan duplikat).
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
+  const [duplicateReason, setDuplicateReason] = useState<"identity" | "whatsapp">("identity");
 
   // Teknisi memilih pelanggan buatannya sendiri + yang dibagikan
   // admin (bawaan dibagikan); yang hanya admin tidak tampil.
@@ -33,7 +36,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const duplicate = duplicateId ? ownClients.find((c) => c.id === duplicateId) : undefined;
 
   function openForm() {
-    setName(""); setWhatsapp(""); setAddress(""); setNotes(""); setShared(true);
+    setName(""); setCompanyName(""); setWhatsapp(""); setAddress(""); setNotes(""); setShared(true);
     setError(""); setDuplicateId(null);
     setOpen(true);
   }
@@ -42,18 +45,20 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
     const cleanName = name.trim();
     if (!cleanName) { setError("Nama pelanggan wajib diisi."); return; }
     if (!force) {
-      const existing = ownClients.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
-      if (existing) { setDuplicateId(existing.id); setError(""); return; }
+      const found = findClientDuplicate(ownClients, { name: cleanName, company_name: companyName, whatsapp });
+      if (found) { setDuplicateId(found.client.id); setDuplicateReason(found.reason); setError(""); return; }
     }
     // Konfirmasi pilihan berbagi saat pelanggan baru dibuat.
     const isAdmin = user?.role === "admin";
+    const displayName = clientDisplayName({ name: cleanName, company_name: companyName });
     if (!confirm(shared
-      ? `Pelanggan baru "${cleanName}" akan DIBAGIKAN ke semua teknisi. Lanjutkan?`
-      : `Pelanggan baru "${cleanName}" hanya untuk ${isAdmin ? "admin" : "kamu"}, teknisi lain tidak melihatnya. Lanjutkan?`)) return;
+      ? `Pelanggan baru "${displayName}" akan DIBAGIKAN ke semua teknisi. Lanjutkan?`
+      : `Pelanggan baru "${displayName}" hanya untuk ${isAdmin ? "admin" : "kamu"}, teknisi lain tidak melihatnya. Lanjutkan?`)) return;
     setBusy(true); setError("");
     const res = await saveClient({
       shared_with_technicians: shared,
       name: cleanName,
+      company_name: companyName.trim() || null,
       whatsapp: whatsapp.trim() || null,
       address: address.trim() || null,
       notes: notes.trim() || null,
@@ -78,7 +83,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
           {value && !options.some((c) => c.id === value) && (
             <option value={value}>— Pelanggan pada dokumen ini —</option>
           )}
-          {options.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : " (nonaktif)"}</option>)}
+          {options.map((c) => <option key={c.id} value={c.id}>{clientDisplayName(c)}{c.is_active ? "" : " (nonaktif)"}</option>)}
         </select>
         <Btn variant="outline" onClick={openForm} className="shrink-0 whitespace-nowrap px-3">
           <UserPlus className="h-4 w-4 text-brand" /> Pelanggan Baru
@@ -88,11 +93,14 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
       {open && (
         <Modal title="Tambah Pelanggan Baru" onClose={() => setOpen(false)}>
           <div className="space-y-4" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") { e.preventDefault(); void save(); } }}>
-            <Field label="Nama pelanggan *">
+            <Field label="Nama pelanggan">
               <input autoFocus value={name} onChange={(e) => { setName(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. Pak Made Wirawan" />
             </Field>
+            <Field label="Nama perusahaan / tempat (opsional)">
+              <input value={companyName} onChange={(e) => { setCompanyName(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. Villa K Berawa" />
+            </Field>
             <Field label="WhatsApp" optional>
-              <input inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={inputCls} placeholder="cth. 081234567890" />
+              <input inputMode="tel" value={whatsapp} onChange={(e) => { setWhatsapp(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. 081234567890" />
             </Field>
             <Field label="Alamat" optional>
               <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} placeholder="Alamat pelanggan" />
@@ -105,7 +113,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
 
             {duplicate && (
               <div className="space-y-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
-                <p>Pelanggan bernama <b>“{duplicate.name}”</b> sudah ada{duplicate.is_active ? "" : " (status nonaktif)"}. Pakai yang sudah ada, atau tetap simpan sebagai pelanggan baru?</p>
+                <p>Pelanggan <b>“{clientDisplayName(duplicate)}”</b> sudah ada{duplicate.is_active ? "" : " (status nonaktif)"}{duplicateReason === "whatsapp" ? " dengan nomor WhatsApp yang sama" : ""}. Pakai yang sudah ada, atau tetap simpan sebagai pelanggan baru?</p>
                 <div className="flex flex-wrap gap-2">
                   <Btn variant="navy" onClick={useExisting} className="px-3 py-2">Pakai yang Sudah Ada</Btn>
                   <Btn variant="outline" disabled={busy} onClick={() => void save(true)} className="px-3 py-2">{busy ? "Menyimpan…" : "Tetap Simpan Baru"}</Btn>

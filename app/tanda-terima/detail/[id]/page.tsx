@@ -14,6 +14,7 @@ import { SignInfo } from "../../../../components/SignInfo";
 import { useStore } from "../../../../lib/store";
 import { RECEIPT_STATUS_OPTIONS } from "../../../../lib/types";
 import { receiptNoLabel } from "../../../../lib/utils";
+import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
 
 export default function TandaTerimaDetailPage() {
   const { db, user, deleteReceipt, setReceiptStatus, setReceiptShare } = useStore();
@@ -49,7 +50,7 @@ export default function TandaTerimaDetailPage() {
   return (
     <Shell>
       <PageTitle title={`Tanda Terima ${receiptNoLabel(receipt.no)}`}
-        subtitle={`${receipt.item_name} · ${client?.name || "-"}`}
+        subtitle={`${receipt.item_name} · ${clientDisplayName(client)}`}
         action={<StatusBadge status={receipt.status} />} />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
@@ -67,9 +68,9 @@ export default function TandaTerimaDetailPage() {
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
             statusHistory: receiptHistoryForDisplay(receipt),
             estimateHistory: normalizeEstimateHistory(receipt.estimate_history),
-            clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             signature: receipt.signed_at && receipt.signature_data
-              ? { name: receipt.signed_name || client?.name || "-", at: receipt.signed_at, data: receipt.signature_data }
+              ? { name: receipt.signed_name || client?.name || "-", companyName: receipt.signed_company_name ?? null, at: receipt.signed_at, data: receipt.signature_data }
               : null,
           }} />
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">
@@ -92,7 +93,7 @@ export default function TandaTerimaDetailPage() {
                 <MessageCircle className="h-5 w-5" /> Kirim WA: {statusLabel}
               </a>
               <SignInfo kind="receipt" id={receipt.id} pin={receipt.sign_pin}
-                signedName={receipt.signed_name} signedAt={receipt.signed_at}
+                signedName={receipt.signed_name} signedCompanyName={receipt.signed_company_name} signedAt={receipt.signed_at}
                 signIp={receipt.sign_ip} lockedUntil={receipt.sign_locked_until} />
               <div className="flex flex-wrap gap-2">
                 {receipt.share_enabled ? (

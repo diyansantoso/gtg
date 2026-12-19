@@ -29,6 +29,7 @@ export interface RabViewData {
   dpAmount: number;
   notes: string | null;
   clientName: string;
+  clientCompanyName?: string | null;
   clientAddress?: string | null;
   clientWhatsapp?: string | null;
   items: RabViewItem[];
@@ -147,7 +148,8 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         </div>
                         <div className="min-w-[200px] text-sm">
                           <p className="text-slate-500">Kepada Yth.</p>
-                          <p className="font-bold text-navy-700">{data.clientName}</p>
+                          <p className="break-words font-bold text-navy-700">{data.clientName}</p>
+                          {data.clientCompanyName && <p className="break-words text-sm font-semibold text-slate-600">{data.clientCompanyName}</p>}
                           <ClientWhatsapp number={data.clientWhatsapp} />
                           <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>
                         </div>
@@ -280,7 +282,8 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                                 className="max-h-[76px] max-w-[210px] object-contain" />
                             )}
                           </div>
-                          <p className="font-extrabold underline underline-offset-[3px] text-navy-700">( {data.signature?.name || data.clientName} )</p>
+                          <p className="break-words font-extrabold underline underline-offset-[3px] text-navy-700">{data.signature?.name || data.clientName}</p>
+                          {(data.signature ? data.signature.companyName : data.clientCompanyName) && <p className="mt-0.5 break-words text-xs font-semibold text-slate-600">{data.signature ? data.signature.companyName : data.clientCompanyName}</p>}
                           <p className="mt-0.5 text-xs text-slate-500">
                             {data.signature
                               ? `Ditandatangani elektronik ${formatDateTimeId(data.signature.at)}`

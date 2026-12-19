@@ -64,6 +64,7 @@ export default function NotaEditPage() {
             product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty ?? null,
             qty: i.qty, unit_price: i.unit_price,
           })),
+          signature: inv.signed_at ? { name: inv.signed_name || "", companyName: inv.signed_company_name ?? null, at: inv.signed_at, data: inv.signature_data || "" } : null,
         }}
         previewNo={inv.no}
         paidAmount={sum.paid}

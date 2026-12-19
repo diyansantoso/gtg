@@ -9,6 +9,7 @@ import { Btn } from "../../../components/ui";
 import { kopTagline } from "../../../components/Brand";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
+import { documentClientCompanyName } from "../../../lib/client";
 import type { DocumentSignature, Settings } from "../../../lib/types";
 
 /** Halaman RAB publik — tanpa login, hanya membaca satu RAB via token. */
@@ -36,13 +37,13 @@ export default function RabPublikPage() {
         if (!cancelled) {
           setSettings(db.settings);
           if (rab.signed_at && rab.signature_data) {
-            setSignature({ name: rab.signed_name || client?.name || "-", at: rab.signed_at, data: rab.signature_data });
+            setSignature({ name: rab.signed_name || client?.name || "-", companyName: rab.signed_company_name ?? null, at: rab.signed_at, data: rab.signature_data });
           }
           setSignAvailable(Boolean(rab.sign_pin) && !rab.signed_at && rab.status !== "batal");
           setData({
             no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
-            clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(rab, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items: (db.rabItems || []).filter((i) => i.rab_id === rab.id),
           });
           setState("ok");
@@ -58,7 +59,7 @@ export default function RabPublikPage() {
       const s = (r.settings || {}) as Settings;
       setSettings({ ...DEFAULT_SETTINGS, ...s });
       if (r.signed_at && r.signature_data) {
-        setSignature({ name: String(r.signed_name || r.client_name || "-"), at: String(r.signed_at), data: String(r.signature_data) });
+        setSignature({ name: String(r.signed_name || r.client_name || "-"), companyName: (r.signed_company_name as string) || null, at: String(r.signed_at), data: String(r.signature_data) });
       }
       setSignAvailable(r.sign_available === true);
       setData({
@@ -67,6 +68,7 @@ export default function RabPublikPage() {
         discount: Number(r.discount || 0), taxPercent: Number(r.tax_percent || 0),
         dpAmount: Number(r.dp_amount || 0), notes: (r.notes as string) || null,
         clientName: String(r.client_name || "-"),
+        clientCompanyName: (r.client_company_name as string) || null,
         clientAddress: (r.client_address as string) || null,
         clientWhatsapp: (r.client_whatsapp as string) || null,
         items: (r.items as RabViewData["items"]) || [],

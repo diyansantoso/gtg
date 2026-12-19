@@ -7,6 +7,7 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { invoiceSummary, useStore } from "../../lib/store";
+import { clientDisplayName } from "../../lib/client";
 import type { Invoice } from "../../lib/types";
 import { cx, formatDateId, formatRp, invoiceNoLabel } from "../../lib/utils";
 
@@ -17,7 +18,7 @@ export default function NotaPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("invoice");
-  const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
+  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
   const rows = useMemo<Row[]>(() => db.invoices
     .map((inv) => ({ inv, sum: invoiceSummary(db, inv) }))
     .filter(({ inv, sum }) => {

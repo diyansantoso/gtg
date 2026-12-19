@@ -5,6 +5,7 @@ import { AlertTriangle, Briefcase, CalendarClock, CalendarDays, Clock3, FileText
 import { Shell } from "../components/Shell";
 import { Card, CardBody, CardHeader, Empty, PageTitle, StatusBadge } from "../components/ui";
 import { invoiceSummary, useStore } from "../lib/store";
+import { clientDisplayName } from "../lib/client";
 import { addDaysISO, dayNameId, formatDateId, formatDurationMinutes, formatRp, invoiceNoLabel, todayISO } from "../lib/utils";
 
 export default function DashboardPage() {
@@ -18,7 +19,7 @@ export default function DashboardPage() {
     .map((inv) => ({ inv, sum: invoiceSummary(db, inv) }))
     .filter(({ sum }) => sum.status === "belum_lunas" || sum.status === "dp");
   const unpaidTotal = unpaid.reduce((s, x) => s + x.sum.remaining, 0);
-  const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
+  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
   const tomorrow = addDaysISO(today, 1);
   const next7End = addDaysISO(today, 7);
   const upcomingSchedules = db.schedules

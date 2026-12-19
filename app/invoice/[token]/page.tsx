@@ -8,6 +8,7 @@ import { SignPad } from "../../../components/SignPad";
 import { Btn } from "../../../components/ui";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
+import { documentClientCompanyName } from "../../../lib/client";
 import type { DocumentSignature, Settings } from "../../../lib/types";
 import { deriveStatus, invoiceTotal, paidTotal } from "../../../lib/utils";
 
@@ -41,13 +42,13 @@ export default function NotaPublikPage() {
         if (!cancelled) {
           setSettings(db.settings);
           if (inv.signed_at && inv.signature_data) {
-            setSignature({ name: inv.signed_name || client?.name || "-", at: inv.signed_at, data: inv.signature_data });
+            setSignature({ name: inv.signed_name || client?.name || "-", companyName: inv.signed_company_name ?? null, at: inv.signed_at, data: inv.signature_data });
           }
           setSignAvailable(Boolean(inv.sign_pin) && !inv.signed_at && inv.status !== "batal");
           setData({
             no: inv.no, issueDate: inv.issue_date, dueDate: inv.due_date, discount: inv.discount,
             status: deriveStatus(inv, items, payments), notes: inv.notes,
-            clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(inv, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items, total, paid, remaining: Math.max(total - paid, 0),
           });
           setState("ok");
@@ -63,7 +64,7 @@ export default function NotaPublikPage() {
       const s = (r.settings || {}) as Settings;
       setSettings({ ...DEFAULT_SETTINGS, ...s });
       if (r.signed_at && r.signature_data) {
-        setSignature({ name: String(r.signed_name || r.client_name || "-"), at: String(r.signed_at), data: String(r.signature_data) });
+        setSignature({ name: String(r.signed_name || r.client_name || "-"), companyName: (r.signed_company_name as string) || null, at: String(r.signed_at), data: String(r.signature_data) });
       }
       // RPC lama (SQL tanda tangan belum dijalankan) tidak punya
       // sign_available: tombol tanda tangan disembunyikan, dokumen
@@ -73,6 +74,7 @@ export default function NotaPublikPage() {
         no: Number(r.no), issueDate: String(r.issue_date), dueDate: (r.due_date as string) || null,
         discount: Number(r.discount || 0), status: String(r.status), notes: (r.notes as string) || null,
         clientName: String(r.client_name || "-"),
+        clientCompanyName: (r.client_company_name as string) || null,
         clientAddress: (r.client_address as string) || null,
         clientWhatsapp: (r.client_whatsapp as string) || null,
         items: (r.items as InvoiceViewData["items"]) || [],

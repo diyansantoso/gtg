@@ -31,6 +31,7 @@ export default function TandaTerimaEditPage() {
           complaint: receipt.complaint || "", purpose: receipt.purpose || "",
           receivedDate: receipt.received_date, estimatedDone: receipt.estimated_done || "",
           photoData: receipt.photo_data ?? null, status: receipt.status, notes: receipt.notes || "",
+          signature: receipt.signed_at ? { name: receipt.signed_name || "", companyName: receipt.signed_company_name ?? null, at: receipt.signed_at, data: receipt.signature_data || "" } : null,
         }}
         onSubmit={async (values) => {
           const res = await saveReceipt({ ...values, id });

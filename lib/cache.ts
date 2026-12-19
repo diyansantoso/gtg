@@ -31,6 +31,7 @@ function sanitize(db: DB): DB {
     ...row,
     sign_pin: null,
     signed_name: null,
+    signed_company_name: null,
     signed_at: null,
     signature_data: null,
     sign_ip: null,

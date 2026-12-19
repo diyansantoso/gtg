@@ -8,7 +8,7 @@ import { seedDB } from "../lib/demo";
 import type { DocumentSignature } from "../lib/types";
 import { formatDateTimeId } from "../lib/utils";
 
-type SignResult = { ok: boolean; message?: string; signed_name?: string; signed_at?: string };
+type SignResult = { ok: boolean; message?: string; signed_name?: string; signed_company_name?: string | null; signed_at?: string };
 
 /**
  * Tanda tangan elektronik pelanggan di halaman publik invoice/RAB.
@@ -143,11 +143,12 @@ export function SignPad({
     doc.sign_locked_until = null;
     if (!doSign) { save(); return { ok: true }; }
     doc.signed_name = name.trim();
+    doc.signed_company_name = db.clients.find((c) => c.id === doc.client_id)?.company_name?.trim() || null;
     doc.signed_at = new Date().toISOString();
     doc.signature_data = signatureData || null;
     if (kind === "rab") (doc as { status: string }).status = "disetujui";
     save();
-    return { ok: true, signed_name: doc.signed_name, signed_at: doc.signed_at };
+    return { ok: true, signed_name: doc.signed_name, signed_company_name: doc.signed_company_name, signed_at: doc.signed_at };
   }
 
   async function rpcAttempt(doSign: boolean, signatureData?: string): Promise<SignResult> {
@@ -195,6 +196,7 @@ export function SignPad({
     }
     onSigned({
       name: res.signed_name || name.trim(),
+      companyName: res.signed_company_name ?? null,
       at: res.signed_at || new Date().toISOString(),
       data: signatureData,
     });
@@ -206,7 +208,7 @@ export function SignPad({
       <div className="mx-auto mt-4 flex max-w-3xl items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 print:hidden">
         <Check className="h-5 w-5 shrink-0 text-emerald-600" />
         <p>
-          Sudah ditandatangani oleh <strong>{signature.name}</strong> pada{" "}
+          Sudah ditandatangani oleh <strong>{signature.name}{signature.companyName ? ` — ${signature.companyName}` : ""}</strong> pada{" "}
           {formatDateTimeId(signature.at)}. Tanda tangan tampil di dokumen dan terkunci.
         </p>
       </div>

@@ -46,10 +46,10 @@ export function seedDB(): DB {
   const t = todayISO();
   const now = new Date().toISOString();
   const clients: Client[] = [
-    { id: "c-oxo", created_by: "demo-admin", shared_with_technicians: true, name: "Office & Facility OXO", whatsapp: "081200000001", address: "Beraban, Kediri, Tabanan, Bali 82121", notes: "Pelanggan kantor (data contoh)", is_active: true, created_at: now },
-    { id: "c-budi", created_by: "demo-admin", shared_with_technicians: true, name: "Budi Santoso (contoh)", whatsapp: "081200000002", address: "Denpasar", notes: null, is_active: true, created_at: now },
-    { id: "c-villa", created_by: "demo-admin", shared_with_technicians: true, name: "Villa Contoh Canggu", whatsapp: "081200000003", address: "Canggu, Badung", notes: "Pengecekan CCTV berkala", is_active: true, created_at: now },
-    { id: "c-ayu", created_by: "demo-admin", shared_with_technicians: false, name: "Ayu Lestari (contoh)", whatsapp: "081200000004", address: "Kerobokan, Badung", notes: null, is_active: true, created_at: now },
+    { id: "c-oxo", created_by: "demo-admin", shared_with_technicians: true, name: "Pengelola Contoh", company_name: "Office & Facility OXO (contoh)", whatsapp: "081200000001", address: "Beraban, Kediri, Tabanan, Bali 82121", notes: "Pelanggan kantor (data contoh)", is_active: true, created_at: now },
+    { id: "c-budi", created_by: "demo-admin", shared_with_technicians: true, name: "Budi Santoso (contoh)", company_name: null, whatsapp: "081200000002", address: "Denpasar", notes: null, is_active: true, created_at: now },
+    { id: "c-villa", created_by: "demo-admin", shared_with_technicians: true, name: "Pengelola Villa Contoh", company_name: "Villa Contoh Canggu", whatsapp: "081200000003", address: "Canggu, Badung", notes: "Pengecekan CCTV berkala", is_active: true, created_at: now },
+    { id: "c-ayu", created_by: "demo-admin", shared_with_technicians: false, name: "Ayu Lestari (contoh)", company_name: null, whatsapp: "081200000004", address: "Kerobokan, Badung", notes: null, is_active: true, created_at: now },
   ];
   const prod = (id: string, name: string, sku: string, category: string, sell: number, cost: number, unit: string, track: boolean, stock: number, min: number, desc: string, warranty: string | null = null): Product =>
     ({ id, created_by: "demo-admin", name, sku, category, sell_price: sell, cost_price: cost, unit, track_stock: track, stock, min_stock: min, description: desc, warranty, is_active: true, created_at: now });

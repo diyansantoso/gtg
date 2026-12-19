@@ -31,6 +31,7 @@ export default function RabEditPage() {
             product_id: i.product_id, group_name: i.group_name, description: i.description,
             detail: i.detail, warranty: i.warranty ?? null, volume: i.volume, unit: i.unit, unit_price: i.unit_price,
           })),
+          signature: rab.signed_at ? { name: rab.signed_name || "", companyName: rab.signed_company_name ?? null, at: rab.signed_at, data: rab.signature_data || "" } : null,
         }}
         onSubmit={async (values) => {
           const res = await saveRab({ ...values, id });

@@ -42,6 +42,10 @@ end $$;
 alter table public.clients
   add column if not exists is_active boolean not null default true;
 
+-- Nama perusahaan / tempat pelanggan (opsional; name = nama orang).
+alter table public.clients
+  add column if not exists company_name text;
+
 -- ---------- Nomor invoice berurutan (lanjut dari INV/00090) ----------
 create sequence if not exists public.invoice_no_seq start with 91;
 
@@ -750,6 +754,7 @@ update public.app_settings set value = 'G'
 -- ---------- Kolom tanda tangan + PIN ----------
 alter table public.invoices add column if not exists sign_pin text;
 alter table public.invoices add column if not exists signed_name text;
+alter table public.invoices add column if not exists signed_company_name text;
 alter table public.invoices add column if not exists signed_at timestamptz;
 alter table public.invoices add column if not exists signature_data text;
 alter table public.invoices add column if not exists sign_ip text;
@@ -758,6 +763,7 @@ alter table public.invoices add column if not exists sign_locked_until timestamp
 
 alter table public.rabs add column if not exists sign_pin text;
 alter table public.rabs add column if not exists signed_name text;
+alter table public.rabs add column if not exists signed_company_name text;
 alter table public.rabs add column if not exists signed_at timestamptz;
 alter table public.rabs add column if not exists signature_data text;
 alter table public.rabs add column if not exists sign_ip text;
@@ -1158,6 +1164,7 @@ alter table public.receipts add column if not exists photo_data text;
 alter table public.receipts add column if not exists notes text;
 alter table public.receipts add column if not exists sign_pin text;
 alter table public.receipts add column if not exists signed_name text;
+alter table public.receipts add column if not exists signed_company_name text;
 alter table public.receipts add column if not exists signed_at timestamptz;
 alter table public.receipts add column if not exists signature_data text;
 alter table public.receipts add column if not exists sign_ip text;
@@ -1250,6 +1257,8 @@ create or replace function public._sign_attempt(
 returns jsonb as $$
 declare
   v_id uuid;
+  v_client_id uuid;
+  v_signed_company_name text;
   v_pin text;
   v_status text;
   v_signed_at timestamptz;
@@ -1265,20 +1274,20 @@ begin
   end if;
 
   if p_kind = 'invoice' then
-    select id, sign_pin, status, signed_at, sign_attempts, sign_locked_until
-      into v_id, v_pin, v_status, v_signed_at, v_attempts, v_locked_until
+    select id, client_id, sign_pin, status, signed_at, sign_attempts, sign_locked_until
+      into v_id, v_client_id, v_pin, v_status, v_signed_at, v_attempts, v_locked_until
       from public.invoices
      where share_token = p_token and share_enabled = true
      for update;
   elsif p_kind = 'rab' then
-    select id, sign_pin, status, signed_at, sign_attempts, sign_locked_until
-      into v_id, v_pin, v_status, v_signed_at, v_attempts, v_locked_until
+    select id, client_id, sign_pin, status, signed_at, sign_attempts, sign_locked_until
+      into v_id, v_client_id, v_pin, v_status, v_signed_at, v_attempts, v_locked_until
       from public.rabs
      where share_token = p_token and share_enabled = true
      for update;
   else
-    select id, sign_pin, status, signed_at, sign_attempts, sign_locked_until
-      into v_id, v_pin, v_status, v_signed_at, v_attempts, v_locked_until
+    select id, client_id, sign_pin, status, signed_at, sign_attempts, sign_locked_until
+      into v_id, v_client_id, v_pin, v_status, v_signed_at, v_attempts, v_locked_until
       from public.receipts
      where share_token = p_token and share_enabled = true
      for update;
@@ -1376,15 +1385,19 @@ begin
     v_ip := null;
   end;
 
+  select nullif(btrim(coalesce(company_name, '')), '')
+    into v_signed_company_name
+    from public.clients where id = v_client_id;
+
   if p_kind = 'invoice' then
     update public.invoices
-       set signed_name = v_name, signed_at = now(),
+       set signed_name = v_name, signed_company_name = v_signed_company_name, signed_at = now(),
            signature_data = p_signature, sign_ip = v_ip,
            sign_attempts = 0, sign_locked_until = null
      where id = v_id and signed_at is null;
   elsif p_kind = 'rab' then
     update public.rabs
-       set signed_name = v_name, signed_at = now(),
+       set signed_name = v_name, signed_company_name = v_signed_company_name, signed_at = now(),
            signature_data = p_signature, sign_ip = v_ip,
            sign_attempts = 0, sign_locked_until = null,
            status = 'disetujui'
@@ -1392,7 +1405,7 @@ begin
   else
     -- Tanda terima: status alur barang tidak berubah oleh tanda tangan.
     update public.receipts
-       set signed_name = v_name, signed_at = now(),
+       set signed_name = v_name, signed_company_name = v_signed_company_name, signed_at = now(),
            signature_data = p_signature, sign_ip = v_ip,
            sign_attempts = 0, sign_locked_until = null
      where id = v_id and signed_at is null;
@@ -1407,7 +1420,7 @@ begin
   end if;
 
   return jsonb_build_object('ok', true,
-    'signed_name', v_name, 'signed_at', v_signed_at);
+    'signed_name', v_name, 'signed_company_name', v_signed_company_name, 'signed_at', v_signed_at);
 end;
 $$ language plpgsql security definer set search_path = public;
 
@@ -1613,6 +1626,7 @@ declare
   v_total numeric;
   v_paid numeric;
   v_client_name text;
+  v_client_company_name text;
   v_client_address text;
   v_client_whatsapp text;
   v_settings jsonb;
@@ -1644,9 +1658,14 @@ begin
   select coalesce(sum(amount), 0) into v_paid
     from public.payments where invoice_id = v_invoice.id;
 
-  select name, address, whatsapp
-    into v_client_name, v_client_address, v_client_whatsapp
+  select name,
+         case when v_invoice.signed_at is not null
+              then v_invoice.signed_company_name
+              else company_name end,
+         address, whatsapp
+    into v_client_name, v_client_company_name, v_client_address, v_client_whatsapp
     from public.clients where id = v_invoice.client_id;
+  v_client_company_name := case when v_invoice.signed_at is not null then v_invoice.signed_company_name else nullif(btrim(coalesce(v_client_company_name, '')), '') end;
 
   select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v_settings
     from public.app_settings
@@ -1670,6 +1689,7 @@ begin
     'status', v_invoice.status,
     'notes', v_invoice.notes,
     'client_name', coalesce(v_client_name, ''),
+    'client_company_name', v_client_company_name,
     'client_address', v_client_address,
     'client_whatsapp', v_client_whatsapp,
     'items', v_items,
@@ -1680,6 +1700,7 @@ begin
     'sign_available', v_invoice.sign_pin is not null
       and v_invoice.signed_at is null and v_invoice.status <> 'batal',
     'signed_name', v_invoice.signed_name,
+    'signed_company_name', v_invoice.signed_company_name,
     'signed_at', v_invoice.signed_at,
     'signature_data', v_invoice.signature_data,
     'settings', v_settings
@@ -1696,6 +1717,7 @@ declare
   v_rab public.rabs%rowtype;
   v_items jsonb;
   v_client_name text;
+  v_client_company_name text;
   v_client_address text;
   v_client_whatsapp text;
   v_settings jsonb;
@@ -1725,9 +1747,14 @@ begin
     from public.rab_items
    where rab_id = v_rab.id;
 
-  select name, address, whatsapp
-    into v_client_name, v_client_address, v_client_whatsapp
+  select name,
+         case when v_rab.signed_at is not null
+              then v_rab.signed_company_name
+              else company_name end,
+         address, whatsapp
+    into v_client_name, v_client_company_name, v_client_address, v_client_whatsapp
     from public.clients where id = v_rab.client_id;
+  v_client_company_name := case when v_rab.signed_at is not null then v_rab.signed_company_name else nullif(btrim(coalesce(v_client_company_name, '')), '') end;
 
   select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v_settings
     from public.app_settings
@@ -1750,12 +1777,14 @@ begin
     'dp_amount', v_rab.dp_amount,
     'notes', v_rab.notes,
     'client_name', coalesce(v_client_name, ''),
+    'client_company_name', v_client_company_name,
     'client_address', v_client_address,
     'client_whatsapp', v_client_whatsapp,
     'items', v_items,
     'sign_available', v_rab.sign_pin is not null
       and v_rab.signed_at is null and v_rab.status <> 'batal',
     'signed_name', v_rab.signed_name,
+    'signed_company_name', v_rab.signed_company_name,
     'signed_at', v_rab.signed_at,
     'signature_data', v_rab.signature_data,
     'settings', v_settings
@@ -1936,6 +1965,7 @@ returns jsonb as $$
 declare
   v_receipt public.receipts%rowtype;
   v_client_name text;
+  v_client_company_name text;
   v_client_address text;
   v_client_whatsapp text;
   v_settings jsonb;
@@ -1949,9 +1979,14 @@ begin
   if not found then
     return null;
   end if;
-  select name, address, whatsapp
-    into v_client_name, v_client_address, v_client_whatsapp
+  select name,
+         case when v_receipt.signed_at is not null
+              then v_receipt.signed_company_name
+              else company_name end,
+         address, whatsapp
+    into v_client_name, v_client_company_name, v_client_address, v_client_whatsapp
     from public.clients where id = v_receipt.client_id;
+  v_client_company_name := case when v_receipt.signed_at is not null then v_receipt.signed_company_name else nullif(btrim(coalesce(v_client_company_name, '')), '') end;
   select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v_settings
     from public.app_settings
    where key in ('business_name','address','whatsapp','phone','email',
@@ -1977,10 +2012,12 @@ begin
     'estimate_history', coalesce(v_receipt.estimate_history, '[]'::jsonb),
     'notes', v_receipt.notes,
     'client_name', coalesce(v_client_name, ''),
+    'client_company_name', v_client_company_name,
     'client_address', v_client_address,
     'client_whatsapp', v_client_whatsapp,
     'sign_available', v_receipt.sign_pin is not null and v_receipt.signed_at is null,
     'signed_name', v_receipt.signed_name,
+    'signed_company_name', v_receipt.signed_company_name,
     'signed_at', v_receipt.signed_at,
     'signature_data', v_receipt.signature_data,
     'settings', v_settings

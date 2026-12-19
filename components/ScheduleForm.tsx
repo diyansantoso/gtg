@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { useStore } from "../lib/store";
+import { clientDisplayName } from "../lib/client";
 import { SCHEDULE_TITLE_SUGGESTIONS, type Schedule } from "../lib/types";
 import { addDaysISO, formatDurationMinutes, todayISO } from "../lib/utils";
 
@@ -64,7 +65,7 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
     });
   }, [db.schedules, form.id, form.scheduled_date, form.start_time, form.duration_minutes]);
 
-  const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "Tanpa pelanggan";
+  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "Tanpa pelanggan");
 
   async function save(force = false) {
     const title = (form.title || "").trim();

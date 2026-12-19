@@ -9,6 +9,7 @@ import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTi
 import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
+import { clientDisplayName } from "../../lib/client";
 import { JOB_TYPES, PAYMENT_METHODS, WORK_STATUS_OPTIONS, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
 
@@ -110,7 +111,7 @@ function PekerjaanInner() {
     });
   }, [params, db.schedules, db.work, schedulesError]);
 
-  const clientName = (id: string | null) => db.clients.find((c) => c.id === id)?.name || "-";
+  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
   const filtered = useMemo(() => db.work.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;

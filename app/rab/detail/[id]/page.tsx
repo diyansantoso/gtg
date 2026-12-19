@@ -12,6 +12,7 @@ import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, waNumber } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
+import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
 
 export default function RabDetailPage() {
   const { db, user, deleteRab, setRabStatus, setRabShare, convertRabToInvoice } = useStore();
@@ -31,7 +32,7 @@ export default function RabDetailPage() {
   const invoice = rab.invoice_id ? db.invoices.find((i) => i.id === rab.invoice_id) : null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/rab/${rab.share_token}` : `/rab/${rab.share_token}`;
   const waText = encodeURIComponent(
-    `Halo ${client?.name || ""}, berikut penawaran RAB ${rabNoLabel(rab.no)} dari GTG Computer untuk ${rab.title} sebesar ${formatRp(sum.total)}` +
+    `Halo ${client?.name || "Bapak/Ibu"}, berikut penawaran RAB ${rabNoLabel(rab.no)} dari GTG Computer untuk ${rab.title} sebesar ${formatRp(sum.total)}` +
     `${rab.valid_until ? `, berlaku s.d. ${formatDateId(rab.valid_until)}` : ""}. Lihat RAB: ${shareUrl}` +
     (rab.sign_pin && !rab.signed_at
       ? `\n\nBila setuju, buka tautan di atas, klik "Setujui & Tanda Tangan", lalu masukkan PIN: ${rab.sign_pin}`
@@ -50,7 +51,7 @@ export default function RabDetailPage() {
 
   return (
     <Shell>
-      <PageTitle title={`RAB ${rabNoLabel(rab.no)}`} subtitle={`${rab.title} · ${client?.name || "-"}`}
+      <PageTitle title={`RAB ${rabNoLabel(rab.no)}`} subtitle={`${rab.title} · ${clientDisplayName(client)}`}
         action={<StatusBadge status={rab.status} />} />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
@@ -64,10 +65,10 @@ export default function RabDetailPage() {
           <RabPreview settings={db.settings} data={{
             no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
-            clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(rab, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items: sum.items,
             signature: rab.signed_at && rab.signature_data
-              ? { name: rab.signed_name || client?.name || "-", at: rab.signed_at, data: rab.signature_data }
+              ? { name: rab.signed_name || client?.name || "-", companyName: rab.signed_company_name ?? null, at: rab.signed_at, data: rab.signature_data }
               : null,
           }} />
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">
@@ -91,7 +92,7 @@ export default function RabDetailPage() {
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
               <SignInfo kind="rab" id={rab.id} pin={rab.sign_pin}
-                signedName={rab.signed_name} signedAt={rab.signed_at}
+                signedName={rab.signed_name} signedCompanyName={rab.signed_company_name} signedAt={rab.signed_at}
                 signIp={rab.sign_ip} lockedUntil={rab.sign_locked_until} />
               <div className="flex flex-wrap gap-2">
                 {rab.share_enabled ? (

@@ -10,6 +10,7 @@ import { ClientSharingBadge, ClientSharingField } from "../../components/ClientS
 import { invoiceSummary, useStore } from "../../lib/store";
 import type { Client } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
+import { clientCompanyName, clientDisplayName, clientSearchText, findClientDuplicate } from "../../lib/client";
 
 type Row = { c: Client; workCount: number; invoiceCount: number; remaining: number };
 
@@ -33,7 +34,7 @@ export default function PelangganPage() {
     .filter((c) => showInactive || c.is_active)
     .filter((c) => {
       const q = search.trim().toLowerCase();
-      return !q || [c.name, c.whatsapp || "", c.address || ""].join(" ").toLowerCase().includes(q);
+      return !q || clientSearchText(c).includes(q);
     })
     .map((c) => {
       const invoices = db.invoices.filter((i) => i.client_id === c.id);
@@ -46,13 +47,20 @@ export default function PelangganPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!editing?.name) return;
+    if (!editing?.name?.trim()) return;
+    const duplicate = findClientDuplicate(db.clients, {
+      name: editing.name, company_name: editing.company_name, whatsapp: editing.whatsapp,
+    }, editing.id);
+    if (duplicate && !confirm(
+      `Pelanggan "${clientDisplayName(duplicate.client)}" sudah ada${duplicate.reason === "whatsapp" ? " dengan nomor WhatsApp yang sama" : ""}. Tetap simpan sebagai pelanggan ${editing.id ? "ini" : "baru"}?`
+    )) return;
     // Konfirmasi pilihan berbagi saat pelanggan baru dibuat.
     if (!editing.id) {
       const shared = editing.shared_with_technicians !== false;
+      const displayName = clientDisplayName({ name: editing.name, company_name: editing.company_name });
       const msg = shared
-        ? `Pelanggan baru "${editing.name}" akan DIBAGIKAN ke semua teknisi. Lanjutkan?`
-        : `Pelanggan baru "${editing.name}" hanya untuk ${isAdmin ? "admin" : "kamu"}, teknisi lain tidak melihatnya. Lanjutkan?`;
+        ? `Pelanggan baru "${displayName}" akan DIBAGIKAN ke semua teknisi. Lanjutkan?`
+        : `Pelanggan baru "${displayName}" hanya untuk ${isAdmin ? "admin" : "kamu"}, teknisi lain tidak melihatnya. Lanjutkan?`;
       if (!confirm(msg)) return;
     }
     setBusy(true); setError("");
@@ -63,7 +71,7 @@ export default function PelangganPage() {
   }
 
   async function remove(c: Client) {
-    if (!confirm(`Hapus pelanggan "${c.name}" permanen? Pelanggan yang masih punya riwayat pekerjaan/invoice/RAB/tanda terima tidak bisa dihapus agar dokumen lama tetap utuh — untuk itu gunakan Nonaktifkan.`)) return;
+    if (!confirm(`Hapus pelanggan "${clientDisplayName(c)}" permanen? Pelanggan yang masih punya riwayat pekerjaan/invoice/RAB/tanda terima tidak bisa dihapus agar dokumen lama tetap utuh — untuk itu gunakan Nonaktifkan.`)) return;
     setError("");
     const res = await deleteClient(c.id);
     if (!res.ok) setError(res.error || "Gagal menghapus pelanggan.");
@@ -94,23 +102,23 @@ export default function PelangganPage() {
   }
   const selectBox = (c: Client) => isAdmin ? (
     <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggleSelect(c.id)}
-      aria-label={`Pilih ${c.name}`} className="h-5 w-5 shrink-0 cursor-pointer accent-sky-600" />
+      aria-label={`Pilih ${clientDisplayName(c)}`} className="h-5 w-5 shrink-0 cursor-pointer accent-sky-600" />
   ) : null;
 
   const actions = (c: Client, compact = false) => !canManage(c) ? (
     <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">Dibagikan admin</span>
   ) : (
     <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} title="Edit"
+      <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${clientDisplayName(c)}`} title="Edit"
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
         <Pencil className="h-3.5 w-3.5" />{!compact && " Edit"}
       </button>
       <button type="button" onClick={() => void saveClient({ ...c, is_active: !c.is_active })}
-        aria-label={`${c.is_active ? "Nonaktifkan" : "Aktifkan"} ${c.name}`} title={c.is_active ? "Nonaktifkan" : "Aktifkan"}
+        aria-label={`${c.is_active ? "Nonaktifkan" : "Aktifkan"} ${clientDisplayName(c)}`} title={c.is_active ? "Nonaktifkan" : "Aktifkan"}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
         {c.is_active ? <><UserX className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><UserCheck className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
       </button>
-      <button type="button" onClick={() => void remove(c)} aria-label={`Hapus ${c.name}`} title="Hapus"
+      <button type="button" onClick={() => void remove(c)} aria-label={`Hapus ${clientDisplayName(c)}`} title="Hapus"
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
         <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
       </button>
@@ -126,6 +134,7 @@ export default function PelangganPage() {
           {!c.is_active && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Nonaktif</span>}
           <ClientSharingBadge shared={c.shared_with_technicians !== false} />
         </p>
+        {clientCompanyName(c) && <p className={cx("mt-0.5 break-words font-semibold text-slate-600 dark:text-slate-300", big ? "text-sm" : "text-xs")}>{clientCompanyName(c)}</p>}
         <p className={cx("mt-0.5 truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
         <p className={cx("text-slate-400 dark:text-slate-500", big ? "text-sm" : "text-xs")}>{workCount} pekerjaan · {invoiceCount} invoice</p>
       </div>
@@ -143,7 +152,7 @@ export default function PelangganPage() {
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / WhatsApp / alamat…" className={`${inputCls} pl-9`} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama / perusahaan / tempat / WhatsApp / alamat…" className={`${inputCls} pl-9`} />
         </label>
         <div className="flex items-center gap-2">
           <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300 sm:flex-none">
@@ -194,7 +203,7 @@ export default function PelangganPage() {
                   <Link href={`/pelanggan/${c.id}`} className="min-w-0 truncate font-bold text-navy-700 hover:underline dark:text-slate-50">{c.name}{!c.is_active ? " · Nonaktif" : ""}</Link>
                   <ClientSharingBadge shared={c.shared_with_technicians !== false} />
                 </p>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400">{c.whatsapp || "-"} · {workCount} pekerjaan · {invoiceCount} invoice</p>
+                <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientCompanyName(c) ? `${clientCompanyName(c)} · ` : ""}{c.whatsapp || "-"} · {workCount} pekerjaan · {invoiceCount} invoice</p>
               </div>
               {remaining > 0 && <p className="shrink-0 whitespace-nowrap text-sm font-bold text-red-600 dark:text-red-400">sisa {formatRp(remaining)}</p>}
               <div className="shrink-0">{actions(c, true)}</div>
@@ -224,6 +233,7 @@ export default function PelangganPage() {
                       <Link href={`/pelanggan/${c.id}`} className="min-w-0 break-words font-bold leading-snug text-navy-700 hover:underline dark:text-slate-50">{c.name}</Link>
                       <ClientSharingBadge shared={c.shared_with_technicians !== false} />
                     </p>
+                    {clientCompanyName(c) && <span className="block break-words text-xs font-semibold text-slate-600 dark:text-slate-300">{clientCompanyName(c)}</span>}
                     <span className="block break-words text-xs text-slate-500 dark:text-slate-400">{!c.is_active ? "Nonaktif · " : ""}<span className="md:hidden">{c.whatsapp || "-"}</span></span>
                   </td>
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{c.whatsapp || "-"}</td>
@@ -241,7 +251,8 @@ export default function PelangganPage() {
       {editing && (
         <Modal title={editing.id ? "Edit Pelanggan" : "Tambah Pelanggan"} onClose={() => setEditing(null)}>
           <form onSubmit={submit} className="space-y-4">
-            <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
+            <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} placeholder="Nama orang yang menandatangani" /></Field>
+            <Field label="Nama perusahaan / tempat (opsional)"><input value={editing.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value || null })} className={inputCls} placeholder="cth. Villa K Berawa" /></Field>
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
             <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>

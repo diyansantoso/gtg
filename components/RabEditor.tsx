@@ -6,8 +6,9 @@ import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui
 import { ClientPicker } from "./ClientPicker";
 import { RabPreview, rabViewTotals, type RabViewItem } from "./RabPreview";
 import { useStore } from "../lib/store";
-import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type RabGroup, type RabStatus } from "../lib/types";
+import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type DocumentSignature, type RabGroup, type RabStatus } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
+import { clientCompanyName } from "../lib/client";
 
 export interface RabDraftItem {
   product_id: string | null;
@@ -44,6 +45,7 @@ export interface RabEditorInitial {
   status: RabStatus;
   notes: string;
   items: RabDraftItem[];
+  signature?: DocumentSignature | null;
 }
 
 export function RabEditor({
@@ -73,7 +75,7 @@ export function RabEditor({
   const totals = rabViewTotals({
     no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
     discount, taxPercent, dpAmount, notes: notes || null,
-    clientName: client?.name || "-", items: viewItems,
+    clientName: client?.name || "-", clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), items: viewItems,
   });
 
   const patchItem = (idx: number, patch: Partial<RabDraftItem>) =>
@@ -287,8 +289,8 @@ export function RabEditor({
         <RabPreview settings={db.settings} data={{
           no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
           discount, taxPercent, dpAmount, notes: notes || null,
-          clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
-          items: viewItems,
+          clientName: client?.name || "-", clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+          signature: initial.signature ?? null, items: viewItems,
         }} />
       </div>
     </div>

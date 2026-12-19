@@ -10,10 +10,12 @@ import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, STATUS_LABEL,
 import { Stamp, stampFromSettings } from "./Stamp";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
+import { documentClientCompanyName } from "../lib/client";
 
 export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
-  notes: string | null; clientName: string; clientAddress?: string | null; clientWhatsapp?: string | null;
+  notes: string | null; clientName: string;
+  clientCompanyName?: string | null; clientAddress?: string | null; clientWhatsapp?: string | null;
   items: Array<Pick<InvoiceItem, "description" | "detail" | "warranty" | "qty" | "unit_price" | "subtotal">>;
   total: number; paid: number; remaining: number;
   /** Tanda tangan elektronik pelanggan (terkunci setelah ditandatangani). */
@@ -21,13 +23,13 @@ export interface InvoiceViewData {
 }
 
 export function toViewData(inv: Invoice, items: InvoiceItem[], total: number, paid: number, remaining: number, status: string,
-  client?: { name: string; address: string | null; whatsapp: string | null } | null): InvoiceViewData {
+  client?: { name: string; company_name?: string | null; address: string | null; whatsapp: string | null } | null): InvoiceViewData {
   return {
     no: inv.no, issueDate: inv.issue_date, dueDate: inv.due_date, discount: inv.discount, status,
-    notes: inv.notes, clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+    notes: inv.notes, clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(inv, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
     items, total, paid, remaining,
     signature: inv.signed_at && inv.signature_data
-      ? { name: inv.signed_name || client?.name || "-", at: inv.signed_at, data: inv.signature_data }
+      ? { name: inv.signed_name || client?.name || "-", companyName: inv.signed_company_name ?? null, at: inv.signed_at, data: inv.signature_data }
       : null,
   };
 }
@@ -112,7 +114,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                       </DocumentHeader>
                       <div className="mt-4 text-sm">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Ditagihkan Kepada</p>
-                        <p className="mt-0.5 font-bold text-navy-700">{data.clientName}</p>
+                        <p className="mt-0.5 break-words font-bold text-navy-700">{data.clientName}</p>
+                        {data.clientCompanyName && <p className="break-words text-sm font-semibold text-slate-600">{data.clientCompanyName}</p>}
                         <ClientWhatsapp number={data.clientWhatsapp} />
                         <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>
                       </div>
@@ -211,7 +214,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                                 className="max-h-[76px] max-w-[210px] object-contain" />
                             )}
                           </div>
-                          <p className="font-extrabold text-navy-700 underline underline-offset-[3px]">( {data.signature?.name || data.clientName} )</p>
+                          <p className="break-words font-extrabold text-navy-700 underline underline-offset-[3px]">{data.signature?.name || data.clientName}</p>
+                          {(data.signature ? data.signature.companyName : data.clientCompanyName) && <p className="mt-0.5 break-words text-xs font-semibold text-slate-600">{data.signature ? data.signature.companyName : data.clientCompanyName}</p>}
                           <p className="mt-0.5 text-xs text-slate-500">
                             {data.signature
                               ? `Ditandatangani elektronik ${formatDateTimeId(data.signature.at)}`

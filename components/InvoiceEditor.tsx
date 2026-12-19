@@ -6,8 +6,9 @@ import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui
 import { ClientPicker } from "./ClientPicker";
 import { InvoicePreview } from "./InvoicePreview";
 import { useStore } from "../lib/store";
-import { PAYMENT_METHODS, type Service } from "../lib/types";
+import { PAYMENT_METHODS, type DocumentSignature, type Service } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
+import { clientCompanyName } from "../lib/client";
 
 export interface InvoiceDraftItem {
   product_id: string | null;
@@ -36,6 +37,8 @@ export interface InvoiceEditorInitial {
   discount: number;
   notes: string;
   items: InvoiceDraftItem[];
+  /** Tanda tangan terkunci pada dokumen edit; pratinjau memakai salinan beku. */
+  signature?: DocumentSignature | null;
 }
 
 /** Item invoice dari katalog jasa: nama + deskripsi (detail kecil di invoice) + harga. */
@@ -264,7 +267,7 @@ export function InvoiceEditor({
         <InvoicePreview paper="A4" settings={db.settings} data={{
           no: previewNo, issueDate, dueDate: dueDate || null, discount,
           status: previewStatus,
-          notes: notes || null, clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+          notes: notes || null, clientName: client?.name || "-", clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp, signature: initial.signature ?? null,
           items: items.map((i) => ({ ...i, subtotal: Math.round(i.qty * i.unit_price) })),
           total, paid: previewPaid, remaining: Math.max(total - previewPaid, 0),
         }} />

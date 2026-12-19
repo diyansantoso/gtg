@@ -10,6 +10,7 @@ import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
+import { clientDisplayName } from "./client";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -213,6 +214,7 @@ function loadDemoDB(): DB {
       const seed = seedDB();
       const merged = { ...seed, ...parsed };
       // Data demo lama mungkin belum punya kolom jasa/jadwal baru.
+      merged.clients = (merged.clients || []).map(normalizeClient);
       merged.services = (merged.services || []).map(normalizeService);
       merged.payments = (merged.payments || []).map(normalizePayment);
       merged.schedules = Array.isArray(parsed.schedules) ? parsed.schedules.map(normalizeSchedule) : seed.schedules;
@@ -275,12 +277,15 @@ function normalizePayment(p: Payment): Payment {
   return { ...p, amount: num(p.amount), proof_path: p.proof_path ?? null, proof_name: p.proof_name ?? null };
 }
 
+function normalizeClient(c: Client): Client {
+  return { ...c, company_name: c.company_name?.trim() || null, is_active: c.is_active !== false };
+}
 function normalizeRab(r: RabDocument): RabDocument {
   return {
     ...r, no: num(r.no), discount: num(r.discount), tax_percent: num(r.tax_percent),
     dp_amount: num(r.dp_amount), status: r.status || "draft",
     share_enabled: r.share_enabled !== false, invoice_id: r.invoice_id ?? null,
-    sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null,
+    sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null, signed_company_name: r.signed_company_name ?? null,
     signed_at: r.signed_at ?? null, signature_data: r.signature_data ?? null,
     sign_ip: r.sign_ip ?? null, sign_attempts: num(r.sign_attempts),
     sign_locked_until: r.sign_locked_until ?? null,
@@ -289,7 +294,7 @@ function normalizeRab(r: RabDocument): RabDocument {
 function normalizeInvoice(i: Invoice): Invoice {
   return {
     ...i, discount: num(i.discount),
-    sign_pin: i.sign_pin ?? null, signed_name: i.signed_name ?? null,
+    sign_pin: i.sign_pin ?? null, signed_name: i.signed_name ?? null, signed_company_name: i.signed_company_name ?? null,
     signed_at: i.signed_at ?? null, signature_data: i.signature_data ?? null,
     sign_ip: i.sign_ip ?? null, sign_attempts: num(i.sign_attempts),
     sign_locked_until: i.sign_locked_until ?? null,
@@ -310,7 +315,7 @@ function normalizeReceipt(r: Receipt): Receipt {
     status_history: normalizeStatusHistory(r.status_history),
     estimate_history: normalizeEstimateHistory(r.estimate_history),
     share_enabled: r.share_enabled !== false,
-    sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null,
+    sign_pin: r.sign_pin ?? null, signed_name: r.signed_name ?? null, signed_company_name: r.signed_company_name ?? null,
     signed_at: r.signed_at ?? null, signature_data: r.signature_data ?? null,
     sign_ip: r.sign_ip ?? null, sign_attempts: num(r.sign_attempts),
     sign_locked_until: r.sign_locked_until ?? null,
@@ -448,7 +453,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (settings.data || []).forEach((r: { key: string; value: string }) => { settingsObj[r.key] = r.value; });
     return scopeOwnData({
       profiles: (profiles.data || []) as Profile[],
-      clients: ((clients.data || []) as Client[]).map((c) => ({ ...c, is_active: c.is_active !== false })),
+      clients: ((clients.data || []) as Client[]).map(normalizeClient)
+        .sort((a, b) => a.name.localeCompare(b.name, "id") || (a.company_name || "").localeCompare(b.company_name || "", "id")),
       products: ((products.data || []) as Product[]).map((p) => ({ ...p, warranty: p.warranty ?? null, sell_price: num(p.sell_price), cost_price: p.cost_price == null ? null : num(p.cost_price) })),
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map(normalizeInvoice),
@@ -781,19 +787,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Kolom garansi per item/katalog mungkin belum ditambah (SQL belum
       // dijalankan): simpan tanpa garansi bila memang kosong; bila garansi
       // diisi, jangan diam-diam membuangnya — minta SQL dijalankan.
-      if (/created_by|shared_with_technicians/i.test(error.message)) {
-        // Kolom pemilik/berbagi belum ada (SQL belum dijalankan):
-        // simpan tanpa kolom yang disebut error saja, ulangi bila
-        // kolom opsional lain juga belum ada.
+      if (/company_name|created_by|shared_with_technicians/i.test(error.message)) {
+        // Kolom opsional pelanggan mungkin belum ada (SQL belum
+        // dijalankan): simpan tanpa kolom yang disebut error saja.
+        // Nama perusahaan/tempat yang DIISI tidak boleh hilang
+        // diam-diam; minta SQL dijalankan dulu.
         let rest = { ...(row as Record<string, unknown>) };
         let lastError = error.message;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          if (/company_name/i.test(lastError)) {
+            const companyName = (row as { company_name?: string | null }).company_name;
+            if (companyName?.trim()) {
+              return { ok: false, error: "Kolom Nama perusahaan / tempat (company_name) belum ada di database. Jalankan SQL supabase/pelanggan-perusahaan-tempat.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar nama perusahaan/tempat tidak hilang diam-diam." };
+            }
+            delete rest.company_name;
+            delete rest.signed_company_name;
+          }
           if (/shared_with_technicians/i.test(lastError)) delete rest.shared_with_technicians;
           if (/created_by/i.test(lastError)) delete rest.created_by;
           const retry = await sb.from(table).upsert(rest);
           if (!retry.error) { await reload(); return { ok: true }; }
           lastError = retry.error.message;
-          if (!/created_by|shared_with_technicians/i.test(lastError)) break;
+          if (!/company_name|created_by|shared_with_technicians/i.test(lastError)) break;
         }
         return { ok: false, error: lastError };
       }
@@ -863,7 +878,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const row: Client = {
       id: c.id || uid(), created_by: existing?.created_by || user?.id || null,
       shared_with_technicians: c.shared_with_technicians ?? existing?.shared_with_technicians ?? true,
-      name: c.name.trim(), whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
+      name: c.name.trim(), company_name: c.company_name !== undefined ? (c.company_name?.trim() || null) : existing?.company_name ?? null,
+      whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
       address: c.address ?? existing?.address ?? null, notes: c.notes ?? existing?.notes ?? null,
       is_active: c.is_active ?? existing?.is_active ?? true, created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -940,7 +956,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       [d.schedules.filter((x) => x.client_id === id).length, "jadwal"],
     ].filter(([n]) => Number(n) > 0).map(([n, label]) => `${n} ${label}`);
     if (refs.length > 0) {
-      return { ok: false, error: `Pelanggan "${client.name}" tidak bisa dihapus karena masih punya riwayat: ${refs.join(", ")}. Dokumen lama harus tetap utuh — gunakan tombol Nonaktifkan bila pelanggan sudah tidak dipakai.` };
+      return { ok: false, error: `Pelanggan "${clientDisplayName(client)}" tidak bisa dihapus karena masih punya riwayat: ${refs.join(", ")}. Dokumen lama harus tetap utuh — gunakan tombol Nonaktifkan bila pelanggan sudah tidak dipakai.` };
     }
     return deleteRow("clients", id, (db) => ({ ...db, clients: db.clients.filter((x) => x.id !== id) }));
   };

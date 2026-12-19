@@ -6,8 +6,9 @@ import { Btn, Card, CardBody, ErrorBox, Field, FormActions, inputCls } from "./u
 import { ClientPicker } from "./ClientPicker";
 import { ReceiptPreview } from "./ReceiptPreview";
 import { useStore } from "../lib/store";
-import { RECEIPT_STATUS_OPTIONS, type ReceiptEstimateEvent, type ReceiptStatus } from "../lib/types";
+import { RECEIPT_STATUS_OPTIONS, type DocumentSignature, type ReceiptEstimateEvent, type ReceiptStatus } from "../lib/types";
 import { IMAGE_PRESETS, compressImageToDataUrl } from "../lib/imageCompression";
+import { clientCompanyName } from "../lib/client";
 
 export interface ReceiptFormValues {
   client_id: string | null;
@@ -35,6 +36,7 @@ export interface ReceiptInitial {
   photoData: string | null;
   status: ReceiptStatus;
   notes: string;
+  signature?: DocumentSignature | null;
 }
 
 export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estimateLocked, estimateHistory }: {
@@ -191,6 +193,8 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
           estimateHistory,
           notes: notes.trim() || null,
           clientName: client?.name || "-",
+          clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client),
+          signature: initial.signature ?? null,
           clientAddress: client?.address,
           clientWhatsapp: client?.whatsapp,
         }} />

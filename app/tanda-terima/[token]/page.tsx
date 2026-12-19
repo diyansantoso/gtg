@@ -9,6 +9,7 @@ import { Btn } from "../../../components/ui";
 import { kopTagline } from "../../../components/Brand";
 import { getSupabase, isSupabaseConfigured } from "../../../lib/supabase";
 import { DEFAULT_SETTINGS, seedDB } from "../../../lib/demo";
+import { documentClientCompanyName } from "../../../lib/client";
 import type { DocumentSignature, ReceiptStatus, Settings } from "../../../lib/types";
 import { normalizeEstimateHistory, normalizeStatusHistory, receiptHistoryForDisplay } from "../../../lib/receipt-flow";
 
@@ -37,7 +38,7 @@ export default function TandaTerimaPublikPage() {
         if (!cancelled) {
           setSettings(db.settings);
           if (receipt.signed_at && receipt.signature_data) {
-            setSignature({ name: receipt.signed_name || client?.name || "-", at: receipt.signed_at, data: receipt.signature_data });
+            setSignature({ name: receipt.signed_name || client?.name || "-", companyName: receipt.signed_company_name ?? null, at: receipt.signed_at, data: receipt.signature_data });
           }
           setSignAvailable(Boolean(receipt.sign_pin) && !receipt.signed_at);
           setData({
@@ -47,7 +48,7 @@ export default function TandaTerimaPublikPage() {
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
             statusHistory: receiptHistoryForDisplay(receipt),
             estimateHistory: normalizeEstimateHistory(receipt.estimate_history),
-            clientName: client?.name || "-", clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
           });
           setState("ok");
         }
@@ -62,7 +63,7 @@ export default function TandaTerimaPublikPage() {
       const s = (r.settings || {}) as Settings;
       setSettings({ ...DEFAULT_SETTINGS, ...s });
       if (r.signed_at && r.signature_data) {
-        setSignature({ name: String(r.signed_name || r.client_name || "-"), at: String(r.signed_at), data: String(r.signature_data) });
+        setSignature({ name: String(r.signed_name || r.client_name || "-"), companyName: (r.signed_company_name as string) || null, at: String(r.signed_at), data: String(r.signature_data) });
       }
       setSignAvailable(r.sign_available === true);
       setData({
@@ -79,6 +80,7 @@ export default function TandaTerimaPublikPage() {
         estimateHistory: normalizeEstimateHistory(r.estimate_history),
         notes: (r.notes as string) || null,
         clientName: String(r.client_name || "-"),
+        clientCompanyName: (r.client_company_name as string) || null,
         clientAddress: (r.client_address as string) || null,
         clientWhatsapp: (r.client_whatsapp as string) || null,
       });

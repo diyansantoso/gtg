@@ -11,6 +11,7 @@ import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
 import { Btn, Card, Empty, ErrorBox, PageTitle, StatusBadge } from "../../components/ui";
 import { useStore } from "../../lib/store";
+import { clientDisplayName } from "../../lib/client";
 import type { Schedule } from "../../lib/types";
 import {
   addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDurationMinutes, todayISO, waNumber,
@@ -260,7 +261,7 @@ function JadwalInner() {
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatDateLongId(s.scheduled_date)}</span>
-              <span className="inline-flex min-w-0 items-center gap-1"><User className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{client?.name || "Tanpa pelanggan"}</span></span>
+              <span className="inline-flex min-w-0 items-center gap-1"><User className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{clientDisplayName(client, "Tanpa pelanggan")}</span></span>
               {s.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{s.location}</span></span>}
             </p>
             {s.description && <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}

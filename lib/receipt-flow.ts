@@ -98,7 +98,7 @@ export function receiptEstimateWaHref(args: {
   if (!ev) return null;
   const changed = ev.from !== ev.to;
   const parts = [
-    `Halo ${args.clientName || ""}, ada update untuk tanda terima ${receiptNoLabel(args.receipt.no)} (${args.receipt.item_name}) dari GTG Computer.`,
+    `Halo ${args.clientName || "Bapak/Ibu"}, ada update untuk tanda terima ${receiptNoLabel(args.receipt.no)} (${args.receipt.item_name}) dari GTG Computer.`,
   ];
   if (changed) {
     parts.push(
@@ -140,7 +140,7 @@ export function receiptWaHref(args: {
 }): string {
   const { receipt, clientName, clientWhatsapp, shareUrl } = args;
   const text =
-    `Halo ${clientName || ""}, berikut tanda terima ${receiptNoLabel(receipt.no)} dari GTG Computer. ` +
+    `Halo ${clientName || "Bapak/Ibu"}, berikut tanda terima ${receiptNoLabel(receipt.no)} dari GTG Computer. ` +
     `${receiptStatusSentence(receipt)} Lihat tanda terima: ${shareUrl}` +
     (receipt.sign_pin && !receipt.signed_at
       ? `\n\nUntuk tanda tangan penyerah, buka tautan di atas lalu masukkan PIN: ${receipt.sign_pin}`
