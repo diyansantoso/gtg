@@ -9,8 +9,12 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * - SUPABASE_SERVICE_ROLE_KEY hanya dibaca di server.
  * - visitor/session id acak dari browser di-hash (SHA-256 + garam
  *   server) sebelum disimpan; id asli tidak pernah masuk database.
- * - IP pengunjung tidak disimpan; hanya dipakai sesaat untuk
- *   batas kirim (rate limit) di memori proses server.
+ * - IP pengunjung disimpan (permintaan Diyan 20 Des 2026) hanya
+ *   untuk ringkasan admin di dashboard Traffic: tidak pernah
+ *   ditampilkan ke publik/teknisi, tidak ditulis ke log, dan ikut
+ *   terhapus cleanup retensi 90 hari.
+ * - User-Agent mentah tidak disimpan; server hanya menyimpan
+ *   kategori perangkat/browser/OS hasil parse.
  */
 
 export type TrafficEventType = "pageview" | "heartbeat" | "whatsapp_click";
@@ -18,6 +22,12 @@ export type TrafficDevice = "hp" | "tablet" | "komputer" | "tidak diketahui";
 export type TrafficSource =
   | "langsung" | "google" | "facebook" | "instagram"
   | "tiktok" | "whatsapp" | "lainnya";
+export type TrafficBrowser =
+  | "Chrome" | "Edge" | "Firefox" | "Safari"
+  | "Samsung Internet" | "lainnya" | "tidak diketahui";
+export type TrafficOs =
+  | "Android" | "iOS" | "Windows" | "macOS" | "Linux"
+  | "lainnya" | "tidak diketahui";
 
 export function trafficServiceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -158,4 +168,64 @@ export function coarseLocation(req: Request): { country: string | null; city: st
     country: country && country !== "XX" ? country : null,
     city,
   };
+}
+
+/**
+ * Browser dari User-Agent server (UA mentah tidak disimpan).
+ * Urutan penting: Edge/Samsung/Chrome iOS memuat kata "Chrome"
+ * atau "Safari" juga, jadi yang spesifik dicek lebih dulu.
+ */
+export function browserFromUserAgent(ua: string | null): TrafficBrowser {
+  if (!ua) return "tidak diketahui";
+  if (/SamsungBrowser/i.test(ua)) return "Samsung Internet";
+  if (/Edg\/|EdgiOS|EdgA/i.test(ua)) return "Edge";
+  if (/FxiOS|Firefox/i.test(ua)) return "Firefox";
+  if (/CriOS|Chrome\/|Chromium/i.test(ua)) return "Chrome";
+  if (/Safari/i.test(ua)) return "Safari";
+  return "lainnya";
+}
+
+/** Sistem operasi dari User-Agent server (UA mentah tidak disimpan). */
+export function osFromUserAgent(ua: string | null): TrafficOs {
+  if (!ua) return "tidak diketahui";
+  if (/Android/i.test(ua)) return "Android";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "iOS";
+  if (/Windows/i.test(ua)) return "Windows";
+  if (/Macintosh|Mac OS X/i.test(ua)) return "macOS";
+  if (/Linux|X11/i.test(ua)) return "Linux";
+  return "lainnya";
+}
+
+const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const IPV6_RE = /^[0-9a-fA-F:]+$/;
+
+/** Validasi bentuk IP (IPv4 oktet <= 255, atau IPv6 heksadesimal). */
+export function validIpAddress(value: string): boolean {
+  if (value.length > 45) return false;
+  const v4 = IPV4_RE.exec(value);
+  if (v4) return v4.slice(1).every((octet) => Number(octet) <= 255);
+  return value.includes(":") && IPV6_RE.test(value);
+}
+
+/**
+ * IP pengunjung dari header platform: entri pertama
+ * x-forwarded-for, cadangan x-real-ip. Hanya untuk ringkasan
+ * admin; tidak pernah di-log. Bentuk tidak valid -> null.
+ */
+export function clientIpAddress(req: Request): string | null {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const candidate = forwarded || req.headers.get("x-real-ip")?.trim() || "";
+  const ip = candidate.replace(/^\[|\]$/g, "");
+  return ip && validIpAddress(ip) ? ip : null;
+}
+
+/**
+ * Ukuran layar dari tracker: bilangan bulat dalam rentang wajar
+ * 200-10000 piksel. Di luar itu dianggap tidak valid -> null
+ * (event tetap diterima, kolom layar kosong).
+ */
+export function cleanScreenDimension(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const rounded = Math.round(value);
+  return rounded >= 200 && rounded <= 10000 ? rounded : null;
 }

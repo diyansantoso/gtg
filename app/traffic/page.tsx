@@ -6,12 +6,16 @@
  * Data asli dari /api/traffic (agregasi Supabase), dimuat ulang
  * otomatis tiap 12 detik. Online = sesi aktif 60 detik terakhir
  * (tracker mengirim heartbeat ~25 detik dari gtg-bot-widget.js).
+ * Ringkasan browser/OS/negara/ukuran layar/IP hari ini khusus
+ * admin (halaman ini memang admin saja); IP tidak pernah tampil
+ * ke publik/teknisi.
  * Tidak ada data contoh yang ditampilkan sebagai data asli:
  * bila belum ada pengunjung, kartu menunjukkan 0 dan daftar kosong.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Activity, Eye, MessageCircle, MonitorSmartphone, RefreshCw, Users,
+  Activity, AppWindow, Eye, Flag, Globe, MessageCircle,
+  MonitorSmartphone, RefreshCw, Scan, Users,
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle } from "../../components/ui";
@@ -22,6 +26,11 @@ interface ActivePage { path: string; online: number }
 interface SourceRow { source: string; pageviews: number }
 interface DeviceRow { device: string; pageviews: number }
 interface LocationRow { label: string; pageviews: number }
+interface BrowserRow { browser: string; pageviews: number }
+interface OsRow { os: string; pageviews: number }
+interface CountryRow { country: string; pageviews: number }
+interface ScreenRow { label: string; pageviews: number }
+interface IpRow { ip: string; pageviews: number; last_seen: string }
 
 interface TrafficData {
   online_now: number;
@@ -32,6 +41,11 @@ interface TrafficData {
   sources_today: SourceRow[];
   devices_today: DeviceRow[];
   locations_today: LocationRow[];
+  browsers_today?: BrowserRow[];
+  os_today?: OsRow[];
+  countries_today?: CountryRow[];
+  screens_today?: ScreenRow[];
+  ips_today?: IpRow[];
   last_event_at: string | null;
   generated_at: string;
 }
@@ -50,6 +64,13 @@ const DEVICE_LABEL: Record<string, string> = {
   hp: "HP",
   tablet: "Tablet",
   komputer: "Komputer",
+  "tidak diketahui": "Tidak diketahui",
+};
+
+// Browser/OS disimpan sebagai nama tampil (Chrome, Android, dst);
+// hanya kategori cadangan yang perlu diterjemahkan.
+const CATEGORY_LABEL: Record<string, string> = {
+  lainnya: "Lainnya",
   "tidak diketahui": "Tidak diketahui",
 };
 
@@ -288,14 +309,111 @@ export default function TrafficPage() {
                 />
               </CardBody>
             </Card>
+
+            <Card>
+              <CardHeader
+                title="Browser hari ini"
+                subtitle="Browser pengunjung dari halaman yang dibuka"
+                action={<AppWindow className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+              />
+              <CardBody>
+                <PercentList
+                  rows={(data.browsers_today ?? []).map((b) => ({
+                    label: CATEGORY_LABEL[b.browser] || b.browser,
+                    pageviews: b.pageviews,
+                  }))}
+                  emptyText="Belum ada halaman dibuka hari ini."
+                />
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="OS hari ini"
+                subtitle="Sistem operasi pengunjung dari halaman yang dibuka"
+                action={<MonitorSmartphone className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+              />
+              <CardBody>
+                <PercentList
+                  rows={(data.os_today ?? []).map((o) => ({
+                    label: CATEGORY_LABEL[o.os] || o.os,
+                    pageviews: o.pageviews,
+                  }))}
+                  emptyText="Belum ada halaman dibuka hari ini."
+                />
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="Negara hari ini"
+                subtitle="Negara pengunjung dari platform, bila tersedia"
+                action={<Flag className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+              />
+              <CardBody>
+                <PercentList
+                  rows={(data.countries_today ?? []).map((c) => ({
+                    label: CATEGORY_LABEL[c.country] || c.country,
+                    pageviews: c.pageviews,
+                  }))}
+                  emptyText="Belum ada halaman dibuka hari ini."
+                />
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="Ukuran layar hari ini"
+                subtitle="Lebar × tinggi layar pengunjung (piksel)"
+                action={<Scan className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+              />
+              <CardBody>
+                <PercentList
+                  rows={(data.screens_today ?? []).map((sc) => ({
+                    label: CATEGORY_LABEL[sc.label] || sc.label,
+                    pageviews: sc.pageviews,
+                  }))}
+                  emptyText="Belum ada halaman dibuka hari ini."
+                />
+              </CardBody>
+            </Card>
+
+            <Card className="lg:col-span-2">
+              <CardHeader
+                title="IP hari ini"
+                subtitle="Alamat IP pengunjung, khusus admin — 20 terakhir terlihat"
+                action={<Globe className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+              />
+              <CardBody>
+                {(data.ips_today ?? []).length === 0 ? (
+                  <p className="py-2 text-sm text-slate-500 dark:text-slate-400">
+                    Belum ada IP tercatat hari ini.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {(data.ips_today ?? []).map((row) => (
+                      <li key={row.ip} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5 text-sm">
+                        <span className="min-w-0 break-all font-mono font-semibold text-slate-700 dark:text-slate-200">
+                          {row.ip}
+                        </span>
+                        <span className="shrink-0 text-slate-500 dark:text-slate-400">
+                          {row.pageviews} halaman dibuka · terakhir {formatWita(row.last_seen)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardBody>
+            </Card>
           </div>
 
           <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
             Terakhir diperbarui {formatWita(data.generated_at)}
             {data.last_event_at ? ` · event terakhir ${formatWita(data.last_event_at)}` : ""}.
-            Data disimpan tanpa IP lengkap, tanpa nama pengunjung, dan tanpa cookie pihak ketiga;
-            id pengunjung acak di-hash di server. Event lebih dari 90 hari dibersihkan
-            dengan fungsi traffic_cleanup_old().
+            Data disimpan tanpa nama pengunjung dan tanpa cookie pihak ketiga;
+            id pengunjung acak di-hash di server. IP pengunjung hanya tampil
+            di dashboard admin ini. Event lebih dari 90 hari (termasuk IP)
+            dibersihkan dengan fungsi traffic_cleanup_old().
           </p>
         </>
       ) : null}

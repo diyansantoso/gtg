@@ -31,7 +31,9 @@
    * Privasi: id pengunjung/sesi acak disimpan di storage browser
    * sendiri (bukan cookie pihak ketiga) dan di-hash di server;
    * yang dikirim hanya path halaman (tanpa query), host referrer,
-   * dan jenis event. Tanpa nama, nomor WA, atau isi pesan.
+   * ukuran layar, dan jenis event. Tanpa nama, nomor WA, atau isi
+   * pesan. IP/browser/OS dibaca server dari header request dan
+   * hanya tampil di dashboard admin.
    * Hormati Do Not Track. Semua kegagalan diabaikan diam-diam
    * agar chat bot tidak pernah terganggu.
    */
@@ -94,6 +96,8 @@
           sessionId: sessionId,
           path: window.location.pathname || "/",
           referrerHost: referrerHost,
+          screenWidth: Math.round(window.screen ? window.screen.width : 0),
+          screenHeight: Math.round(window.screen ? window.screen.height : 0),
         });
       }
       function send(event, useBeacon) {

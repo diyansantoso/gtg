@@ -4,12 +4,19 @@
 -- Idempoten: aman dijalankan ulang.
 --
 -- Privasi:
--- - Tidak ada IP lengkap, nama, email, nomor WA, cookie pihak
---   ketiga, query string, atau isi pesan yang disimpan.
+-- - Tidak ada nama, email, nomor WA, cookie pihak ketiga, query
+--   string, isi pesan, atau User-Agent mentah yang disimpan.
 -- - visitor/session id acak dari browser di-hash di server
 --   sebelum masuk tabel ini (yang tersimpan hanya hash).
--- - Negara/kota kasar hanya bila header platform (Vercel/
---   Cloudflare) menyediakannya; bila tidak, kolom kosong.
+-- - IP pengunjung disimpan atas permintaan Diyan (20 Des 2026)
+--   hanya untuk ringkasan admin di dashboard Traffic: tabel ini
+--   tertutup RLS tanpa policy publik, IP tidak tampil ke
+--   publik/teknisi, dan ikut terhapus cleanup retensi 90 hari.
+-- - Browser/OS adalah kategori hasil parse server; ukuran layar
+--   dari tracker. Negara/kota kasar hanya bila header platform
+--   (Vercel/Cloudflare) menyediakannya; bila tidak, kolom kosong.
+-- - Data lama sebelum kolom baru ada: browser/os/ip/layar kosong
+--   dan dashboard menampilkannya sebagai "Tidak diketahui".
 --
 -- Keamanan:
 -- - RLS aktif dan TIDAK ada policy untuk anon/authenticated,
@@ -36,8 +43,39 @@ create table if not exists public.traffic_events (
     check (device in ('hp', 'tablet', 'komputer', 'tidak diketahui')),
   country text check (country is null or char_length(country) <= 80),
   city text check (city is null or char_length(city) <= 80),
+  browser text check (browser is null or browser in
+    ('Chrome', 'Edge', 'Firefox', 'Safari', 'Samsung Internet',
+     'lainnya', 'tidak diketahui')),
+  os text check (os is null or os in
+    ('Android', 'iOS', 'Windows', 'macOS', 'Linux',
+     'lainnya', 'tidak diketahui')),
+  ip_address text check (ip_address is null or char_length(ip_address) <= 45),
+  screen_width integer check (screen_width is null
+    or screen_width between 200 and 10000),
+  screen_height integer check (screen_height is null
+    or screen_height between 200 and 10000),
   created_at timestamptz not null default now()
 );
+
+-- Kolom ringkasan per perangkat (20 Des 2026) untuk tabel yang
+-- sudah terbuat dari versi file sebelumnya. Idempoten.
+alter table public.traffic_events
+  add column if not exists browser text check (browser is null or browser in
+    ('Chrome', 'Edge', 'Firefox', 'Safari', 'Samsung Internet',
+     'lainnya', 'tidak diketahui'));
+alter table public.traffic_events
+  add column if not exists os text check (os is null or os in
+    ('Android', 'iOS', 'Windows', 'macOS', 'Linux',
+     'lainnya', 'tidak diketahui'));
+alter table public.traffic_events
+  add column if not exists ip_address text
+    check (ip_address is null or char_length(ip_address) <= 45);
+alter table public.traffic_events
+  add column if not exists screen_width integer
+    check (screen_width is null or screen_width between 200 and 10000);
+alter table public.traffic_events
+  add column if not exists screen_height integer
+    check (screen_height is null or screen_height between 200 and 10000);
 
 create index if not exists traffic_events_created_idx
   on public.traffic_events (created_at desc);
@@ -139,6 +177,73 @@ begin
            limit 8
         ) l
     ), '[]'::jsonb),
+    'browsers_today', coalesce((
+      select jsonb_agg(row_to_json(b) order by b.pageviews desc, b.browser)
+        from (
+          select coalesce(browser, 'tidak diketahui') as browser,
+                 count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_today and event_type = 'pageview'
+           group by coalesce(browser, 'tidak diketahui')
+           order by pageviews desc, browser
+           limit 8
+        ) b
+    ), '[]'::jsonb),
+    'os_today', coalesce((
+      select jsonb_agg(row_to_json(o) order by o.pageviews desc, o.os)
+        from (
+          select coalesce(os, 'tidak diketahui') as os,
+                 count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_today and event_type = 'pageview'
+           group by coalesce(os, 'tidak diketahui')
+           order by pageviews desc, os
+           limit 8
+        ) o
+    ), '[]'::jsonb),
+    'countries_today', coalesce((
+      select jsonb_agg(row_to_json(c) order by c.pageviews desc, c.country)
+        from (
+          select coalesce(country, 'tidak diketahui') as country,
+                 count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_today and event_type = 'pageview'
+           group by coalesce(country, 'tidak diketahui')
+           order by pageviews desc, country
+           limit 8
+        ) c
+    ), '[]'::jsonb),
+    'screens_today', coalesce((
+      select jsonb_agg(row_to_json(sc) order by sc.pageviews desc, sc.label)
+        from (
+          select
+            case
+              when screen_width is not null and screen_height is not null
+                then screen_width || ' × ' || screen_height
+              else 'tidak diketahui'
+            end as label,
+            count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_today and event_type = 'pageview'
+           group by label
+           order by pageviews desc, label
+           limit 8
+        ) sc
+    ), '[]'::jsonb),
+    'ips_today', coalesce((
+      select jsonb_agg(row_to_json(i) order by i.last_seen desc)
+        from (
+          select ip_address as ip,
+                 count(*) filter (where event_type = 'pageview')::int
+                   as pageviews,
+                 max(created_at) as last_seen
+            from public.traffic_events
+           where created_at >= v_today and ip_address is not null
+           group by ip_address
+           order by last_seen desc
+           limit 20
+        ) i
+    ), '[]'::jsonb),
     'last_event_at', (
       select max(created_at) from public.traffic_events
     ),
@@ -155,6 +260,8 @@ revoke all on function public.traffic_dashboard() from authenticated;
 grant execute on function public.traffic_dashboard() to service_role;
 
 -- ---------- Retensi: hapus event lebih dari 90 hari ----------
+-- Termasuk kolom ip_address: IP pengunjung tidak disimpan lebih
+-- dari 90 hari bila cleanup ini dijalankan berkala.
 -- Hanya service_role yang bisa menjalankan. Panggil berkala
 -- dari SQL Editor bila perlu:
 --   select public.traffic_cleanup_old();

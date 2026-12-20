@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import {
+  browserFromUserAgent,
   classifySource,
   cleanReferrerHost,
+  cleanScreenDimension,
   cleanTrafficPath,
+  clientIpAddress,
   coarseLocation,
   deviceFromUserAgent,
   hashTrafficId,
+  osFromUserAgent,
   trafficServiceClient,
   validTrafficId,
   type TrafficEventType,
@@ -20,8 +24,11 @@ import {
  *   untuk pengembangan. Origin lain ditolak 403.
  * - Payload dibatasi 2 KB dan divalidasi ketat; field tak dikenal
  *   diabaikan. Query string tidak disimpan.
- * - visitor/session id acak di-hash di server; IP tidak disimpan
- *   (hanya untuk batas kirim di memori), tanpa cookie pihak ketiga.
+ * - visitor/session id acak di-hash di server, tanpa cookie pihak
+ *   ketiga. IP pengunjung disimpan hanya untuk ringkasan admin
+ *   (tidak ke publik/teknisi, tidak di-log, retensi 90 hari).
+ * - Browser/OS diparse server dari User-Agent (UA mentah tidak
+ *   disimpan); ukuran layar dari tracker divalidasi rentangnya.
  * - Tulis memakai service_role; tabel tertutup untuk publik (RLS).
  */
 export const dynamic = "force-dynamic";
@@ -49,7 +56,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
   };
 }
 
-// Batas kirim sederhana di memori server (per IP, tidak disimpan).
+// Batas kirim sederhana di memori server (per IP).
 // Heartbeat normal ~2-3x/menit per tab; 120/menit cukup longgar
 // untuk banyak tab/NAT bersama, tetap menahan banjir kiriman.
 const hits = new Map<string, number[]>();
@@ -76,9 +83,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false }, { status: 403 });
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || "unknown";
-  if (rateLimited(ip)) {
+  const ipAddress = clientIpAddress(req);
+  if (rateLimited(ipAddress || "unknown")) {
     return NextResponse.json({ ok: false }, { status: 429, headers });
   }
 
@@ -114,25 +120,43 @@ export async function POST(req: Request) {
 
   const referrerHost = cleanReferrerHost(body.referrerHost);
   const { country, city } = coarseLocation(req);
+  const userAgent = req.headers.get("user-agent");
 
   const admin = trafficServiceClient();
   if (!admin) {
     // Tracker di website mengabaikan kegagalan; jangan bocorkan detail.
     return NextResponse.json({ ok: false }, { status: 503, headers });
   }
-  const { error } = await admin.from("traffic_events").insert({
+  const baseEvent = {
     event_type: eventType,
     visitor_hash: hashTrafficId(body.visitorId as string),
     session_hash: hashTrafficId(body.sessionId as string),
     path,
     referrer_host: referrerHost,
     source: classifySource(referrerHost),
-    device: deviceFromUserAgent(req.headers.get("user-agent")),
+    device: deviceFromUserAgent(userAgent),
     country,
     city,
+  };
+  const { error } = await admin.from("traffic_events").insert({
+    ...baseEvent,
+    browser: browserFromUserAgent(userAgent),
+    os: osFromUserAgent(userAgent),
+    ip_address: ipAddress,
+    screen_width: cleanScreenDimension(body.screenWidth),
+    screen_height: cleanScreenDimension(body.screenHeight),
   });
   if (error) {
-    // Kemungkinan SQL traffic-gtg.sql belum dijalankan.
+    // SQL traffic-gtg.sql versi baru belum dijalankan ulang (kolom
+    // browser/os/ip_address/screen_* belum ada): simpan event dasar
+    // saja supaya traffic tidak hilang selama menunggu SQL.
+    const kolomBaruBelumAda = /browser|os|ip_address|screen_|column|schema cache/i
+      .test(error.message);
+    if (kolomBaruBelumAda) {
+      const retry = await admin.from("traffic_events").insert(baseEvent);
+      if (!retry.error) return new NextResponse(null, { status: 204, headers });
+    }
+    // Kemungkinan SQL traffic-gtg.sql belum dijalankan sama sekali.
     return NextResponse.json({ ok: false }, { status: 503, headers });
   }
   return new NextResponse(null, { status: 204, headers });

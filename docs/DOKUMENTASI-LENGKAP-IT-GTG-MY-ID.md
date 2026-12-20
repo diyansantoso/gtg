@@ -581,19 +581,38 @@ Cek tanda terima/invoice/RAB dengan kode acak + PIN, notifikasi status.
 Satu bot `@gtgcomputer_bot` untuk semua kebutuhan gtg.my.id +
 it.gtg.my.id; **jangan dihapus/diganti** tanpa keputusan Diyan.
 
-### 10.14 Traffic (`app/traffic`) — SEDANG DIKERJAKAN, BELUM LIVE
-Dashboard traffic real-time gtg.my.id disetujui mockup-nya 20 Desember
-2026 dan sedang dibangun paralel oleh agent lain saat dokumen ini
-ditulis: kartu Online sekarang, Pengunjung hari ini, Halaman dibuka,
-Klik WhatsApp; halaman aktif, sumber trafik, perangkat; hanya admin;
-tracker menumpang script bot yang sudah dimuat gtg.my.id; tanpa IP
-lengkap/nama pengunjung. File yang sudah terlihat di repo saat
-penulisan: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
+### 10.14 Traffic (`app/traffic`) — LIVE, khusus Admin
+Dashboard traffic real-time gtg.my.id, mockup disetujui Diyan
+20 Desember 2026, live di it.gtg.my.id menu **Traffic** (admin saja;
+teknisi tidak melihat menu dan API menolak non-admin). Kartu: Online
+sekarang (sesi aktif 60 detik terakhir), Pengunjung hari ini, Halaman
+dibuka, Klik WhatsApp; halaman aktif, sumber trafik, perangkat,
+lokasi kasar; ringkasan per perangkat hari ini: **Browser, OS,
+Negara, Ukuran layar, dan IP pengunjung** (20 IP terakhir terlihat
+beserta pageviews dan jam terakhir WITA). Refresh otomatis 12 detik
+dengan cache-buster; respons API `no-store` (pernah membeku karena
+cache, jangan dihilangkan).
+Cara kerja: tracker menumpang `public/gtg-bot-widget.js` yang sudah
+dimuat gtg.my.id (tidak perlu Push Live tema), mengirim `pageview`,
+`heartbeat` ±25 detik, `whatsapp_click`, dan ukuran layar ke
+`POST /api/traffic/collect` (CORS hanya gtg.my.id/www/localhost,
+payload maks 2 KB). Server memparse browser/OS dari User-Agent
+(UA mentah tidak disimpan), membaca negara/kota dan IP dari header
+platform (`x-forwarded-for` pertama / `x-real-ip`), meng-hash
+id pengunjung/sesi, lalu menulis tabel `traffic_events` via
+service_role (RLS aktif tanpa policy publik). Dashboard membaca RPC
+`traffic_dashboard()` lewat `GET /api/traffic` wajib admin aktif.
+Privasi: tanpa nama/nomor WA/query string/cookie pihak ketiga; IP
+disimpan atas permintaan Diyan 20 Desember 2026 hanya untuk
+ringkasan admin, tidak tampil ke publik/teknisi, tidak di-log, dan
+ikut terhapus `traffic_cleanup_old()` (retensi 90 hari, jalankan
+berkala). Data lama sebelum kolom browser/os/ip/layar ada tampil
+"Tidak diketahui". Bila SQL versi baru belum dijalankan ulang, API
+tetap menyimpan event dasar dan ringkasan baru kosong.
+File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 `app/api/traffic/collect/route.ts`, `lib/traffic/server.ts`,
-`supabase/traffic-gtg.sql`, env `TRAFFIC_HASH_SALT`.
-**Jangan klaim live dan jangan edit kode/SQL traffic** sampai build
-selesai, SQL-nya dijalankan Diyan, dan terverifikasi; sesudah itu
-lengkapi bab ini.
+`supabase/traffic-gtg.sql`, `docs/traffic.md`, env opsional
+`TRAFFIC_HASH_SALT`.
 
 ---
 
@@ -873,8 +892,11 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     dokumen lama (logo-upload, tanda-tangan-pin, tanda-terima,
     garansi-per-item, rab) sesudahnya** karena file lama menimpa RPC
     `get_public_*`/`sign_document` ke versi tanpa perusahaan/tempat.
-18. `traffic-gtg.sql` — dashboard traffic, **sedang dikerjakan, belum
-    live**; jalankan hanya sesudah build selesai dan Diyan setuju.
+18. `traffic-gtg.sql` — dashboard traffic (live 20 Desember 2026).
+    Idempoten dan tidak menyentuh RPC dokumen, jadi aman dijalankan
+    ulang kapan pun; versi 20 Desember 2026 (kolom browser/os/
+    ip_address/screen_*) wajib dijalankan ulang sekali agar
+    ringkasan per perangkat terisi.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah
