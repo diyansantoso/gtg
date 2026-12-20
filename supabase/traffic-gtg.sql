@@ -17,6 +17,11 @@
 --   (Vercel/Cloudflare) menyediakannya; bila tidak, kolom kosong.
 -- - Data lama sebelum kolom baru ada: browser/os/ip/layar kosong
 --   dan dashboard menampilkannya sebagai "Tidak diketahui".
+-- - Daftar per pengunjung/sesi (20 Des 2026): kode pendek 6
+--   karakter dari session_hash (hash penuh tidak pernah keluar
+--   dari RPC), maks 100 sesi terakhir aktif hari ini (WITA).
+--   IP per sesi hanya untuk dashboard admin, sama seperti
+--   ringkasan IP di atas.
 --
 -- Keamanan:
 -- - RLS aktif dan TIDAK ada policy untuk anon/authenticated,
@@ -243,6 +248,62 @@ begin
            order by last_seen desc
            limit 20
         ) i
+    ), '[]'::jsonb),
+    'visitors_today_list', coalesce((
+      select jsonb_agg(row_to_json(v) order by v.last_seen desc)
+        from (
+          with sesi as (
+            select session_hash,
+                   min(created_at) as first_seen,
+                   max(created_at) as last_seen,
+                   count(*) filter (where event_type = 'pageview')::int
+                     as pageviews,
+                   coalesce(bool_or(event_type = 'whatsapp_click'), false)
+                     as whatsapp_clicked
+              from public.traffic_events
+             where created_at >= v_today
+             group by session_hash
+             order by max(created_at) desc
+             limit 100
+          ),
+          terakhir as (
+            select distinct on (e.session_hash)
+                   e.session_hash, e.path, e.source, e.device,
+                   e.browser, e.os, e.country, e.city, e.ip_address,
+                   e.screen_width, e.screen_height
+              from public.traffic_events e
+              join sesi on sesi.session_hash = e.session_hash
+             where e.created_at >= v_today
+             order by e.session_hash, e.created_at desc, e.id desc
+          )
+          select upper(left(sesi.session_hash, 6)) as code,
+                 sesi.last_seen >= v_online_since as online,
+                 terakhir.device,
+                 coalesce(terakhir.browser, 'tidak diketahui') as browser,
+                 coalesce(terakhir.os, 'tidak diketahui') as os,
+                 case
+                   when terakhir.screen_width is not null
+                    and terakhir.screen_height is not null
+                     then terakhir.screen_width || ' × '
+                          || terakhir.screen_height
+                   else 'tidak diketahui'
+                 end as screen,
+                 terakhir.path as last_page,
+                 terakhir.source,
+                 coalesce(terakhir.country, 'tidak diketahui') as country,
+                 terakhir.city,
+                 terakhir.ip_address,
+                 sesi.first_seen,
+                 sesi.last_seen,
+                 greatest(0, extract(epoch from
+                   (sesi.last_seen - sesi.first_seen))::int)
+                   as duration_seconds,
+                 sesi.pageviews,
+                 sesi.whatsapp_clicked
+            from sesi
+            join terakhir on terakhir.session_hash = sesi.session_hash
+           order by sesi.last_seen desc
+        ) v
     ), '[]'::jsonb),
     'last_event_at', (
       select max(created_at) from public.traffic_events

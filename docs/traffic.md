@@ -3,10 +3,32 @@
 Menu **Traffic** di it.gtg.my.id (khusus Admin) menampilkan pengunjung
 gtg.my.id secara real-time: online sekarang, pengunjung hari ini,
 halaman dibuka, klik WhatsApp, halaman aktif, sumber trafik,
-perangkat, lokasi kasar, dan ringkasan per perangkat hari ini —
+perangkat, lokasi kasar, ringkasan global per perangkat hari ini —
 browser, OS, negara, ukuran layar, dan daftar IP pengunjung
-(20 terakhir terlihat, khusus admin). Halaman diperbarui otomatis
+(20 terakhir terlihat, khusus admin) — serta daftar
+**Pengunjung Hari Ini** per perangkat/sesi kunjungan (maks 100 sesi
+terakhir aktif) dengan filter dan sortir. Halaman diperbarui otomatis
 tiap 12 detik; online berarti sesi aktif dalam 60 detik terakhir.
+
+## Daftar per pengunjung + filter/sortir
+
+Setiap kartu adalah satu sesi kunjungan hari ini (WITA): kode pendek
+6 karakter dari hash sesi (hash penuh tidak pernah ditampilkan),
+badge Online/Offline, perangkat + OS (mis. HP Android, Komputer
+Windows), browser, ukuran layar, halaman terakhir, sumber,
+negara/kota, IP (khusus admin), pertama terlihat, terakhir aktif,
+lama kunjungan + jumlah halaman dibuka, dan status klik WhatsApp.
+Data lama sebelum kolom browser/OS/IP/layar ada tampil
+"Tidak diketahui".
+
+Filter client-side dari data RPC (tanpa request tambahan): pencarian
+teks kode/IP/halaman/kota, status online/offline/semua, negara,
+perangkat, browser, OS, sumber, klik WhatsApp ya/tidak/semua.
+Pilihan dropdown dibangun dari data nyata hari itu. Sortir:
+terakhir aktif, pertama terlihat, lama kunjungan, halaman dibuka,
+negara, perangkat, browser; arah terbesar/terbaru dulu atau
+terkecil/terlama dulu. Ada hitungan "Menampilkan X dari Y sesi" dan
+tombol Reset filter. Ringkasan global tetap tampil di atas daftar.
 
 ## Cara kerja
 
@@ -57,7 +79,11 @@ tiap 12 detik; online berarti sesi aktif dalam 60 detik terakhir.
    2026 menambah kolom `browser`, `os`, `ip_address`,
    `screen_width`, `screen_height` dan agregasi RPC-nya — bila
    versi lama sudah pernah dijalankan, jalankan ulang file ini
-   sekali agar kolom baru terbuat. File ini tidak menyentuh
+   sekali agar kolom baru terbuat. Versi daftar per pengunjung
+   (20 Desember 2026 malam) hanya memperbarui RPC
+   `traffic_dashboard()` menambah `visitors_today_list` — jalankan
+   ulang file ini sekali lagi agar daftar per sesi terisi; sebelum
+   itu dashboard menampilkan daftar kosong. File ini tidak menyentuh
    tabel/RPC dokumen, jadi tidak mengganggu
    `pelanggan-perusahaan-tempat.sql`. Selama SQL baru belum
    dijalankan, API tetap menyimpan event dasar tanpa kolom baru
@@ -83,3 +109,10 @@ tiap 12 detik; online berarti sesi aktif dalam 60 detik terakhir.
    gtg.my.id dari HP: kartu Browser/OS/Negara/Ukuran layar terisi
    dan IP HP tampil di kartu "IP hari ini" dengan jam terakhir
    terlihat WITA.
+7. Daftar Pengunjung Hari Ini: sesi HP tadi tampil sebagai kartu
+   berkode pendek dengan badge Online; tutup tab website, sesudah
+   ±60 detik badge berubah Offline. Uji filter Negara/Perangkat/
+   Browser/OS/Sumber/Status/Klik WhatsApp dan pencarian kode/IP/
+   halaman/kota — hitungan "Menampilkan X dari Y sesi" berubah
+   sesuai; uji sortir terakhir aktif/lama kunjungan/negara dengan
+   kedua arah; klik Reset filter mengembalikan semua sesi.

@@ -6,19 +6,22 @@
  * Data asli dari /api/traffic (agregasi Supabase), dimuat ulang
  * otomatis tiap 12 detik. Online = sesi aktif 60 detik terakhir
  * (tracker mengirim heartbeat ~25 detik dari gtg-bot-widget.js).
- * Ringkasan browser/OS/negara/ukuran layar/IP hari ini khusus
- * admin (halaman ini memang admin saja); IP tidak pernah tampil
- * ke publik/teknisi.
+ * Ringkasan global browser/OS/negara/ukuran layar/IP hari ini
+ * plus daftar per pengunjung/sesi (kode pendek, status online,
+ * perangkat/browser/OS/layar/halaman/sumber/negara/kota/IP/jam/
+ * lama kunjungan/klik WA) dengan filter dan sortir client-side,
+ * khusus admin (halaman ini memang admin saja); IP tidak pernah
+ * tampil ke publik/teknisi dan hash sesi penuh tidak ditampilkan.
  * Tidak ada data contoh yang ditampilkan sebagai data asli:
  * bila belum ada pengunjung, kartu menunjukkan 0 dan daftar kosong.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AppWindow, Eye, Flag, Globe, MessageCircle,
-  MonitorSmartphone, RefreshCw, Scan, Users,
+  MonitorSmartphone, RefreshCw, RotateCcw, Scan, Search, Users,
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle } from "../../components/ui";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, inputCls, labelCls } from "../../components/ui";
 import { getSupabase } from "../../lib/supabase";
 import { useStore } from "../../lib/store";
 
@@ -31,6 +34,24 @@ interface OsRow { os: string; pageviews: number }
 interface CountryRow { country: string; pageviews: number }
 interface ScreenRow { label: string; pageviews: number }
 interface IpRow { ip: string; pageviews: number; last_seen: string }
+interface VisitorRow {
+  code: string;
+  online: boolean;
+  device: string;
+  browser: string;
+  os: string;
+  screen: string;
+  last_page: string;
+  source: string;
+  country: string;
+  city: string | null;
+  ip_address: string | null;
+  first_seen: string;
+  last_seen: string;
+  duration_seconds: number;
+  pageviews: number;
+  whatsapp_clicked: boolean;
+}
 
 interface TrafficData {
   online_now: number;
@@ -46,6 +67,7 @@ interface TrafficData {
   countries_today?: CountryRow[];
   screens_today?: ScreenRow[];
   ips_today?: IpRow[];
+  visitors_today_list?: VisitorRow[];
   last_event_at: string | null;
   generated_at: string;
 }
@@ -81,6 +103,58 @@ function formatWita(iso: string | null): string {
   return d.toLocaleTimeString("id-ID", {
     timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit", second: "2-digit",
   }) + " WITA";
+}
+
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 60) return "< 1 menit";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} menit`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest > 0 ? `${hours} jam ${rest} menit` : `${hours} jam`;
+}
+
+function visitorTitle(v: VisitorRow): string {
+  const device = DEVICE_LABEL[v.device] || v.device;
+  const os = CATEGORY_LABEL[v.os] || v.os;
+  return os && os !== "Tidak diketahui" && os !== "Lainnya"
+    ? `${device} ${os}`
+    : device;
+}
+
+type SortKey = "last_seen" | "first_seen" | "duration" | "pageviews"
+  | "country" | "device" | "browser";
+
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: "last_seen", label: "Terakhir aktif" },
+  { value: "first_seen", label: "Pertama terlihat" },
+  { value: "duration", label: "Lama kunjungan" },
+  { value: "pageviews", label: "Halaman dibuka" },
+  { value: "country", label: "Negara" },
+  { value: "device", label: "Perangkat" },
+  { value: "browser", label: "Browser" },
+];
+
+function FilterSelect({ label, value, onChange, options }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <label className="block min-w-0">
+      <span className={labelCls}>{label}</span>
+      <select
+        className={inputCls}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 function PercentList({ rows, emptyText }: {
@@ -120,6 +194,16 @@ export default function TrafficPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const firstLoad = useRef(true);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("semua");
+  const [countryFilter, setCountryFilter] = useState("semua");
+  const [deviceFilter, setDeviceFilter] = useState("semua");
+  const [browserFilter, setBrowserFilter] = useState("semua");
+  const [osFilter, setOsFilter] = useState("semua");
+  const [sourceFilter, setSourceFilter] = useState("semua");
+  const [waFilter, setWaFilter] = useState("semua");
+  const [sortKey, setSortKey] = useState<SortKey>("last_seen");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   const load = useCallback(async () => {
     if (!firstLoad.current) setRefreshing(true);
@@ -163,6 +247,85 @@ export default function TrafficPage() {
       window.removeEventListener("focus", onVisible);
     };
   }, [user, load]);
+
+  const visitors = useMemo(
+    () => data?.visitors_today_list ?? [],
+    [data],
+  );
+  const filterOptions = useMemo(() => {
+    const uniq = (values: string[]) =>
+      Array.from(new Set(values)).sort((a, b) => a.localeCompare(b, "id"));
+    const toOptions = (values: string[], labels?: Record<string, string>) => [
+      { value: "semua", label: "Semua" },
+      ...uniq(values).map((v) => ({ value: v, label: labels?.[v] || v })),
+    ];
+    return {
+      country: toOptions(
+        visitors.map((v) => v.country || "tidak diketahui"), CATEGORY_LABEL),
+      device: toOptions(visitors.map((v) => v.device), DEVICE_LABEL),
+      browser: toOptions(visitors.map((v) => v.browser), CATEGORY_LABEL),
+      os: toOptions(visitors.map((v) => v.os), CATEGORY_LABEL),
+      source: toOptions(visitors.map((v) => v.source), SOURCE_LABEL),
+    };
+  }, [visitors]);
+  const visibleVisitors = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = visitors.filter((v) => {
+      if (statusFilter === "online" && !v.online) return false;
+      if (statusFilter === "offline" && v.online) return false;
+      if (countryFilter !== "semua" && v.country !== countryFilter) return false;
+      if (deviceFilter !== "semua" && v.device !== deviceFilter) return false;
+      if (browserFilter !== "semua" && v.browser !== browserFilter) return false;
+      if (osFilter !== "semua" && v.os !== osFilter) return false;
+      if (sourceFilter !== "semua" && v.source !== sourceFilter) return false;
+      if (waFilter === "ya" && !v.whatsapp_clicked) return false;
+      if (waFilter === "tidak" && v.whatsapp_clicked) return false;
+      if (q) {
+        const haystack = [
+          v.code, v.ip_address || "", v.last_page, v.city || "",
+          v.country, v.browser, v.os,
+          DEVICE_LABEL[v.device] || v.device,
+          SOURCE_LABEL[v.source] || v.source,
+        ].join(" ").toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === "last_seen") {
+        cmp = Date.parse(a.last_seen) - Date.parse(b.last_seen);
+      } else if (sortKey === "first_seen") {
+        cmp = Date.parse(a.first_seen) - Date.parse(b.first_seen);
+      } else if (sortKey === "duration") {
+        cmp = a.duration_seconds - b.duration_seconds;
+      } else if (sortKey === "pageviews") {
+        cmp = a.pageviews - b.pageviews;
+      } else if (sortKey === "country") {
+        cmp = (a.country || "").localeCompare(b.country || "", "id");
+      } else if (sortKey === "device") {
+        cmp = (DEVICE_LABEL[a.device] || a.device)
+          .localeCompare(DEVICE_LABEL[b.device] || b.device, "id");
+      } else if (sortKey === "browser") {
+        cmp = (a.browser || "").localeCompare(b.browser || "", "id");
+      }
+      return cmp * dir;
+    });
+  }, [visitors, search, statusFilter, countryFilter, deviceFilter,
+    browserFilter, osFilter, sourceFilter, waFilter, sortKey, sortDir]);
+  const resetFilters = useCallback(() => {
+    setSearch("");
+    setStatusFilter("semua");
+    setCountryFilter("semua");
+    setDeviceFilter("semua");
+    setBrowserFilter("semua");
+    setOsFilter("semua");
+    setSourceFilter("semua");
+    setWaFilter("semua");
+    setSortKey("last_seen");
+    setSortDir("desc");
+  }, []);
 
   if (user && user.role !== "admin") {
     return (
@@ -406,6 +569,180 @@ export default function TrafficPage() {
               </CardBody>
             </Card>
           </div>
+
+          <Card className="mt-4">
+            <CardHeader
+              title="Pengunjung Hari Ini"
+              subtitle="Per perangkat / sesi kunjungan, maks 100 sesi terakhir aktif"
+              action={<Users className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+            />
+            <CardBody>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                <label className="col-span-2 block min-w-0 md:col-span-3 xl:col-span-2">
+                  <span className={labelCls}>Cari kode / IP / halaman / kota</span>
+                  <span className="relative block">
+                    <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
+                    <input
+                      className={`${inputCls} pl-11`}
+                      type="search"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Contoh: A3F9, Denpasar, /harga"
+                    />
+                  </span>
+                </label>
+                <FilterSelect
+                  label="Status"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={[
+                    { value: "semua", label: "Semua" },
+                    { value: "online", label: "Online" },
+                    { value: "offline", label: "Offline" },
+                  ]}
+                />
+                <FilterSelect label="Negara" value={countryFilter}
+                  onChange={setCountryFilter} options={filterOptions.country} />
+                <FilterSelect label="Perangkat" value={deviceFilter}
+                  onChange={setDeviceFilter} options={filterOptions.device} />
+                <FilterSelect label="Browser" value={browserFilter}
+                  onChange={setBrowserFilter} options={filterOptions.browser} />
+                <FilterSelect label="OS" value={osFilter}
+                  onChange={setOsFilter} options={filterOptions.os} />
+                <FilterSelect label="Sumber" value={sourceFilter}
+                  onChange={setSourceFilter} options={filterOptions.source} />
+                <FilterSelect
+                  label="Klik WhatsApp"
+                  value={waFilter}
+                  onChange={setWaFilter}
+                  options={[
+                    { value: "semua", label: "Semua" },
+                    { value: "ya", label: "Sudah klik" },
+                    { value: "tidak", label: "Belum klik" },
+                  ]}
+                />
+                <FilterSelect
+                  label="Sortir"
+                  value={sortKey}
+                  onChange={(v) => setSortKey(v as SortKey)}
+                  options={SORT_OPTIONS}
+                />
+                <FilterSelect
+                  label="Arah sortir"
+                  value={sortDir}
+                  onChange={(v) => setSortDir(v as "desc" | "asc")}
+                  options={[
+                    { value: "desc", label: "Terbesar / terbaru dulu" },
+                    { value: "asc", label: "Terkecil / terlama dulu" },
+                  ]}
+                />
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  Menampilkan {visibleVisitors.length} dari {visitors.length} sesi
+                </p>
+                <Btn variant="outline" onClick={resetFilters}>
+                  <RotateCcw className="h-4 w-4" aria-hidden />
+                  Reset filter
+                </Btn>
+              </div>
+
+              {visitors.length === 0 ? (
+                <p className="py-4 text-sm text-slate-500 dark:text-slate-400">
+                  Belum ada sesi pengunjung tercatat hari ini. Buka gtg.my.id
+                  dari HP/browser lain untuk menguji.
+                </p>
+              ) : visibleVisitors.length === 0 ? (
+                <p className="py-4 text-sm text-slate-500 dark:text-slate-400">
+                  Tidak ada pengunjung yang cocok dengan filter. Ubah filter
+                  atau klik Reset filter.
+                </p>
+              ) : (
+                <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                  {visibleVisitors.map((v) => (
+                    <article
+                      key={`${v.code}-${v.first_seen}`}
+                      className="min-w-0 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="truncate text-base font-extrabold text-navy-700 dark:text-slate-50">
+                            Pengunjung #{v.code} · {visitorTitle(v)}
+                          </h3>
+                          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                            {CATEGORY_LABEL[v.browser] || v.browser}
+                            {" · layar "}
+                            {CATEGORY_LABEL[v.screen] || v.screen}
+                          </p>
+                        </div>
+                        <span className={v.online
+                          ? "shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "shrink-0 rounded-full bg-slate-200/80 px-3 py-1 text-xs font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300"}>
+                          {v.online ? "Online" : "Offline"}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">Halaman</dt>
+                          <dd className="truncate font-semibold text-slate-700 dark:text-slate-200">{v.last_page}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">Sumber</dt>
+                          <dd className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                            {SOURCE_LABEL[v.source] || v.source}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">Negara / Kota</dt>
+                          <dd className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                            {CATEGORY_LABEL[v.country] || v.country}
+                            {v.city ? ` · ${v.city}` : ""}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">IP</dt>
+                          <dd className="break-all font-mono font-semibold text-slate-700 dark:text-slate-200">
+                            {v.ip_address || "Tidak diketahui"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">Pertama terlihat</dt>
+                          <dd className="font-semibold text-slate-700 dark:text-slate-200">{formatWita(v.first_seen)}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">Terakhir aktif</dt>
+                          <dd className="font-semibold text-slate-700 dark:text-slate-200">
+                            {v.online ? "baru saja" : formatWita(v.last_seen)}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">Lama kunjungan</dt>
+                          <dd className="font-semibold text-slate-700 dark:text-slate-200">
+                            {formatDuration(v.duration_seconds)}
+                            {` · ${v.pageviews} halaman`}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-400 dark:text-slate-500">WhatsApp</dt>
+                          <dd className={v.whatsapp_clicked
+                            ? "font-bold text-emerald-600 dark:text-emerald-400"
+                            : "font-semibold text-slate-700 dark:text-slate-200"}>
+                            {v.whatsapp_clicked ? "Sudah klik" : "Belum klik"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
+                </div>
+              )}
+              <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                Kode pengunjung acak dari hash sesi, tanpa nama/nomor WA.
+                IP penuh hanya tampil untuk admin. Data lama sebelum kolom
+                browser/OS/IP/layar ada tampil sebagai Tidak diketahui.
+              </p>
+            </CardBody>
+          </Card>
 
           <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
             Terakhir diperbarui {formatWita(data.generated_at)}

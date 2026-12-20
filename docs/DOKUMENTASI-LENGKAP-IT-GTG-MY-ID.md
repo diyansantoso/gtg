@@ -587,9 +587,19 @@ Dashboard traffic real-time gtg.my.id, mockup disetujui Diyan
 teknisi tidak melihat menu dan API menolak non-admin). Kartu: Online
 sekarang (sesi aktif 60 detik terakhir), Pengunjung hari ini, Halaman
 dibuka, Klik WhatsApp; halaman aktif, sumber trafik, perangkat,
-lokasi kasar; ringkasan per perangkat hari ini: **Browser, OS,
+lokasi kasar; ringkasan global per perangkat hari ini: **Browser, OS,
 Negara, Ukuran layar, dan IP pengunjung** (20 IP terakhir terlihat
-beserta pageviews dan jam terakhir WITA). Refresh otomatis 12 detik
+beserta pageviews dan jam terakhir WITA); daftar **Pengunjung Hari
+Ini** per perangkat/sesi (maks 100 sesi terakhir aktif hari ini WITA,
+kode pendek 6 karakter dari hash sesi — hash penuh tidak ditampilkan,
+badge Online/Offline 60 detik, perangkat+OS, browser, layar, halaman
+terakhir, sumber, negara/kota, IP admin-only, pertama/terakhir,
+lama kunjungan + pageviews, status klik WhatsApp) dengan filter
+client-side (pencarian kode/IP/halaman/kota; status, negara,
+perangkat, browser, OS, sumber, klik WhatsApp; pilihan dari data
+nyata; hitungan hasil; Reset filter) dan sortir (terakhir aktif,
+pertama terlihat, lama kunjungan, halaman dibuka, negara, perangkat,
+browser; dua arah). Refresh otomatis 12 detik
 dengan cache-buster; respons API `no-store` (pernah membeku karena
 cache, jangan dihilangkan).
 Cara kerja: tracker menumpang `public/gtg-bot-widget.js` yang sudah
@@ -896,7 +906,9 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     Idempoten dan tidak menyentuh RPC dokumen, jadi aman dijalankan
     ulang kapan pun; versi 20 Desember 2026 (kolom browser/os/
     ip_address/screen_*) wajib dijalankan ulang sekali agar
-    ringkasan per perangkat terisi.
+    ringkasan per perangkat terisi; versi daftar per pengunjung
+    20 Desember 2026 malam (`visitors_today_list` di RPC) juga
+    wajib dijalankan ulang sekali agar daftar per sesi terisi.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah
