@@ -108,7 +108,7 @@ export default function TrafficPage() {
         ? await sb.auth.getSession()
         : { data: { session: null } };
       const token = sessionData.session?.access_token;
-      const res = await fetch("/api/traffic", {
+      const res = await fetch(`/api/traffic?t=${Date.now()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store",
       });
@@ -130,10 +130,17 @@ export default function TrafficPage() {
   useEffect(() => {
     if (!user || user.role !== "admin") return;
     void load();
-    const timer = setInterval(() => {
+    const timer = setInterval(() => { void load(); }, 12_000);
+    const onVisible = () => {
       if (document.visibilityState === "visible") void load();
-    }, 12_000);
-    return () => clearInterval(timer);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, [user, load]);
 
   if (user && user.role !== "admin") {

@@ -9,10 +9,21 @@ import { requireTrafficAdmin } from "../../../lib/traffic/server";
  * tabel traffic_events langsung.
  */
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
+const NO_STORE = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+  Pragma: "no-cache",
+  Expires: "0",
+};
 
 export async function GET(req: Request) {
   const auth = await requireTrafficAdmin(req);
-  if ("error" in auth) return auth.error;
+  if ("error" in auth) {
+    for (const [k, v] of Object.entries(NO_STORE)) auth.error.headers.set(k, v);
+    return auth.error;
+  }
 
   const { data, error } = await auth.admin.rpc("traffic_dashboard");
   if (error) {
@@ -23,8 +34,8 @@ export async function GET(req: Request) {
           ? "Tabel traffic belum dibuat. Jalankan supabase/traffic-gtg.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman ini."
           : `Gagal membaca data traffic: ${error.message}`,
       },
-      { status: 500 },
+      { status: 500, headers: NO_STORE },
     );
   }
-  return NextResponse.json({ ok: true, traffic: data });
+  return NextResponse.json({ ok: true, traffic: data }, { headers: NO_STORE });
 }

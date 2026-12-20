@@ -14,6 +14,20 @@ const nextConfig = {
         ],
       },
       {
+        // Widget bot + tracker traffic: selalu validasi ulang agar
+        // browser pengunjung tidak terjebak versi lama.
+        source: "/gtg-bot-widget.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, must-revalidate, max-age=0" },
+        ],
+      },
+      {
+        source: "/api/traffic",
+        headers: [
+          { key: "Cache-Control", value: "no-store, no-cache, must-revalidate, max-age=0" },
+        ],
+      },
+      {
         source: "/manifest.webmanifest",
         headers: [{ key: "Cache-Control", value: "no-cache" }],
       },
