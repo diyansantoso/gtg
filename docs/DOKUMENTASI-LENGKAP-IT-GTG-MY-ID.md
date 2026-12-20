@@ -1,0 +1,1125 @@
+# Dokumentasi Lengkap it.gtg.my.id — GTG COMPUTER
+
+> **Untuk siapa dokumen ini:** programmer junior atau AI model murah yang
+> harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
+> Baca dokumen ini sampai habis sebelum mengubah apa pun.
+>
+> Terakhir diperbarui: 20 Desember 2026.
+> Dokumen pendamping: `docs/PRD.md` (kebutuhan awal 11 Des 2026),
+> `docs/DOKUMENTASI-SISTEM-GTG-COMPUTER.md` (ringkasan sistem + flowchart,
+> 14 Des 2026), `docs/telegram-bot.md` (panduan pasang bot Telegram).
+> Bila dokumen ini bertentangan dengan kode, **kode yang benar** — lalu
+> perbarui dokumen ini.
+
+## Daftar Isi
+
+1. [Aturan Main untuk yang Mengerjakan](#1-aturan-main-untuk-yang-mengerjakan)
+2. [Tujuan dan Gambaran Sistem](#2-tujuan-dan-gambaran-sistem)
+3. [URL dan Domain](#3-url-dan-domain)
+4. [Stack Teknologi](#4-stack-teknologi)
+5. [Arsitektur](#5-arsitektur)
+6. [Struktur Folder dan File Penting](#6-struktur-folder-dan-file-penting)
+7. [Environment Variables](#7-environment-variables-nama-saja-tanpa-nilai)
+8. [Database: Tabel, RLS, RPC](#8-database-tabel-rls-rpc)
+9. [Auth dan Peran](#9-auth-dan-peran-admin--teknisi--pelanggan)
+10. [Modul Satu per Satu](#10-modul-satu-per-satu)
+11. [Alur Data Penting](#11-alur-data-penting)
+12. [Aturan Bisnis, Warna, dan Label Persis](#12-aturan-bisnis-warna-dan-label-persis)
+13. [Print dan Unduh Dokumen](#13-print-dan-unduh-dokumen)
+14. [Tanda Tangan Elektronik + PIN](#14-tanda-tangan-elektronik--pin)
+15. [Bot Chat AI dan Bot Telegram](#15-bot-chat-ai-dan-bot-telegram)
+16. [Backup dan Restore](#16-backup-dan-restore)
+17. [Menjalankan Lokal, Build, Typecheck](#17-menjalankan-lokal-build-typecheck)
+18. [Deploy: GitHub dan Vercel](#18-deploy-github-dan-vercel)
+19. [Urutan SQL](#19-urutan-sql)
+20. [Cara Menambah Fitur dengan Aman](#20-cara-menambah-fitur-dengan-aman)
+21. [Checklist Uji Manual](#21-checklist-uji-manual-hp--desktop--print)
+22. [Troubleshooting Umum](#22-troubleshooting-umum)
+23. [Batasan: Jangan Dilakukan](#23-batasan-jangan-dilakukan)
+24. [Status Terverifikasi vs Belum Terkonfirmasi](#24-status-terverifikasi-vs-belum-terkonfirmasi)
+25. [Glosarium](#25-glosarium)
+26. [Template Prompt untuk AI Murah / Junior](#26-template-prompt-untuk-ai-murah--junior)
+
+---
+
+## 1. Aturan Main untuk yang Mengerjakan
+
+Pemilik sistem: **Diyan Santoso**, usaha **GTG Computer** (IT Support
+Canggu, Bali). Bahasa aplikasi dan dokumentasi: **Bahasa Indonesia**.
+
+1. **Jangan menebak.** Bila label, warna, alur, atau aturan tidak ada di
+   dokumen ini, baca kodenya. Bila tetap tidak jelas, tanyakan ke Diyan.
+2. **Jelaskan dulu, baru kerjakan** untuk perubahan besar: analisis →
+   rekomendasi → mockup/rencana dicek Diyan → Diyan setuju → kerjakan.
+   Kata "jelaskan dulu/saja", "nanti saja", "biarkan dulu", "mockup dulu"
+   berarti **jangan** membangun/mengirim apa pun.
+3. **Secret tidak pernah** ditulis di chat, dokumen, atau repo: token bot,
+   API key, service role key, passphrase backup, kata sandi. Diyan mengisi
+   sendiri di Vercel/Supabase/PC. Dokumen ini hanya menyebut **nama**
+   environment variable.
+4. **Data pelanggan dan keuangan tidak publik.** Backup selalu private dan
+   terenkripsi. Jangan membuat halaman publik berisi data asli.
+5. **Kode terstruktur dan terbaca manusia** agar Diyan bisa update sendiri:
+   isi/tampilan/logika dipisah, nama jelas, komentar seperlunya dalam
+   Bahasa Indonesia.
+6. **Rename label hanya yang disebut Diyan persis.** Jangan memendekkan
+   label deskriptif yang tidak ia sebut (contoh nyata 17 Des 2026 di
+   sistem laporan: tombol "Unduh Ringkasan Laporan" tidak boleh
+   dipendekkan).
+7. **Verifikasi dari sumber asli** sebelum menyatakan selesai: halaman
+   live, database, log, repo, screenshot, perangkat asli. HTTP 200 saja
+   tidak membuktikan tampilan benar.
+8. **Langkah manual untuk Diyan wajib bernomor** (SQL, Vercel, DNS, token)
+   dan ada cara cek sendiri. Ia berulang meminta "step step nya".
+9. **Satu blok copy-paste** untuk perintah terminal. Sebut jelas mesinnya:
+   VM Muse vs PC Diyan vs Vercel vs Supabase.
+10. **Jangan commit/push/deploy tanpa persetujuan Diyan** pada tugas itu.
+
+---
+
+## 2. Tujuan dan Gambaran Sistem
+
+GTG COMPUTER adalah aplikasi web internal GTG Computer untuk mengelola
+pekerjaan harian satu usaha jasa IT (instal ulang Windows, servis
+laptop/PC/printer, CCTV, jaringan, home service Denpasar–Badung/Canggu):
+
+- catatan pekerjaan harian dan jadwal kunjungan,
+- dokumen pelanggan: **RAB** (penawaran), **Invoice**, **Tanda Terima**
+  barang — masing-masing punya tautan publik, kirim WhatsApp, tanda
+  tangan elektronik + PIN, Print/Unduh A4,
+- katalog **Produk** (dengan stok) dan **Jasa**,
+- data **Pelanggan** (nama orang + nama perusahaan/tempat),
+- **Laporan** pendapatan/piutang, **Pengguna** (admin/teknisi),
+  **Pengaturan** usaha/kop surat/cap/logo/pembayaran,
+- **Bot AI** chat untuk website gtg.my.id (aturan/menu + AI untuk
+  pertanyaan bebas) dengan pengaturan persona/FAQ,
+- **Bot Telegram** pelanggan untuk cek status dokumen dengan PIN,
+- dashboard **Traffic** gtg.my.id — *sedang dikerjakan paralel
+  20 Desember 2026, belum live, lihat Bab 10.14*.
+
+Masalah yang diselesaikan (dari PRD): catatan pekerjaan tidak terpusat,
+invoice manual tidak konsisten, berbagi invoice terbatas, status
+pembayaran sulit dipantau, rekap pendapatan manual.
+
+Sistem terkait yang **bukan** bagian repo ini:
+
+| Sistem | Keterangan |
+|---|---|
+| `gtg.my.id` | Website publik GTG Computer (WordPress lokal diekspor statis). Widget bot chat-nya memuat script dari it.gtg.my.id. |
+| `laporan.gtg.my.id` | Laporan pengecekan CCTV untuk owner. Repo terpisah `diyansantoso/laporan-gtg`, database Supabase yang sama (tabel `laporan_*`). |
+| `en.gtg.my.id` | English Mastery, project Supabase terpisah. |
+| APK GTG COMPUTER | Pembungkus TWA situs ini, package `my.id.gtg.computer`. Keystore wajib dipertahankan untuk update. |
+
+---
+
+## 3. URL dan Domain
+
+| Alamat | Isi |
+|---|---|
+| `https://it.gtg.my.id` | Aplikasi utama (login). |
+| `https://it.gtg.my.id/login` | Halaman login. |
+| `https://it.gtg.my.id/daftar` | Pendaftaran akun baru (bisa ditutup saklar admin). |
+| `https://it.gtg.my.id/invoice/<token>` | Invoice publik pelanggan (tanpa login). |
+| `https://it.gtg.my.id/rab/<token>` | RAB publik pelanggan. |
+| `https://it.gtg.my.id/tanda-terima/<token>` | Tanda terima publik pelanggan. |
+| `https://it.gtg.my.id/bot-ai` | Pengaturan Bot AI (admin). |
+| `https://it.gtg.my.id/api/bot/chat` | API bot chat website (dipakai widget gtg.my.id). |
+| `https://it.gtg.my.id/api/telegram/webhook` | Webhook bot Telegram; dibuka di browser menampilkan status kesehatan bot. |
+| `https://it.gtg.my.id/gtg-bot-widget.js` | Script widget chat yang dipasang di gtg.my.id. |
+
+Catatan:
+
+- Rute lama `/nota/...` redirect ke `/invoice/...` (label lama "Nota"
+  diganti "Invoice" 11 Des 2026). Uji token lama belum dilaporkan.
+- Halaman publik dokumen berjudul bersih nama dokumen
+  ("GTG COMPUTER — Invoice/RAB/Tanda Terima") dan `noindex`.
+- Token publik adalah acak panjang, bukan nomor urut; daftar dokumen
+  tidak bisa ditelusuri publik.
+
+---
+
+## 4. Stack Teknologi
+
+Dari `package.json` (nama paket `gtg-kerja`, private):
+
+| Bagian | Teknologi |
+|---|---|
+| Framework | Next.js 14.2 (App Router) |
+| UI | React 18.3, Tailwind CSS 3.4, ikon `lucide-react` |
+| Bahasa | TypeScript 5.6 (strict) |
+| Database/Auth/Storage | Supabase (`@supabase/supabase-js` 2.x): PostgreSQL + RLS, Auth email/password, Storage bucket bukti pembayaran |
+| Hosting | Vercel (deploy otomatis tiap push ke branch `main`) |
+| Repo | GitHub `diyansantoso/gtg`, branch `main`; push memakai akun GitHub `gtgcomputer` |
+| PWA | Manifest + service worker berversi mengikuti commit deploy |
+
+Script npm yang ada: `dev`, `build`, `start`, `typecheck`
+(`tsc --noEmit`). Tidak ada test otomatis; pengujian manual
+(Bab 21).
+
+Supabase project: **gtg**, ref `ludqzgdydzjdawhwghqr`
+(URL `https://ludqzgdydzjdawhwghqr.supabase.co`). Project ini dipakai
+bersama laporan.gtg.my.id (tabel `laporan_*`). Jangan tertukar dengan
+project panel admin lama ref `wrasowhlqbyjcylfcqvo`.
+
+---
+
+## 5. Arsitektur
+
+```text
+Admin/Teknisi ──login──> Next.js di Vercel (it.gtg.my.id)
+                            │  halaman app/ + komponen components/
+                            │  state global lib/store.tsx
+                            ├──> Supabase Auth (email/password)
+                            ├──> Supabase PostgreSQL + RLS (data usaha)
+                            └──> Supabase Storage (bukti pembayaran)
+Pelanggan ──tautan token──> Halaman publik /invoice|rab|tanda-terima/<token>
+                            └──> RPC get_public_* (PIN tidak ikut terkirim)
+Pelanggan ──WhatsApp──────> menerima tautan + PIN dari aplikasi
+Pengunjung gtg.my.id ─────> widget gtg-bot-widget.js
+                            └──> POST /api/bot/chat (aturan/menu + AI)
+Pelanggan ──Telegram──────> webhook /api/telegram/webhook
+                            └──> baca ringkasan dokumen (wajib PIN)
+```
+
+Prinsip arsitektur yang wajib dijaga:
+
+1. **Penegakan akses berlapis.** Penyaringan di aplikasi (menu, daftar,
+   detail, pencarian, laporan) **dan** RLS di database. Menyembunyikan
+   menu saja tidak cukup; API langsung pun harus ditolak database.
+2. **Fail-closed.** Akun yang belum disetujui admin tidak melihat menu
+   dan data apa pun, hanya layar Selamat Datang.
+3. **Aman sebelum SQL fitur dijalankan.** Fitur baru dirancang tetap
+   jalan (atau menampilkan pesan jelas meminta SQL) sebelum SQL-nya
+   dijalankan Diyan, karena langkah SQL adalah manual oleh Diyan.
+   Contoh: kolom `company_name` opsional di tipe `Client`; `undefined`
+   berarti SQL belum jalan.
+4. **Server memegang secret.** Service role key, token Telegram, API key
+   AI hanya dibaca di API route server (`app/api/**`, `lib/telegram/`,
+   `lib/bot/` sisi server), tidak pernah di browser.
+5. **Mode demo.** Tanpa env Supabase, aplikasi berjalan dengan data
+   contoh di `localStorage` browser (`lib/demo.ts`), mengikuti batas
+   peran yang sama. Berguna untuk mencoba tanpa database.
+6. **Cache PWA hati-hati.** Shell + aset statis cache-first, navigasi
+   network-first; tidak pernah di-cache: API Supabase, `/api/`, tautan
+   publik token. Data terakhir disimpan terikat userId, PIN dan tanda
+   tangan dibuang sebelum cache, kedaluwarsa 7 hari, dihapus saat keluar.
+
+---
+
+## 6. Struktur Folder dan File Penting
+
+```text
+app/                  Halaman (App Router) per menu + API route
+  page.tsx            Beranda
+  pekerjaan/ jadwal/  Operasional
+  rab/ invoice/ tanda-terima/
+                      Daftar, baru/, detail/[id]/, edit/[id]/,
+                      dan [token]/ = halaman publik pelanggan
+  produk/ jasa/ pelanggan/   Katalog (+ pelanggan/[id], produk/[id])
+  laporan/ pengguna/ pengaturan/ bot-ai/ traffic/
+  login/ daftar/
+  api/register/       Pendaftaran (cek saklar)
+  api/admin/users/    Kelola pengguna (server, service role)
+  api/bot/chat/       Bot chat website; api/bot/ai-test/ uji model AI
+  api/telegram/       webhook/, notify/, setup/
+  api/traffic/        Dashboard traffic (sedang dikerjakan, Bab 10.14)
+  sw.js/route.ts      Service worker berversi commit
+  globals.css         Gaya global + CSS print dokumen (penting, Bab 13)
+components/
+  Shell.tsx           Kerangka aplikasi + menu berkelompok + drawer HP
+  WelcomeGate.tsx     Layar akun menunggu/nonaktif
+  AuthShell.tsx       Kerangka login/daftar
+  InvoiceEditor.tsx / InvoicePreview.tsx
+  RabEditor.tsx / RabPreview.tsx
+  ReceiptEditor.tsx / ReceiptPreview.tsx / ReceiptStatusFlow.tsx /
+  ReceiptEstimateUpdate.tsx
+  ClientPicker.tsx    Pemilih pelanggan + tambah cepat di form dokumen
+  ClientSharingField.tsx  Pilihan berbagi pelanggan ke teknisi
+  ProductForm.tsx ServiceForm.tsx ScheduleForm.tsx
+  SignPad.tsx SignInfo.tsx   Tanda tangan elektronik
+  Stamp.tsx           Cap stempel dokumen
+  PaymentProof.tsx    Lampiran bukti pembayaran
+  BotSettings.tsx     Pengaturan Bot AI
+  OwnAccountSettings.tsx  Nama user + ganti kata sandi sendiri
+  ViewMode.tsx        Pilihan Kartu/Daftar/Tabel per menu
+  charts.tsx ui.tsx Brand.tsx ThemeToggle.tsx ServiceWorker.tsx
+lib/
+  store.tsx           State global + semua mutasi + penjaga peran
+                      (file terbesar; baca sebelum mengubah data)
+  types.ts            Semua tipe + label status + konstanta pilihan
+  supabase.ts         Klien Supabase browser (anon key)
+  demo.ts             Data contoh mode demo
+  cache.ts            Cache data terakhir per user
+  imageCompression.ts Kompres foto di browser sebelum upload
+  receipt-flow.ts     Aturan alur status tanda terima
+  registration.ts / registration-server.ts  Saklar pendaftaran
+  client.ts           Helper nama pelanggan + perusahaan/tempat
+  telegram-link.ts    Tautan bot Telegram untuk pesan WA
+  bot/                engine.ts (aturan/menu), ai.ts (model AI),
+                      config.ts (persona/FAQ), store.ts (booking/status),
+                      notify-owner.ts (notifikasi Telegram ke owner)
+  telegram/           config, api, handler, documents, sessions, notify
+public/
+  gtg-bot-widget.js   Widget chat untuk gtg.my.id
+  manifest.webmanifest, icon.svg, bot-demo.html
+supabase/             SQL per fitur (Bab 19)
+docs/                 PRD, dokumentasi sistem, panduan bot, dokumen ini
+```
+
+Menu aplikasi (`components/Shell.tsx`, berkelompok):
+
+- **Operasional:** Beranda `/`, Pekerjaan `/pekerjaan`, Jadwal `/jadwal`.
+- **Dokumen:** RAB `/rab`, Invoice `/invoice`, Tanda Terima
+  `/tanda-terima`.
+- **Katalog:** Produk `/produk`, Jasa `/jasa`, Pelanggan `/pelanggan`.
+- **Sistem:** Laporan `/laporan`, Traffic `/traffic` (admin, sedang
+  dikerjakan), Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
+  Pengaturan `/pengaturan`.
+- HP: hamburger + drawer sebagai navigasi utama, ditambah menu bawah
+  Beranda/Pekerjaan/RAB/Invoice/Menu (pengecualian yang diminta Diyan
+  untuk aplikasi ini; aturan umum proyek Diyan adalah hamburger+drawer).
+
+---
+
+## 7. Environment Variables (nama saja, TANPA nilai)
+
+Diisi Diyan sendiri: lokal di `.env.local` (salin dari `.env.example`),
+produksi di Vercel → Settings → Environment Variables. Sesudah mengubah
+env var di Vercel wajib **Redeploy** agar terbaca.
+
+| Nama | Sifat | Keterangan |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | publik | URL project Supabase gtg. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | publik | Anon key; aman di browser karena RLS menjaga data. |
+| `SUPABASE_SERVICE_ROLE_KEY` | **RAHASIA server** | Bypass RLS; hanya API route server. Jangan diberi awalan `NEXT_PUBLIC_`. |
+| `TELEGRAM_BOT_TOKEN` | **RAHASIA** | Token bot Telegram pelanggan dari @BotFather. |
+| `TELEGRAM_WEBHOOK_SECRET` | **RAHASIA** | Kata rahasia webhook; pernah tampil di chat, **perlu diganti** lalu webhook dipasang ulang (belum terkonfirmasi). |
+| `TELEGRAM_OWNER_CHAT_ID` | server | Chat ID Telegram Diyan untuk notifikasi booking bot chat. |
+| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | publik | Username bot tanpa `@`; memunculkan baris tautan Telegram di pesan WA. |
+| `NEXT_PUBLIC_APP_URL` | publik | URL aplikasi untuk tautan (opsional). |
+| `BOT_AI_BASE_URL` | server | Base URL penyedia AI OpenAI-compatible untuk Bot AI. Harus HTTPS publik; Vercel tidak bisa menjangkau localhost PC/VM. |
+| `BOT_AI_API_KEY` | **RAHASIA** | Kunci API model AI bot. |
+| `BOT_AI_MODEL` | server | Nama model persis. Nilai yang terbukti: `openrouter/free` (tanpa titik dua; `openrouter:/free` pernah menyebabkan bot diam). |
+| `BOT_ALLOWED_ORIGINS` | server | Origin yang boleh memanggil API bot chat (gtg.my.id). |
+| `TRAFFIC_HASH_SALT` | **RAHASIA** | Garam hash id pengunjung dashboard traffic (sedang dikerjakan). |
+
+Tanpa `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+aplikasi masuk **mode demo**. Tanpa env Telegram bot nonaktif rapi.
+Tanpa env `BOT_AI_*` bot chat tetap jalan aturan/menu dan pertanyaan
+bebas diarahkan ke WhatsApp.
+
+---
+
+## 8. Database: Tabel, RLS, RPC
+
+### 8.1 Tabel utama
+
+| Tabel | Isi |
+|---|---|
+| `profiles` | Pengguna aplikasi: email, nama, `role` admin/teknisi, `approval_status` menunggu/aktif/nonaktif, `is_active`. |
+| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
+| `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
+| `services` | Jasa: name, price, description, warranty, category, unit, sort_order, `created_by`. |
+| `work_records` | Catatan pekerjaan: work_date, client_id, job_type, description, device, status, service_fee, parts_cost, total, payment_method, started_at, completed_at, `created_by`. |
+| `schedules` | Jadwal kunjungan/pekerjaan, status terjadwal/selesai/batal, `created_by`. |
+| `invoices` | Invoice: no, client_id, work_record_id, issue_date, due_date, discount, status, share_token, share_enabled, kolom tanda tangan + PIN, `created_by`. |
+| `invoice_items` | Item invoice: description, detail, warranty, qty, unit_price, subtotal, product_id. Nama+harga tersimpan sebagai teks agar hapus produk tidak merusak invoice lama. |
+| `payments` | Pembayaran invoice (DP/pelunasan), proof_path/proof_name bukti di Storage. |
+| `rabs` / `rab_items` | RAB dan itemnya (kelompok perangkat/jasa/lain, garansi per item, kolom tanda tangan + PIN). |
+| `receipts` | Tanda terima: barang, accessories, condition, complaint, purpose, estimated_done, photo_data, status, status_history (jsonb), estimate_history (jsonb), kolom tanda tangan + PIN. |
+| `app_settings` | Pengaturan key-value teks: profil usaha, kop surat, cap, logo, pembayaran, saklar pendaftaran, konfigurasi bot (`bot_config`). |
+| `registration_allowances` | Izin pendaftaran terkait saklar. |
+| `bot_conversations`, `bot_messages`, `bot_bookings` | Bot chat website: percakapan, pesan, booking masuk. |
+| `telegram_bot_sessions`, `telegram_bot_pending` | Sesi terverifikasi + PIN pending bot Telegram. |
+| `traffic_events` | Dashboard traffic — **sedang dikerjakan, belum live** (Bab 10.14). |
+
+Storage: bucket bukti pembayaran (`payment-proofs` di `lib/store.tsx`),
+foto/PDF maks 5 MB, hanya pengguna login; foto dikompres di browser
+sebelum upload. Foto barang tanda terima disimpan terkompres.
+
+### 8.2 RLS (Row Level Security) — pola yang wajib dipertahankan
+
+- Semua tabel usaha RLS aktif. Anon tidak bisa membaca tabel langsung
+  (terbukti: query anon ke `clients` ditolak 401 permission denied).
+- Fungsi bantu: `is_approved()` (akun aktif disetujui), `is_admin()`,
+  `own_data(created_by)` (admin semua; teknisi hanya buatannya).
+- Policy pelanggan terpisah baca/tambah/ubah/hapus karena aturan berbagi:
+  teknisi membaca buatannya + yang `shared_with_technicians`, tidak bisa
+  mengubah pelanggan admin; nama pelanggan pada dokumen buatan teknisi
+  tetap terbaca (`client_on_own_document`).
+- Bukti pembayaran: policy select/insert/update/delete mengikuti
+  kepemilikan invoice (`can_access_payment_proof`).
+- `app_settings`: baca untuk pengguna disetujui, ubah hanya admin
+  (kecuali nama user sendiri lewat RPC `update_own_profile_name`).
+- Tabel bot dan traffic: RLS aktif tanpa policy publik; hanya server
+  (service role) yang membaca/menulis.
+
+### 8.3 RPC penting
+
+| RPC | Guna |
+|---|---|
+| `get_public_invoice(token)` | Isi invoice publik + pengaturan kop; PIN tidak ikut. |
+| `get_public_rab(token)` | Sama untuk RAB. |
+| `get_public_receipt(token)` | Sama untuk tanda terima. |
+| `verify_sign_pin(...)` | Cek PIN sebelum tanda tangan; 5 salah = kunci 15 menit. |
+| `sign_document(...)` | Simpan tanda tangan; membekukan nama + perusahaan/tempat penandatangan. |
+| `_sign_attempt(...)` | Penghitung percobaan PIN internal. |
+| `is_admin()`, `is_approved()`, `own_data(...)` | Penjaga RLS. |
+| `update_own_profile_name(...)` | Teknisi mengganti nama user sendiri. |
+| `enforce_registration_open()` | Menolak pendaftaran saat saklar ditutup. |
+| `handle_new_user()` (trigger) | Profil baru otomatis berstatus menunggu. |
+| Trigger stok produk | Stok berkurang saat invoice terbit, kembali saat batal/hapus. |
+| `set_updated_at()` (trigger) | `updated_at` otomatis. |
+
+Peringatan RPC publik: beberapa file SQL lama sama-sama
+`create or replace` RPC `get_public_*` dan `sign_document`. Versi
+terbaru yang benar ada di `supabase/pelanggan-perusahaan-tempat.sql`
+(sudah dijalankan Diyan 19 Des 2026). **Menjalankan ulang SQL dokumen
+lama sesudahnya akan menimpa RPC ke versi lama dan merusak fitur
+perusahaan/tempat.** Lihat Bab 19.
+
+---
+
+## 9. Auth dan Peran (Admin / Teknisi / Pelanggan)
+
+### 9.1 Pendaftaran dan persetujuan
+
+1. Orang mendaftar di `/daftar` (email + password) bila saklar
+   pendaftaran di Pengaturan terbuka. Saklar ditutup: halaman
+   "Pendaftaran Ditutup", server menolak akun baru, login lama tidak
+   terpengaruh, admin tetap bisa menambah pengguna dari menu Pengguna.
+2. Akun baru berstatus **menunggu**: hanya layar Selamat Datang
+   ("SELAMAT DATANG DI GTG COMPUTER", teks "Sistem internal Team GTG
+   COMPUTER untuk catatan pekerjaan, RAB, tanda terima, dan invoice
+   digital"), tanpa menu, tanpa data. RLS menegakkan ini di database.
+3. Admin membuka menu **Pengguna** (menunggu tampil paling atas +
+   badge), lalu Aktifkan dengan peran Admin/Teknisi, atau
+   Nonaktifkan/Hapus. Hapus pengguna wajib ketik `DELETE`; admin tidak
+   bisa menghapus akun sendiri; data usaha lama tetap utuh.
+4. Akun yang dibuat admin dari menu Pengguna langsung aktif.
+5. Reset kata sandi pengguna oleh admin; teknisi mengganti kata sandi
+   sendiri wajib kata sandi lama.
+
+Pengaturan Supabase terkait: Authentication → URL Configuration Site
+URL `https://it.gtg.my.id`, Redirect URLs `https://it.gtg.my.id/**`
+(status pemasangan terakhir belum terkonfirmasi ulang); template email
+konfirmasi berbahasa GTG COMPUTER.
+
+### 9.2 Batas peran
+
+| Kemampuan | Admin | Teknisi |
+|---|---|---|
+| Pekerjaan, jadwal | Semua | Hanya buatannya (`created_by` = dirinya) |
+| Invoice, RAB, tanda terima (+item, pembayaran, bukti) | Semua | Buat bisa; hanya lihat/edit buatannya |
+| Produk, jasa | Semua | Hanya buatannya |
+| Pelanggan | Semua | Buatannya + yang dibagikan admin |
+| Laporan, Beranda | Penuh | Hanya dari data buatannya |
+| Menu Pengguna, Bot AI, Traffic | Ya | Tidak tampil |
+| Pengaturan usaha/kop/cap/logo/pembayaran/saklar | Ya | Tidak tampil |
+| Pengaturan nama user + kata sandi sendiri | Ya | Ya (versi terbatas) |
+| Hapus pelanggan | Ya, bila tanpa riwayat | Hanya buatannya tanpa riwayat |
+
+- Data lama tanpa `created_by` hanya terlihat admin.
+- Belum ada kolom penugasan (`assigned_to`): pekerjaan/jadwal buatan
+  admin tidak terlihat teknisi. Itu fitur tambahan bila diminta.
+- Berbagi pelanggan: tiap pelanggan **Dibagikan ke Semua Teknisi**
+  (bawaan, termasuk pelanggan lama) atau **Hanya Admin**, dengan
+  lencana status; pelanggan baru ada pilihan + konfirmasi saat simpan;
+  admin bisa ubah massal (centang banyak). Teknisi tidak bisa mengubah
+  status berbagi pelanggan admin; pelanggan buatannya bisa ia atur.
+
+### 9.3 Pelanggan (tanpa akun)
+
+Pelanggan tidak login. Aksesnya hanya: tautan publik dokumen bertoken
+(lihat tanpa PIN, tanda tangan wajib PIN), pesan WhatsApp dari
+aplikasi, bot Telegram (rincian wajib PIN), dan bot chat di gtg.my.id.
+
+---
+
+## 10. Modul Satu per Satu
+
+### 10.1 Beranda (`app/page.tsx`)
+Ringkasan pekerjaan, pendapatan, piutang, jadwal terdekat, pintasan
+catat pekerjaan. Angka mengikuti batas peran.
+
+### 10.2 Pekerjaan (`app/pekerjaan`)
+Catatan pekerjaan harian: tanggal, pelanggan, jenis pekerjaan
+(Instal Ulang, Servis Laptop/PC, Servis Printer, CCTV, Jaringan, Home
+Service, Lainnya), deskripsi, perangkat, status
+**Menunggu → Proses → Selesai** (plus **Batal**, bisa dipulihkan dari
+Edit), biaya jasa + sparepart, metode pembayaran (Tunai/Transfer/
+QRIS/Tempo). Papan proses kolom Menunggu (kuning) / Proses (biru) /
+Selesai (hijau) dengan hitungan + total rupiah per kolom, drag
+antar-kolom di desktop, tab per status di HP. Model tampilan bisa
+diganti Papan/Daftar ringkas/Tabel/Kartu besar, tersimpan per menu;
+Papan juga punya pilihan Kartu/Ringkas per kolom. `started_at`/
+`completed_at` tercatat otomatis. Dari pekerjaan selesai bisa langsung
+Buat Invoice. Form HP full-screen, input 16px, tombol Simpan sticky,
+kolom terakhir aman dari bar Simpan.
+
+### 10.3 Jadwal (`app/jadwal`)
+Jadwal kunjungan mendatang (besok/7 hari + kalender + widget).
+Menyelesaikan jadwal mencatat pekerjaan berstatus Selesai, lalu bisa
+lanjut Buat Invoice.
+
+### 10.4 Invoice (`app/invoice`)
+- Nomor otomatis format `INV/#####`, melanjutkan **INV/00091**; nomor
+  berikutnya bisa diatur di Pengaturan.
+- Item dari katalog Produk/Jasa ("Tambah dari Produk") atau ketik
+  bebas; detail + garansi per item (kosong = tidak ada garansi
+  tertulis); diskon; total; terbilang; jatuh tempo; catatan kaki.
+- Status dihitung dari pembayaran: Belum Lunas / DP / Lunas / Batal.
+  Lunas: stempel **LUNAS** hijau diagonal di blok total (layar, publik,
+  Print/PDF). Belum lunas: **tanpa** label "Belum Lunas" di dokumen.
+- Edit invoice: nomor dan tautan tidak berubah, pembayaran utuh, stok
+  menyesuaikan.
+- Pembayaran: catat DP/pelunasan + lampiran bukti foto/PDF maks 5 MB
+  (login saja, foto dikompres otomatis; foto sumber sampai 20 MB
+  diterima lalu dikompres).
+- Ketentuan pembayaran 3 poin; info bank tampil bila diisi Pengaturan.
+- Kirim WhatsApp: tautan publik + PIN + baris tautan Telegram;
+  **pesan WA invoice tanpa status pembayaran** (keputusan Diyan).
+- Stok produk terlacak berkurang saat invoice disimpan/terbit,
+  kembali saat batal/hapus (trigger database).
+
+### 10.5 RAB (`app/rab`)
+Penawaran Rencana Anggaran Biaya: nomor otomatis, item berkelompok
+**Perangkat / Jasa / Lain-lain** + subtotal kelompok, diskon, PPN
+opsional, total, terbilang, DP dan sisa, ketentuan 5 poin, garansi per
+item. Status Draft/Terkirim/Disetujui/Batal (badge status **tidak**
+tampil di lembar dokumen). Pelanggan menyetujui lewat tanda tangan +
+PIN di tautan publik → status **Disetujui**. Tombol **Jadikan
+Invoice**: item + garansi tersalin menjadi invoice baru.
+
+### 10.6 Tanda Terima (`app/tanda-terima`)
+Barang pelanggan ditinggal/diambil: pelanggan, barang, kelengkapan,
+kondisi, keluhan, keperluan, tanggal terima, estimasi selesai, foto
+barang terkompres, catatan. Alur status:
+**Diterima → Proses → Siap Diambil → Sudah Diambil** dengan tombol
+tahap cepat dan riwayat perjalanan barang di dokumen.
+- Satu tautan + PIN yang sama dari awal sampai akhir; isinya selalu
+  status terbaru. **Setiap perubahan status, tautan yang sama dikirim
+  ulang via WA** sebagai info/bukti — termasuk bila Diyan sendiri yang
+  mengambil/mengantar barang; pelanggan tidak wajib datang/menunjukkan
+  apa pun.
+- **Update Estimasi & Berita**: alasan **wajib**, riwayat lama → baru +
+  alasan + waktu tercatat; estimasi tidak bisa diubah diam-diam lewat
+  edit biasa.
+- Pelanggan tanda tangan penyerah dengan PIN di tautan publik.
+
+### 10.7 Produk dan Jasa (`app/produk`, `app/jasa`)
+Produk: SKU, kategori (Sparepart/Aksesori/Laptop/Printer/CCTV/
+Jaringan/Tinta & Toner/Lainnya), harga jual, harga modal (margin),
+satuan, saklar lacak stok, stok + peringatan menipis, spesifikasi,
+garansi, riwayat stok, aktif/nonaktif. Jasa: nama, harga, deskripsi,
+garansi, kategori (Instalasi/Service/CCTV/Jaringan/Lainnya), satuan
+(paket/kunjungan/unit/titik/jam), urutan tampil. Edit/hapus tersedia di
+semua model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
+invoice lama tetap utuh.
+
+### 10.8 Pelanggan (`app/pelanggan`)
+- Dua kolom nama, label persis: **Nama pelanggan** (nama orang yang
+  menandatangani, wajib) dan **Nama perusahaan / tempat (opsional)**
+  (mis. Villa K Berawa). Berlaku di form Pelanggan dan tambah cepat
+  `ClientPicker` di form dokumen.
+- Tampilan: nama orang besar/tebal, perusahaan/tempat kecil di
+  bawahnya; dropdown gabungan `Nama — Tempat`; pencarian mencakup
+  keduanya; peringatan duplikat gabungan nama+tempat atau WhatsApp sama.
+- Sapaan WhatsApp memakai **nama orang saja**.
+- Dokumen belum ditandatangani mengikuti data pelanggan terbaru;
+  saat tanda tangan disimpan, nama + perusahaan/tempat **dibekukan**
+  (`signed_name`, `signed_company_name`) agar dokumen bertanda tangan
+  tidak berubah mengejutkan. Dokumen lama tidak ditebak/diisi mundur.
+- Data lama yang namanya masih nama villa harus diedit manual oleh
+  Diyan: nama orang ke Nama pelanggan, nama villa ke Nama
+  perusahaan/tempat. Tidak ada migrasi otomatis.
+- Pelanggan berriwayat dokumen tidak bisa dihapus → diarahkan
+  **Nonaktifkan** agar nama di dokumen lama utuh.
+- Detail pelanggan: riwayat pekerjaan/invoice, total transaksi, sisa
+  tagihan. Tambah pelanggan baru juga bisa dari form dokumen
+  ("+ Pelanggan Baru", nama wajib, peringatan duplikat).
+
+### 10.9 Pengguna (`app/pengguna`, admin)
+Daftar akun (menunggu paling atas + badge), Aktifkan/Nonaktifkan, edit
+peran/status, reset kata sandi, hapus wajib ketik `DELETE`. API server
+`app/api/admin/users` memakai service role; jangan pindahkan logika ini
+ke browser.
+
+### 10.10 Jadwal, Laporan, Pengaturan
+- **Laporan** (`app/laporan`): pendapatan/piutang Harian–Tahunan +
+  grafik (`components/charts.tsx`), mengikuti batas peran. Menu
+  "Cek Pemasukan" termasuk di sini.
+- **Pengaturan** (`app/pengaturan`): Profil Usaha (nama, tagline kop,
+  alamat, WhatsApp, telepon, email, nomor invoice berikutnya, catatan
+  kaki); Kop Surat desain A (berlogo) / B (aksen teal) / C (logo besar)
+  / **D (tanpa logo, tagline simetris — bawaan dan yang dipakai)** +
+  switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email; Logo kop upload
+  PNG (dikompres maks 512px, bisa kembali bawaan); Cap stempel upload
+  PNG + gaya/warna/posisi/ukuran/opacity/layer; Pembayaran (bank,
+  nomor rekening, atas nama); judul dokumen (NOTA/INVOICE/KWITANSI,
+  bawaan INVOICE) dan template invoice (klasik/modern/minimalis/
+  premium, bawaan klasik); saklar pendaftaran; tombol Bersihkan Cache
+  (sesi login tidak disentuh). Teknisi hanya melihat nama user + ganti
+  kata sandi sendiri.
+
+### 10.11 Dokumen A4 bersama (Invoice/RAB/Tanda Terima)
+Satu kop surat seragam: nama GTG COMPUTER navy, tagline bawaan
+**"IT Support Canggu, Bali"**, judul + nomor + tanggal kanan atas,
+kontak teks saja format `WA: nomor` **tanpa ikon dan tanpa tulisan
+WhatsApp**, tabel item + detail kecil + garansi italic, tanda tangan
+dua kolom (pelanggan kiri: nama tebal bergaris bawah, perusahaan/
+tempat di bawahnya; kanan **Diyan Santoso** bergaris bawah,
+**GTG COMPUTER** di bawahnya) + cap, tanpa footer bawah. Kop hanya
+halaman 1. Tombol dokumen persis **Print** dan **Unduh** (Bab 13).
+
+### 10.12 Bot AI (`app/bot-ai`, admin) — ringkas, detail Bab 15
+Pengaturan persona, sapaan/FAQ Indonesia-Inggris, sampai 30 tanya-jawab
+custom, uji model. Widget chat live di gtg.my.id.
+
+### 10.13 Bot Telegram pelanggan — ringkas, detail Bab 15
+Cek tanda terima/invoice/RAB dengan kode acak + PIN, notifikasi status.
+Satu bot `@gtgcomputer_bot` untuk semua kebutuhan gtg.my.id +
+it.gtg.my.id; **jangan dihapus/diganti** tanpa keputusan Diyan.
+
+### 10.14 Traffic (`app/traffic`) — SEDANG DIKERJAKAN, BELUM LIVE
+Dashboard traffic real-time gtg.my.id disetujui mockup-nya 20 Desember
+2026 dan sedang dibangun paralel oleh agent lain saat dokumen ini
+ditulis: kartu Online sekarang, Pengunjung hari ini, Halaman dibuka,
+Klik WhatsApp; halaman aktif, sumber trafik, perangkat; hanya admin;
+tracker menumpang script bot yang sudah dimuat gtg.my.id; tanpa IP
+lengkap/nama pengunjung. File yang sudah terlihat di repo saat
+penulisan: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
+`app/api/traffic/collect/route.ts`, `lib/traffic/server.ts`,
+`supabase/traffic-gtg.sql`, env `TRAFFIC_HASH_SALT`.
+**Jangan klaim live dan jangan edit kode/SQL traffic** sampai build
+selesai, SQL-nya dijalankan Diyan, dan terverifikasi; sesudah itu
+lengkapi bab ini.
+
+---
+
+## 11. Alur Data Penting
+
+1. **Pekerjaan → Invoice:** catat pekerjaan selesai → Buat Invoice
+   (pelanggan + biaya terisi) → simpan (nomor INV otomatis, stok
+   berkurang) → kirim WA tautan + PIN → pelanggan lihat/tanda tangan →
+   catat pembayaran → Lunas + stempel.
+2. **RAB → Invoice:** buat RAB → WA tautan + PIN → pelanggan tanda
+   tangan (Disetujui) → Jadikan Invoice → pembayaran seperti di atas.
+3. **Tanda terima:** barang diterima → WA tautan + PIN → status naik
+   tahap demi tahap, tiap tahap WA tautan sama → estimasi berubah hanya
+   lewat Update Estimasi & Berita beralasan → Sudah Diambil, WA bukti.
+4. **Pendaftaran:** daftar → menunggu (terkunci) → admin aktifkan →
+   masuk sesuai peran. Saklar ditutup menolak sejak server.
+5. **Bot chat:** pengunjung gtg.my.id chat → aturan/menu menjawab
+   (Layanan/Harga/Booking/Cek Status kode+PIN/FAQ/WA, Menu Utama selalu
+   ada) → pertanyaan tak dikenal diteruskan model AI → booking tersimpan
+   + notifikasi Telegram ke Diyan.
+6. **Bot Telegram:** pelanggan ketuk tautan `t.me/...?start=KODE` dari
+   WA → masukkan PIN dokumen → ringkasan status saja → perubahan status
+   di aplikasi mengirim notifikasi (sesi 90 hari, `/stop` berhenti).
+7. **Anti-pause Supabase:** project gratis bisa pause ±7 hari tidak
+   aktif. Ping terjadwal tiap 48 jam dari mesin Muse untuk project
+   gtg + English Mastery sekaligus, satu report gabungan (terakhir
+   terverifikasi sukses 19 Des 2026, HTTP 200 keduanya). Ping tidak
+   bergantung HP/PC Diyan dibuka.
+
+---
+
+## 12. Aturan Bisnis, Warna, dan Label Persis
+
+### 12.1 Label yang tidak boleh diubah sembarangan
+- Tombol dokumen: **Print** dan **Unduh** (bukan Cetak/Download/
+  Print PDF/Unduh A4).
+- Kontak di dokumen: teks `WA: nomor`, tanpa ikon, tanpa kata WhatsApp.
+- **Nama pelanggan** dan **Nama perusahaan / tempat (opsional)**.
+- Tanda tangan kanan: **Diyan Santoso** / **GTG COMPUTER**; tagline kop
+  **IT Support Canggu, Bali**.
+- Pesan WA invoice: tanpa status pembayaran.
+- Bahasa pelanggan bersih dari label internal/teknis (jangan tampilkan
+  nama tabel, token, istilah A4 pada judul tautan, dsb).
+
+### 12.2 Warna dan tampilan
+- Navy utama dokumen/kop: `#0B2A4A` (satu warna untuk GTG COMPUTER di
+  kop desain D). Palet aplikasi: Deep Navy `#142B4A`, Royal Blue
+  `#2563EB`, Sky Blue `#38BDF8`, font Plus Jakarta Sans.
+- Status: hijau = lunas/selesai, kuning = DP/menunggu, biru = proses,
+  merah = belum lunas/terlambat/batal. Papan pekerjaan: Menunggu
+  kuning, Proses biru, Selesai hijau.
+- Mobile: target sentuh ≥48px, input 16px (anti zoom iOS), safe-area,
+  form full-screen, tombol simpan sticky, hamburger + drawer.
+- Mockup yang disetujui Diyan harus sampai live persis layout-nya;
+  bandingkan visual sebelum dinyatakan selesai. Screenshot Diyan adalah
+  bukti visual utama; perbaiki akar struktural di semua halaman, bukan
+  gejala yang terlihat saja.
+
+### 12.3 Aturan bisnis
+- Nomor invoice melanjutkan INV/00091; jangan reset penomoran.
+- Garansi jasa bawaan usaha 7 hari (catatan kaki bisa diatur); garansi
+  per item hanya tampil bila kolomnya diisi.
+- Harga katalog bisa disesuaikan per transaksi tanpa mengubah katalog.
+- Pelanggan berriwayat tidak dihapus, dinonaktifkan.
+- Hapus pengguna wajib ketik `DELETE`.
+- Dokumen bertanda tangan terkunci: nama/perusahaan beku, tanda tangan
+  kedua tidak bisa menimpa.
+- Satu bot Telegram `@gtgcomputer_bot` untuk semua; tidak dihapus.
+- Jangan mengarang harga, testimoni, statistik, promo, jam, rating,
+  atau data pelanggan. Konten contoh/demo wajib berlabel fiktif.
+- Jasa ke pelanggan ditulis dari manfaat, bukan nama alat
+  (n8n/Vercel/9router tidak disebut ke pelanggan).
+
+---
+
+## 13. Print dan Unduh Dokumen
+
+Berlaku Invoice, RAB, Tanda Terima (layar pratinjau, tautan publik,
+Print browser, Unduh = simpan PDF lewat dialog yang sama). CSS-nya di
+`app/globals.css` (`.print-area`, `.doc-sheet`, `.doc-fit-1..3`) —
+**jangan utak-atik tanpa uji print**, riwayatnya panjang:
+
+- Perbaikan live 18 Des 2026: dokumen panjang mengalir 2+ halaman,
+  kepala tabel berulang, blok total/ketentuan/penutup/tanda tangan
+  tidak terpotong; dokumen sedikit lebih penuh dirapatkan otomatis
+  3 tingkat agar pas 1 halaman A4 (huruf isi minimum 12,5px,
+  keterangan minimum 10,5px); jauh lebih penuh kembali ukuran normal
+  dan mengalir multi-halaman.
+- Lembar pas tengah: margin dalam kiri-kanan 13mm; penyebab lama
+  tidak tengah adalah padding leluhur `.print-area`, kini dinolkan saat
+  print dan `@page { margin: 0 }` di tingkat atas. Hasil uji Chromium:
+  RAB 2 item tepat 1 A4 (kiri 13,0mm kanan 12,9mm), RAB 24 item
+  multi-halaman tanda tangan utuh, invoice A5 tepat A5.
+- Invoice mendukung A4 dan A5; RAB/Tanda Terima A4.
+- Setting print Diyan: reload halaman dulu; kertas A4 (A5 untuk
+  invoice A5), Portrait, Scale 100% (**bukan** Fit to page), Margins
+  Default/None (bukan Minimum/Custom), Background graphics menyala,
+  Headers and footers mati.
+- Layar ≠ print: selalu verifikasi Print Preview/Unduh untuk tiap jenis
+  dokumen sesudah mengubah template/CSS dokumen.
+
+---
+
+## 14. Tanda Tangan Elektronik + PIN
+
+- Tiap dokumen (invoice/RAB/tanda terima) punya PIN 6 angka otomatis.
+  PIN hanya untuk tanda tangan (dan rincian bot Telegram); **melihat
+  dokumen dari tautan tidak perlu PIN**.
+- Alur: buka tautan → Tanda Tangan → masukkan PIN → gambar tanda tangan
+  + nama terang + centang persetujuan → terkunci permanen; gambar,
+  nama, perusahaan/tempat beku, dan waktu tampil di dokumen, publik,
+  Print/PDF. RAB berubah status **Disetujui**.
+- PIN salah 5 kali → terkunci 15 menit (penghitung sama dengan bot
+  Telegram). Admin bisa Ganti PIN untuk membuka.
+- PIN dikirim ke pelanggan lewat pesan WhatsApp bersama tautan.
+- PIN dan gambar tanda tangan tidak pernah masuk cache browser data
+  terakhir, dan tidak ikut RPC publik sebelum ditandatangani.
+
+---
+
+## 15. Bot Chat AI dan Bot Telegram
+
+### 15.1 Bot chat website (GTG AI)
+- Widget `public/gtg-bot-widget.js` dipasang di gtg.my.id; API
+  `POST /api/bot/chat` (CORS dibatasi `BOT_ALLOWED_ORIGINS`).
+- Mesin aturan/menu di `lib/bot/engine.ts`: Layanan / Harga / Booking /
+  Cek Status (kode + PIN) / FAQ / WA; **Menu Utama selalu ada**.
+  Bahasa Indonesia + Inggris.
+- Pertanyaan bebas yang tidak dikenali aturan dijawab model AI lewat
+  `lib/bot/ai.ts` (OpenAI-compatible; terbukti model `openrouter/free`
+  persis, env diisi Diyan di Vercel). Tanpa env AI, diarahkan ke WA.
+- Booking tersimpan di `bot_bookings` + notifikasi Telegram ke Diyan
+  (`TELEGRAM_OWNER_CHAT_ID`).
+- Pengaturan di `/bot-ai` (admin): persona, sapaan, FAQ ID/EN, sampai
+  30 tanya-jawab custom, tersimpan di `app_settings` kunci `bot_config`;
+  ada tombol uji model (`/api/bot/ai-test`). Paket persona 12 pertanyaan
+  pernah disiapkan, pilihan Diyan belum tercatat.
+- Nomor WA bisnis di bot: `6285738127969` (website/script). Nomor WA
+  usaha lain 08561630990 dipakai di konteks berbeda; jangan tertukar.
+
+### 15.2 Bot Telegram pelanggan
+- Panduan pasang lengkap: `docs/telegram-bot.md`. Ringkas: buat bot di
+  @BotFather → jalankan `supabase/telegram-bot.sql` → isi env Telegram
+  di Vercel → Redeploy → POST `/api/telegram/setup` dengan header
+  rahasia → tes. Kesehatan: buka `/api/telegram/webhook`, harus
+  `bot_configured: true` dan `service_key_configured: true`.
+- Pelanggan membuka kode acak dokumen + PIN yang sama dengan tanda
+  tangan; hanya ringkasan status (tanpa alamat/nomor HP/data sensitif);
+  tombol Cek Lagi / Riwayat / Info Pembayaran / Setujui / Lihat
+  Dokumen / Hubungi via WhatsApp; notifikasi otomatis saat
+  status/estimasi/pembayaran berubah; sesi 90 hari; `/stop` berhenti.
+- Bot hanya membaca database; perubahan tetap dari aplikasi.
+- Status: aktif dan teruji Diyan 14 Des 2026. Webhook secret pernah
+  tampil di chat → **ganti di Vercel + pasang ulang webhook** (belum
+  terkonfirmasi). Tautan cek dinilai sangat panjang; usulan tombol/QR/
+  kode pendek belum diputuskan.
+
+---
+
+## 16. Backup dan Restore
+
+- Backup Supabase terenkripsi lewat **PC Diyan**
+  (`C:\Users\DS\gtg-vibe-coding\backup-supabase\`, Task Scheduler Senin
+  03.00 + saat login bila terlewat): `pg_dump` skema public/auth/storage
+  (metadata; **isi file Storage tidak ikut**) → enkripsi OpenSSL
+  AES-256-CBC + PBKDF2 → upload ke repo **private** `gtgcomputer/backup`
+  (file `backups/gtg-YYYY-MM-DD.sql.enc` + English Mastery), retensi
+  8 file, notifikasi Telegram. Terbukti jalan 14 Des 2026 (backup lokal
+  sukses + dua file `.sql.enc` terupload ukuran cocok). Satu arah
+  PC → GitHub, bukan sinkron dua arah.
+- Keputusan Diyan: **PC saja**. Jangan menghidupkan lagi GitHub Actions
+  backup database, dan jangan backup data usaha ke repo publik.
+- Passphrase dan kredensial diisi Diyan sendiri di PC; token GitHub
+  fine-grained tersimpan di file PC (lokasi saja yang dicatat, nilai
+  tidak pernah dicetak).
+- Restore: unduh `.sql.enc` → dekripsi OpenSSL (passphrase diminta saat
+  perintah jalan, jangan ditulis di perintah/chat) → `psql` URI Session
+  pooler project tujuan → cek login admin, dokumen, tautan publik, bot.
+  File Storage (bukti pembayaran/foto) tidak kembali dari backup
+  database; pindah project Supabase perlu salin file terpisah. Bila
+  backup dari sebelum SQL perusahaan/tempat, jalankan ulang file itu
+  sesudah restore. Hapus `.sql` polos sesudah selesai. Uji restore ke
+  project kosong terpisah dulu, jangan langsung produksi.
+- Verifikasi backup: file `.sql.enc` Senin terakhir ada dan ukurannya
+  wajar; sesekali uji dekripsi tanpa restore.
+
+---
+
+## 17. Menjalankan Lokal, Build, Typecheck
+
+```bash
+cd ~/workspace/gtg-kerja-app   # salinan lokal Muse; di PC Diyan sesuaikan folder clone
+npm install
+cp .env.example .env.local     # isi nama env Bab 7; kosong = mode demo
+npm run dev                    # http://localhost:3000
+npm run typecheck              # tsc --noEmit, wajib bersih
+npm run build                  # next build, wajib lulus sebelum push
+npm run start                  # menjalankan hasil build
+```
+
+Aturan: typecheck + build harus lulus sebelum menyatakan fitur selesai
+atau meminta izin push. Mode demo (tanpa env Supabase) untuk uji UI;
+fitur database/RLS/RPC hanya terbukti di Supabase asli + halaman live.
+
+---
+
+## 18. Deploy: GitHub dan Vercel
+
+1. Ubah kode → `npm run typecheck` + `npm run build` lulus.
+2. Minta persetujuan Diyan untuk push (tugas per tugas).
+3. Push ke GitHub `diyansantoso/gtg` branch `main` (akun `gtgcomputer`
+   terhubung; Diyan tidak perlu login ulang untuk jalur push ini).
+4. Vercel build + deploy otomatis. Service worker versi baru mengikuti
+   commit; cache lama di HP dibersihkan otomatis.
+5. Verifikasi live: halaman terkait HTTP 200 **dan** isi/tampilan benar
+   (bundle memuat label baru, screenshot bila perlu). HTTP 200 saja
+   tidak cukup.
+6. Bila fitur butuh SQL: Diyan menjalankan SQL di Supabase (Bab 19)
+   dengan langkah bernomor dari kita; fitur dirancang aman sebelum SQL
+   jalan, tetapi penyimpanan permanen baru terbukti sesudah SQL +
+   uji simpan.
+7. Bila env var berubah: Diyan isi di Vercel → Redeploy → verifikasi.
+
+Install domain baru (data tidak pindah): import repo ke Vercel → isi
+env → tambah domain + DNS CNAME ke Vercel (DNS only di Cloudflare) →
+Supabase Site URL/Redirect domain baru → pasang ulang webhook Telegram
+ke domain baru → tautan publik lama tetap domain lama, kirim ulang WA
+bila perlu; APK TWA perlu APK baru keystore sama + assetlinks.
+Detail langkah di `docs/DOKUMENTASI-SISTEM-GTG-COMPUTER.md` Bab 7.
+
+---
+
+## 19. Urutan SQL
+
+Semua file di `supabase/` idempoten (aman dijalankan ulang) **kecuali
+peringatan urutan di bawah**. Cara menjalankan: Supabase project **gtg**
+→ SQL Editor → New query → tempel **seluruh** isi file → Run. Bila
+muncul peringatan "Potential issues", pilih **Run and enable RLS**.
+
+### 19.1 Install baru (database kosong)
+Jalankan `supabase/schema.sql` sekali — isinya gabungan aditif semua
+fitur sampai saat file itu diperbarui — lalu file fitur yang lebih baru
+dari schema bila ada, **terakhir** `pelanggan-perusahaan-tempat.sql`.
+Daftar akun pemilik lalu jadikan admin:
+
+```sql
+update public.profiles set role = 'admin', approval_status = 'aktif', is_active = true
+where email = 'email-anda@contoh.com';
+```
+
+### 19.2 Urutan dependensi file fitur (database yang sudah jalan)
+Urutan logis bila harus menjalankan dari awal per fitur:
+
+1. `schema.sql` — skema dasar gabungan (tabel inti, RLS awal, RPC publik).
+2. `rab.sql` — tabel RAB + RPC publik RAB.
+3. `tanda-tangan-pin.sql` — PIN + tanda tangan invoice/RAB.
+4. `garansi-per-item.sql` — garansi per item produk/jasa/invoice/RAB.
+5. `proses-kerja.sql` — status proses/batal + waktu mulai/selesai.
+6. `pengaturan-cap-pembayaran.sql`, `kop-custom.sql` — kunci
+   pengaturan (opsional; aplikasi membuat kunci sendiri).
+7. `logo-upload.sql` — logo kop di tautan publik (memperbarui RPC publik).
+8. `tanda-terima.sql` — tabel tanda terima + RPC + tanda tangan.
+9. `tanda-terima-alur.sql` — riwayat status.
+10. `tanda-terima-estimasi.sql` — riwayat estimasi & berita.
+11. `telegram-bot.sql` — sesi bot Telegram.
+12. `bot-chat.sql` — tabel bot chat website.
+13. `keamanan-pendaftaran-sekali-jalan.sql` — gabungan persetujuan
+    admin + saklar pendaftaran + pembersihan policy lama
+    (menggantikan `pendaftaran-approval.sql` + `pendaftaran-saklar.sql`;
+    jangan jalankan versi lama sesudahnya).
+14. `teknisi-dokumen-sendiri.sql` — batas data teknisi (versi terkoreksi).
+15. `teknisi-pelanggan-profil.sql` — pelanggan sendiri + profil teknisi.
+16. `pelanggan-berbagi-teknisi.sql` — berbagi pelanggan ke teknisi.
+17. **`pelanggan-perusahaan-tempat.sql` — PALING TERAKHIR di antara SQL
+    fitur dokumen.** Sudah dijalankan Diyan 19 Desember 2026.
+    **Jangan suruh menjalankan lagi, dan jangan menjalankan ulang SQL
+    dokumen lama (logo-upload, tanda-tangan-pin, tanda-terima,
+    garansi-per-item, rab) sesudahnya** karena file lama menimpa RPC
+    `get_public_*`/`sign_document` ke versi tanpa perusahaan/tempat.
+18. `traffic-gtg.sql` — dashboard traffic, **sedang dikerjakan, belum
+    live**; jalankan hanya sesudah build selesai dan Diyan setuju.
+
+### 19.3 Aturan SQL baru
+- SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah
+  tabel sistem lain, termasuk tabel `laporan_*` dan panel admin lama),
+  komentar kepala file Bahasa Indonesia berisi cara jalan + urutan,
+  dan bila memperbarui RPC publik/tanda tangan wajib **mempertahankan**
+  perilaku perusahaan/tempat dari file terakhir.
+- Aplikasi harus tetap jalan sebelum SQL baru dijalankan (kolom
+  opsional, pesan jelas), karena Diyan yang menjalankan SQL manual.
+
+---
+
+## 20. Cara Menambah Fitur dengan Aman
+
+1. **Baca dulu:** dokumen ini, `lib/types.ts`, bagian `lib/store.tsx`
+   terkait, halaman/komponen modul terkait, SQL terkait. Jangan
+   menulis ulang yang sudah ada.
+2. **Rencana/mockup dulu** untuk perubahan tampilan/alur: Diyan cek →
+   setuju → kerjakan. Label persis dari Diyan; jangan rename lain.
+3. **Data:** tambah kolom/tabel lewat SQL idempoten baru (Bab 19.3);
+   tipe TypeScript kolom baru dibuat opsional agar aplikasi aman
+   sebelum SQL jalan; RLS mengikuti pola Bab 8.2 (admin semua, teknisi
+   buatannya, publik hanya RPC token).
+4. **Mutasi** lewat `lib/store.tsx` agar penjaga peran dan cache
+   konsisten; jangan query Supabase acak dari komponen.
+5. **Secret** hanya di API route server + env var baru dicatat namanya
+   di `.env.example` dan Bab 7 dokumen ini (tanpa nilai).
+6. **UI:** ikuti pola menu/model tampilan/form HP yang ada; target
+   sentuh ≥48px, input 16px, hamburger+drawer; sweep semua permukaan
+   yang terkena (daftar, detail, editor, publik, Print/Unduh, WA, bot)
+   bukan satu tempat saja.
+7. **Verifikasi:** `npm run typecheck`, `npm run build`, uji manual
+   Bab 21, bandingkan mockup vs hasil. Laporkan jujur bagian yang
+   belum teruji.
+8. **Push/deploy** hanya sesudah Diyan setuju; sesudah live verifikasi
+   halaman + isi, lalu perbarui dokumen ini dan catatan status.
+
+---
+
+## 21. Checklist Uji Manual (HP / Desktop / Print)
+
+Jalankan sesudah update besar, restore, atau pindah domain. Tandai
+yang benar-benar diuji; jangan mengklaim yang belum.
+
+**Auth & peran**
+- [ ] Login admin; Beranda angka wajar.
+- [ ] Daftar akun uji → layar Selamat Datang menunggu, tanpa menu/data.
+- [ ] Admin aktifkan sebagai Teknisi → aplikasi terbuka.
+- [ ] Teknisi: data admin tidak terlihat; buat invoice/produk/pelanggan
+      sendiri terlihat; Pengaturan hanya nama + kata sandi.
+- [ ] Pelanggan dibagikan tampil untuk teknisi; Hanya Admin tidak.
+- [ ] Saklar pendaftaran ditutup → /daftar tertutup; admin tetap bisa
+      tambah pengguna. Hapus pengguna wajib ketik DELETE.
+
+**Dokumen**
+- [ ] Pelanggan: simpan nama orang + perusahaan/tempat, buka lagi
+      tersimpan, tampil nama besar + tempat kecil di daftar/dropdown.
+- [ ] RAB: buat → WA ke diri sendiri → publik tanpa PIN → tanda tangan
+      PIN → Disetujui → Jadikan Invoice; ubah perusahaan pelanggan,
+      dokumen bertanda tangan tidak berubah.
+- [ ] Invoice: pembayaran DP → lunas, bukti upload, stempel LUNAS,
+      pesan WA tanpa status pembayaran.
+- [ ] Tanda terima: naikkan tiap status, WA tautan sama tiap tahap,
+      Update Estimasi beralasan tercatat, riwayat tampil di publik.
+- [ ] PIN salah 5x terkunci 15 menit; Ganti PIN membuka.
+
+**Print/Unduh** (setting Bab 13)
+- [ ] RAB/Invoice/Tanda Terima item sedikit: tepat 1 A4, pas tengah,
+      tanda tangan utuh, kop benar, `WA: nomor` tanpa ikon.
+- [ ] Dokumen item banyak: multi-halaman rapi, kepala tabel berulang,
+      penutup utuh di lembar terakhir.
+- [ ] Invoice A5 tepat A5. Unduh PDF sama dengan Print Preview.
+
+**HP & desktop**
+- [ ] HP: hamburger+drawer, menu bawah, form full-screen, kolom
+      terakhir tidak tertutup bar Simpan, tidak ada overflow.
+- [ ] Desktop: papan pekerjaan drag antar-kolom, tabel tidak pecah.
+- [ ] Buka aplikasi dua kali di HP: kedua lebih instan, data segar.
+
+**Bot**
+- [ ] Bot chat gtg.my.id: menu, harga, booking, cek status, pertanyaan
+      bebas AI, Menu Utama selalu ada.
+- [ ] Bot Telegram: tautan dari WA → PIN → ringkasan; ubah status →
+      notifikasi masuk; `/stop` berhenti.
+
+**Lainnya**
+- [ ] Backup `.sql.enc` terakhir terverifikasi sebelum perubahan besar.
+- [ ] Ping anti-pause terakhir sukses.
+
+---
+
+## 22. Troubleshooting Umum
+
+| Gejala | Penyebab & langkah |
+|---|---|
+| Aplikasi menampilkan data contoh | Env Supabase kosong → mode demo. Isi `NEXT_PUBLIC_SUPABASE_URL` + anon key, Redeploy. |
+| Akun baru bisa lihat data | SQL keamanan pendaftaran belum aktif. Jalankan `keamanan-pendaftaran-sekali-jalan.sql` (Run and enable RLS), uji ulang akun menunggu. |
+| Kolom perusahaan/tempat tidak tersimpan | SQL `pelanggan-perusahaan-tempat.sql` belum jalan di database itu, atau RPC tertimpa SQL lama. Di produksi SQL sudah dijalankan Diyan 19 Des 2026 — **jangan suruh rerun**; minta screenshot hasil simpan/error dulu. Data lama memang tidak berubah otomatis. |
+| Perusahaan/tempat hilang di tautan publik | RPC publik tertimpa versi lama. Perbaiki dengan SQL baru yang mempertahankan perilaku file terakhir, bukan rerun membabi buta. |
+| Bot chat diam untuk pertanyaan bebas | Cek env `BOT_AI_*`; model harus persis `openrouter/free` (titik dua salah pernah membuat diam); base URL harus HTTPS publik; uji lewat `/bot-ai`. |
+| Bot Telegram tidak membalas | Buka `/api/telegram/webhook`: `bot_configured`/`service_key_configured` harus true. Env berubah → Redeploy → pasang ulang webhook `/api/telegram/setup`. |
+| Print terpotong/tidak tengah/2 halaman | Reload dulu; setting Bab 13 (Scale 100%, bukan Fit; Margins Default/None; Background graphics on; Headers/footers off). Minta screenshot Print Preview sebelum mengubah CSS. |
+| Tampilan lama sesudah deploy | Service worker/cache: tutup-buka aplikasi, atau Pengaturan → Bersihkan Cache. |
+| Email konfirmasi mengarah domain salah | Supabase Authentication → URL Configuration Site URL + Redirect `https://it.gtg.my.id/**`. |
+| Supabase project pause | Buka dashboard Supabase → Resume; ping anti-pause 48 jam menjaga sesudahnya. Data tidak hilang saat pause. |
+| Stok tidak berkurang | Produk `track_stock` mati, atau trigger stok belum ada (schema belum lengkap). Cek saklar produk dulu. |
+| Teknisi melihat data admin | RLS batas teknisi belum aktif: urutan SQL Bab 19 langkah 13–16; uji dengan akun teknisi asli, bukan hanya menu tersembunyi. |
+
+---
+
+## 23. Batasan: Jangan Dilakukan
+
+1. Jangan menulis/mengirim secret apa pun ke chat, dokumen, repo, atau
+   log. Jangan meminta Diyan mengirim token/API key/password ke chat.
+2. Jangan membuat data pelanggan/keuangan publik; jangan backup ke
+   repo publik; jangan matikan RLS untuk "memudahkan".
+3. Jangan menjalankan ulang SQL dokumen lama sesudah
+   `pelanggan-perusahaan-tempat.sql`, dan jangan menyuruh Diyan
+   menjalankan ulang file itu (sudah jalan 19 Des 2026).
+4. Jangan menghapus/mengganti bot `@gtgcomputer_bot`; satu bot untuk
+   semua kebutuhan GTG.
+5. Jangan commit/push/deploy/SQL produksi tanpa persetujuan Diyan pada
+   tugas itu. Jangan restore backup langsung ke produksi untuk uji.
+6. Jangan rename label di luar yang disebut Diyan; jangan memendekkan
+   label deskriptif. Tombol tetap **Print**/**Unduh**, kontak tetap
+   `WA: nomor`.
+7. Jangan mengarang harga/testimoni/statistik/data pelanggan; konten
+   contoh berlabel fiktif.
+8. Jangan mengubah tanda tangan/kop/print CSS tanpa uji Print Preview
+   semua jenis dokumen (Bab 13).
+9. Jangan menghidupkan GitHub Actions backup database (keputusan PC
+   saja) dan jangan menjalankan script setup VPS di VM Muse.
+10. Jangan mengklaim fitur live/teruji hanya dari build lulus atau
+    HTTP 200; sebut persis yang sudah dan belum diverifikasi.
+
+---
+
+## 24. Status Terverifikasi vs Belum Terkonfirmasi
+
+Per 20 Desember 2026. "Terverifikasi" = ada bukti live/uji tercatat.
+"Belum" = kode dilaporkan selesai tetapi uji Diyan/perangkat asli
+belum tercatat; jangan klaim selesai penuh.
+
+**Terverifikasi / terbukti**
+- it.gtg.my.id aktif; invoice mulai INV/00091; push GitHub akun
+  `gtgcomputer` bekerja; deploy Vercel otomatis.
+- Nama pelanggan + perusahaan/tempat live 19 Des 2026 (commit
+  `0c04d515`, halaman Pelanggan/RAB/Invoice/Tanda Terima HTTP 200,
+  bundle memuat label baru); SQL-nya dinyatakan sudah dijalankan Diyan
+  19 Des 2026.
+- Print dokumen diperbaiki live 18 Des 2026 dan teruji Chromium
+  (1 A4 pas tengah, multi-halaman utuh, A5 tepat).
+- Bot Telegram pelanggan aktif teruji Diyan 14 Des 2026; bot chat
+  aturan/menu + AI `openrouter/free` live di gtg.my.id.
+- Backup terenkripsi PC → repo private terbukti 14 Des 2026.
+- Ping anti-pause gabungan sukses 19 Des 2026 (HTTP 200 keduanya).
+- Kontak dokumen `WA: nomor` tanpa ikon terverifikasi di bundle live.
+- Anon ditolak membaca tabel `clients` langsung (401).
+
+**Belum terkonfirmasi uji manual**
+- Simpan pelanggan ber-perusahaan sesudah SQL + screenshot form/daftar
+  HP/desktop; edit data lama villa; RAB tanda tangan PIN lalu
+  publik/Print/Unduh; dokumen bertanda tangan tidak berubah saat
+  perusahaan diubah. (Data lama tidak berubah otomatis itu normal.)
+- Print RAB asli oleh Diyan sesudah perbaikan tengah halaman.
+- Uji klik/visual: papan pekerjaan model tampilan, upload bukti
+  pembayaran, token lama `/nota`, cache/APK versi baru, form HP.
+- SQL/uji: berbagi pelanggan + akun teknisi asli, logo di tautan
+  publik, riwayat status tanda terima, aktivasi PIN + WA end-to-end.
+- Ganti webhook secret Telegram yang pernah tampil di chat + webhook
+  ulang.
+- Supabase Site URL/Redirect it.gtg.my.id pemasangan terakhir.
+- Dashboard Traffic: sedang dikerjakan, **belum live** (Bab 10.14).
+- Paket persona Bot AI 12 pertanyaan: menunggu pilihan Diyan.
+
+---
+
+## 25. Glosarium
+
+| Istilah | Arti |
+|---|---|
+| RAB | Rencana Anggaran Biaya — dokumen penawaran sebelum invoice. |
+| Tanda Terima | Dokumen serah-terima barang pelanggan yang ditinggal/diambil. |
+| Kop surat | Kepala dokumen: nama usaha, tagline, kontak. Desain D = tanpa logo, tagline simetris. |
+| Token publik | Kode acak panjang di tautan dokumen pelanggan; bukan nomor urut. |
+| PIN | 6 angka per dokumen untuk tanda tangan dan rincian bot Telegram. |
+| RLS | Row Level Security PostgreSQL/Supabase: aturan baris data per pengguna di database. |
+| RPC | Fungsi database yang dipanggil aplikasi (`get_public_*`, `sign_document`, dll). |
+| Service role key | Kunci server Supabase yang melewati RLS; rahasia. |
+| Anon key | Kunci publik Supabase untuk browser; aman karena RLS. |
+| Mode demo | Aplikasi tanpa database, data contoh di browser. |
+| TWA | Trusted Web Activity: APK Android pembungkus situs. |
+| Anti-pause | Ping berkala agar project Supabase gratis tidak tidur. |
+| created_by | Kolom pemilik data; dasar batas teknisi. |
+| Dibekukan | Nilai disalin saat tanda tangan dan tidak mengikuti perubahan data sesudahnya. |
+
+---
+
+## 26. Template Prompt untuk AI Murah / Junior
+
+Salin, isi bagian dalam kurung, kirim ke AI/junior. Prompt ini memaksa
+membaca dokumentasi dulu dan melaporkan jujur.
+
+```text
+Kamu mengerjakan it.gtg.my.id (GTG COMPUTER), aplikasi internal GTG
+Computer milik Diyan Santoso. Bahasa: Indonesia.
+
+WAJIB sebelum mengubah apa pun:
+1. Baca docs/DOKUMENTASI-LENGKAP-IT-GTG-MY-ID.md sampai habis.
+2. Baca file kode yang terkait tugas: [sebutkan modul/file].
+3. Jangan menebak label, warna, alur, atau aturan. Bila tidak ada di
+   dokumentasi/kode, berhenti dan tanyakan.
+
+TUGAS: [tulis tugas persis, satu tugas saja]
+PENGGUNA: [admin / teknisi / pelanggan]
+FITUR WAJIB: [daftar]
+TIDAK DIKERJAKAN: [daftar batas]
+LABEL PERSIS yang tidak boleh diubah: Print, Unduh, WA: nomor,
+Nama pelanggan, Nama perusahaan / tempat (opsional),
+Diyan Santoso / GTG COMPUTER, IT Support Canggu, Bali.
+
+ATURAN KERJA:
+- Secret tidak ditulis di chat/kode/dokumen; env var hanya nama.
+- Data pelanggan/keuangan tidak dibuat publik; RLS tidak dimatikan.
+- SQL baru harus idempoten + aditif dan mempertahankan perilaku
+  pelanggan-perusahaan-tempat.sql (sudah dijalankan 19 Des 2026;
+  jangan suruh rerun, jangan jalankan SQL dokumen lama sesudahnya).
+- Aplikasi harus tetap jalan sebelum SQL baru dijalankan Diyan.
+- Kode terstruktur terbaca manusia, komentar Bahasa Indonesia.
+- Jangan commit/push/deploy tanpa persetujuan Diyan.
+- Sesudah mengubah: jalankan npm run typecheck dan npm run build,
+  keduanya wajib lulus. Uji manual sesuai checklist Bab 21 yang
+  relevan, termasuk Print Preview bila menyentuh dokumen.
+
+LAPORAN AKHIR wajib berisi:
+1. Ringkasan perubahan dan file yang diubah.
+2. Hasil typecheck/build (lulus/gagal + pesan error bila gagal).
+3. SQL/env var yang harus dijalankan/diisi Diyan, langkah bernomor.
+4. Yang sudah terverifikasi dan yang BELUM teruji (jujur, jangan
+   klaim live hanya dari build/HTTP 200).
+5. Risiko dan pertanyaan yang masih terbuka.
+Berhenti dan tunggu persetujuan Diyan sebelum push/deploy.
+```
+
+---
+
+*Dokumen ini hidup: setiap fitur selesai dan terverifikasi, perbarui
+bab terkait + Bab 24 pada perubahan yang sama.*

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Bot, Briefcase, Calculator, CalendarDays, ChevronDown, FileText, Home, LogOut, Menu,
-  Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
+  Activity, Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
@@ -44,6 +44,7 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
     label: "Sistem",
     items: [
       { href: "/laporan", label: "Laporan", icon: BarChart3 },
+      { href: "/traffic", label: "Traffic", icon: Activity, admin: true },
       { href: "/pengguna", label: "Pengguna", icon: ShieldCheck, admin: true },
       { href: "/bot-ai", label: "Bot AI", icon: Bot, admin: true },
       { href: "/pengaturan", label: "Pengaturan", icon: Settings },

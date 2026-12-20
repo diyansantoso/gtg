@@ -23,6 +23,146 @@
   var greeted = false;
   var sending = false;
 
+  /*
+   * Tracker traffic real-time gtg.my.id (dashboard menu Traffic
+   * di it.gtg.my.id). Menempel di file widget ini supaya website
+   * tidak perlu diubah/dipush ulang.
+   *
+   * Privasi: id pengunjung/sesi acak disimpan di storage browser
+   * sendiri (bukan cookie pihak ketiga) dan di-hash di server;
+   * yang dikirim hanya path halaman (tanpa query), host referrer,
+   * dan jenis event. Tanpa nama, nomor WA, atau isi pesan.
+   * Hormati Do Not Track. Semua kegagalan diabaikan diam-diam
+   * agar chat bot tidak pernah terganggu.
+   */
+  var trackWhatsapp = function () {};
+  (function initTraffic() {
+    try {
+      if (window.__gtgTrafficLoaded) return;
+      var host = window.location.hostname;
+      var allowedHost =
+        host === "gtg.my.id" || host === "www.gtg.my.id" ||
+        host === "localhost" || host === "127.0.0.1" ||
+        host === "gtglocal.local";
+      if (!allowedHost) return;
+      if (navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
+      window.__gtgTrafficLoaded = true;
+
+      var collectUrl =
+        (script && script.getAttribute("data-traffic-api")) ||
+        api.replace(/\/api\/bot\/chat\/?$/, "/api/traffic/collect");
+
+      function randomId() {
+        try {
+          if (window.crypto && crypto.randomUUID) {
+            return crypto.randomUUID().replace(/-/g, "");
+          }
+        } catch (e) { /* lanjut cara cadangan */ }
+        return (
+          Date.now().toString(36) +
+          Math.random().toString(36).slice(2, 14) +
+          Math.random().toString(36).slice(2, 14)
+        );
+      }
+      function storedId(storage, key) {
+        try {
+          var v = storage.getItem(key);
+          if (!v || !/^[A-Za-z0-9_-]{16,80}$/.test(v)) {
+            v = randomId();
+            storage.setItem(key, v);
+          }
+          return v;
+        } catch (e) {
+          return randomId();
+        }
+      }
+      var visitorId = storedId(window.localStorage, "gtg-traffic-visitor");
+      var sessionId = storedId(window.sessionStorage, "gtg-traffic-session");
+
+      var referrerHost = "";
+      try {
+        if (document.referrer) {
+          var refHost = new URL(document.referrer).hostname;
+          if (refHost && refHost !== host) referrerHost = refHost;
+        }
+      } catch (e) { referrerHost = ""; }
+
+      function payload(event) {
+        return JSON.stringify({
+          event: event,
+          visitorId: visitorId,
+          sessionId: sessionId,
+          path: window.location.pathname || "/",
+          referrerHost: referrerHost,
+        });
+      }
+      function send(event, useBeacon) {
+        try {
+          var body = payload(event);
+          if (useBeacon && navigator.sendBeacon) {
+            // text/plain agar tidak memicu preflight CORS;
+            // server tetap mem-parsing JSON dari isi body.
+            navigator.sendBeacon(
+              collectUrl,
+              new Blob([body], { type: "text/plain" })
+            );
+            return;
+          }
+          fetch(collectUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: body,
+            keepalive: true,
+            credentials: "omit",
+          }).catch(function () { /* abaikan */ });
+        } catch (e) { /* abaikan */ }
+      }
+
+      // Pageview sekali per muat halaman (guard anti dobel).
+      if (!window.__gtgTrafficPageview) {
+        window.__gtgTrafficPageview = true;
+        send("pageview", false);
+      }
+
+      // Heartbeat ~25 detik selama tab terlihat; dashboard
+      // menghitung online dari event 60 detik terakhir.
+      setInterval(function () {
+        if (document.visibilityState === "visible") send("heartbeat", false);
+      }, 25000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") send("heartbeat", false);
+      });
+      window.addEventListener("pagehide", function () {
+        send("heartbeat", true);
+      });
+
+      // Klik link WhatsApp di halaman (tombol Chat Kami, footer,
+      // dll). Tombol WA di dalam panel bot dicatat lewat
+      // trackWhatsapp() karena bukan elemen link.
+      var lastWaAt = 0;
+      trackWhatsapp = function () {
+        var now = Date.now();
+        if (now - lastWaAt < 2000) return; // anti dobel klik
+        lastWaAt = now;
+        send("whatsapp_click", false);
+      };
+      document.addEventListener("click", function (e) {
+        try {
+          var el = e.target;
+          var link = el && el.closest ? el.closest("a[href]") : null;
+          if (!link) return;
+          var url = new URL(link.href, window.location.href);
+          if (
+            url.hostname === "wa.me" ||
+            url.hostname === "api.whatsapp.com"
+          ) {
+            trackWhatsapp();
+          }
+        } catch (err) { /* abaikan */ }
+      }, true);
+    } catch (e) { /* tracker tidak boleh merusak widget */ }
+  })();
+
   var L = {
     id: {
       open: "Chat Kami",
@@ -228,6 +368,7 @@
         b.className = "gtg-wa";
         b.textContent = L.whatsapp;
         b.addEventListener("click", function () {
+          trackWhatsapp();
           window.open(
             whatsappUrl || "https://wa.me/6285738127969",
             "_blank",
@@ -260,6 +401,7 @@
       a.className = "gtg-wa";
       a.textContent = L.whatsapp;
       a.addEventListener("click", function () {
+        trackWhatsapp();
         window.open(whatsappUrl, "_blank", "noopener");
       });
       actions.appendChild(a);

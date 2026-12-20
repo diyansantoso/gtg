@@ -1,0 +1,297 @@
+"use client";
+
+/**
+ * Dashboard traffic real-time gtg.my.id (menu Traffic, khusus Admin).
+ *
+ * Data asli dari /api/traffic (agregasi Supabase), dimuat ulang
+ * otomatis tiap 12 detik. Online = sesi aktif 60 detik terakhir
+ * (tracker mengirim heartbeat ~25 detik dari gtg-bot-widget.js).
+ * Tidak ada data contoh yang ditampilkan sebagai data asli:
+ * bila belum ada pengunjung, kartu menunjukkan 0 dan daftar kosong.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Activity, Eye, MessageCircle, MonitorSmartphone, RefreshCw, Users,
+} from "lucide-react";
+import { Shell } from "../../components/Shell";
+import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle } from "../../components/ui";
+import { getSupabase } from "../../lib/supabase";
+import { useStore } from "../../lib/store";
+
+interface ActivePage { path: string; online: number }
+interface SourceRow { source: string; pageviews: number }
+interface DeviceRow { device: string; pageviews: number }
+interface LocationRow { label: string; pageviews: number }
+
+interface TrafficData {
+  online_now: number;
+  visitors_today: number;
+  pageviews_today: number;
+  whatsapp_clicks_today: number;
+  active_pages: ActivePage[];
+  sources_today: SourceRow[];
+  devices_today: DeviceRow[];
+  locations_today: LocationRow[];
+  last_event_at: string | null;
+  generated_at: string;
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  langsung: "Langsung",
+  google: "Google",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  whatsapp: "WhatsApp",
+  lainnya: "Lainnya",
+};
+
+const DEVICE_LABEL: Record<string, string> = {
+  hp: "HP",
+  tablet: "Tablet",
+  komputer: "Komputer",
+  "tidak diketahui": "Tidak diketahui",
+};
+
+function formatWita(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString("id-ID", {
+    timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }) + " WITA";
+}
+
+function PercentList({ rows, emptyText }: {
+  rows: { label: string; pageviews: number }[];
+  emptyText: string;
+}) {
+  const total = rows.reduce((sum, r) => sum + r.pageviews, 0);
+  if (rows.length === 0 || total === 0) {
+    return <p className="py-2 text-sm text-slate-500 dark:text-slate-400">{emptyText}</p>;
+  }
+  return (
+    <ul className="space-y-3">
+      {rows.map((r) => {
+        const pct = Math.round((r.pageviews / total) * 100);
+        return (
+          <li key={r.label}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="min-w-0 truncate font-semibold text-slate-700 dark:text-slate-200">{r.label}</span>
+              <span className="shrink-0 font-bold text-navy-700 dark:text-slate-50">
+                {pct}% <span className="font-medium text-slate-400">({r.pageviews})</span>
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden>
+              <div className="h-full rounded-full bg-aurora" style={{ width: `${Math.max(pct, 2)}%` }} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default function TrafficPage() {
+  const { user } = useStore();
+  const [data, setData] = useState<TrafficData | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const firstLoad = useRef(true);
+
+  const load = useCallback(async () => {
+    if (!firstLoad.current) setRefreshing(true);
+    try {
+      const sb = getSupabase();
+      const { data: sessionData } = sb
+        ? await sb.auth.getSession()
+        : { data: { session: null } };
+      const token = sessionData.session?.access_token;
+      const res = await fetch("/api/traffic", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        throw new Error(body?.error || `Server menjawab ${res.status}.`);
+      }
+      setData(body.traffic as TrafficData);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal memuat data traffic.");
+    } finally {
+      firstLoad.current = false;
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user || user.role !== "admin") return;
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 12_000);
+    return () => clearInterval(timer);
+  }, [user, load]);
+
+  if (user && user.role !== "admin") {
+    return (
+      <Shell>
+        <PageTitle title="Traffic" />
+        <Card>
+          <Empty text="Menu ini khusus Admin. Akun Teknisi tidak dapat melihat traffic website." />
+        </Card>
+      </Shell>
+    );
+  }
+
+  const cards = [
+    { label: "Online sekarang", value: data?.online_now, icon: Activity, hint: "Aktif 60 detik terakhir" },
+    { label: "Pengunjung hari ini", value: data?.visitors_today, icon: Users, hint: "Sejak tengah malam WITA" },
+    { label: "Halaman dibuka", value: data?.pageviews_today, icon: Eye, hint: "Pageview hari ini" },
+    { label: "Klik WhatsApp", value: data?.whatsapp_clicks_today, icon: MessageCircle, hint: "Klik tombol/link WA hari ini" },
+  ];
+
+  const belumAdaData = data !== null
+    && data.visitors_today === 0
+    && data.pageviews_today === 0;
+
+  return (
+    <Shell>
+      <PageTitle
+        title="Traffic gtg.my.id"
+        subtitle="Pengunjung website secara real-time. Diperbarui otomatis tiap 12 detik."
+        action={(
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-extrabold tracking-wide text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 motion-safe:animate-pulse" aria-hidden />
+              LIVE
+            </span>
+            <Btn variant="outline" onClick={() => void load()} disabled={loading || refreshing}>
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} aria-hidden />
+              Muat ulang
+            </Btn>
+          </div>
+        )}
+      />
+
+      {error && (
+        <div className="mb-4 space-y-3">
+          <ErrorBox text={error} />
+          <Btn variant="outline" onClick={() => void load()}>Coba lagi</Btn>
+        </div>
+      )}
+
+      {loading && !data ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Memuat data traffic">
+          {cards.map((c) => (
+            <Card key={c.label} className="animate-pulse p-4 sm:p-5">
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{c.label}</p>
+              <p className="mt-2 text-3xl font-extrabold text-slate-300 dark:text-slate-700">…</p>
+            </Card>
+          ))}
+        </div>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {cards.map((c) => (
+              <Card key={c.label} className="p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{c.label}</p>
+                  <c.icon className="h-5 w-5 shrink-0 text-brand dark:text-sky2" aria-hidden />
+                </div>
+                <p className="mt-2 text-3xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-4xl">
+                  {c.value ?? 0}
+                </p>
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{c.hint}</p>
+              </Card>
+            ))}
+          </div>
+
+          {belumAdaData && (
+            <Card className="mt-4">
+              <Empty text="Belum ada pengunjung tercatat hari ini. Buka gtg.my.id dari HP/browser lain untuk menguji; angka akan muncul di sini dalam beberapa detik." />
+            </Card>
+          )}
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader title="Halaman aktif" subtitle="Halaman yang sedang dibuka pengunjung online" />
+              <CardBody>
+                {data.active_pages.length === 0 ? (
+                  <p className="py-2 text-sm text-slate-500 dark:text-slate-400">
+                    Tidak ada pengunjung online saat ini.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {data.active_pages.map((p) => (
+                      <li key={p.path} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                        <span className="min-w-0 truncate font-semibold text-slate-700 dark:text-slate-200">{p.path}</span>
+                        <span className="shrink-0 font-bold text-emerald-600 dark:text-emerald-400">
+                          {p.online} online
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader title="Sumber trafik hari ini" subtitle="Dari mana pengunjung datang" />
+              <CardBody>
+                <PercentList
+                  rows={data.sources_today.map((s) => ({
+                    label: SOURCE_LABEL[s.source] || s.source,
+                    pageviews: s.pageviews,
+                  }))}
+                  emptyText="Belum ada halaman dibuka hari ini."
+                />
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="Perangkat hari ini"
+                subtitle="HP, tablet, atau komputer"
+                action={<MonitorSmartphone className="h-5 w-5 text-brand dark:text-sky2" aria-hidden />}
+              />
+              <CardBody>
+                <PercentList
+                  rows={data.devices_today.map((d) => ({
+                    label: DEVICE_LABEL[d.device] || d.device,
+                    pageviews: d.pageviews,
+                  }))}
+                  emptyText="Belum ada halaman dibuka hari ini."
+                />
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader title="Lokasi kasar hari ini" subtitle="Negara/kota dari platform, bila tersedia" />
+              <CardBody>
+                <PercentList
+                  rows={data.locations_today.map((l) => ({
+                    label: l.label,
+                    pageviews: l.pageviews,
+                  }))}
+                  emptyText="Lokasi belum tersedia dari platform untuk pengunjung hari ini."
+                />
+              </CardBody>
+            </Card>
+          </div>
+
+          <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+            Terakhir diperbarui {formatWita(data.generated_at)}
+            {data.last_event_at ? ` · event terakhir ${formatWita(data.last_event_at)}` : ""}.
+            Data disimpan tanpa IP lengkap, tanpa nama pengunjung, dan tanpa cookie pihak ketiga;
+            id pengunjung acak di-hash di server. Event lebih dari 90 hari dibersihkan
+            dengan fungsi traffic_cleanup_old().
+          </p>
+        </>
+      ) : null}
+    </Shell>
+  );
+}
