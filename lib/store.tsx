@@ -6,7 +6,7 @@ import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
 import type { CatalogMaster, CatalogMasterKind, Client, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, WorkRecord, WorkStatus } from "./types";
-import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
+import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
@@ -1960,9 +1960,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (rab.invoice_id) return { ok: false, error: "RAB ini sudah dijadikan invoice.", id: rab.invoice_id };
     const items = d.rabItems.filter((i) => i.rab_id === id);
     if (items.length === 0) return { ok: false, error: "RAB belum punya item." };
+    const issueDate = todayISO();
     const res = await createInvoice({
-      client_id: rab.client_id, work_record_id: null, issue_date: todayISO(),
-      due_date: null, discount: rab.discount,
+      client_id: rab.client_id, work_record_id: null, issue_date: issueDate,
+      // Sama seperti invoice manual: jatuh tempo bawaan 7 hari dari
+      // tanggal terbit, tetap bisa diubah manual di editor invoice.
+      due_date: addDaysISO(issueDate, 7), discount: rab.discount,
       notes: `Dari RAB ${rab.title}`,
       items: items.map((i) => ({
         product_id: i.product_id, description: i.description,

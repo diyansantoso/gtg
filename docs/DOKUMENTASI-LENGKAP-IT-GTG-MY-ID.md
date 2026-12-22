@@ -474,6 +474,12 @@ lanjut Buat Invoice.
 - Item dari katalog Produk/Jasa ("Tambah dari Produk") atau ketik
   bebas; detail + garansi per item (kosong = tidak ada garansi
   tertulis); diskon; total; terbilang; jatuh tempo; catatan kaki.
+- **Jatuh tempo bawaan sama untuk semua invoice baru**: tanggal
+  terbit + 7 hari, baik invoice manual maupun hasil konversi
+  RAB → Invoice; tetap bisa diubah manual di editor. Jatuh tempo
+  tampil di pratinjau, tautan publik, Print/Unduh, dan template
+  WhatsApp. Invoice lama tanpa jatuh tempo tidak diubah diam-diam;
+  kolomnya kosong di editor dan bisa diisi manual.
 - **Satuan per item** (kolom Satuan di dokumen, sama seperti RAB):
   memilih Produk/Jasa dari katalog otomatis mengisi satuan item dari
   satuan katalog itu; tetap bisa diubah manual lewat dropdown
