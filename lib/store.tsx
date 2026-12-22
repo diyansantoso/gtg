@@ -5,7 +5,7 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
-import type { Client, Invoice, InvoiceItem, Payment, Product, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
+import type { Client, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
@@ -114,6 +114,8 @@ interface Store {
   recheckApproval: () => Promise<Result>;
   db: DB;
   schedulesError: string | null;
+  /** Pesan bila tabel master kategori/satuan belum ada (SQL belum dijalankan). */
+  productMasterError: string | null;
   rabsError: string | null;
   receiptsError: string | null;
   login: (email: string, password: string) => Promise<Result>;
@@ -133,6 +135,13 @@ interface Store {
    * tetap utuh karena nama & harga tersimpan di dokumen (product_id
    * menjadi null, sesuai FK on delete set null). */
   deleteProduct: (id: string) => Promise<Result>;
+  /** Admin: tambah/edit/aktif-nonaktif master kategori atau satuan.
+   * Rename ikut memperbarui produk yang memakai nama lama. */
+  saveProductMaster: (kind: ProductMasterKind, input: { id?: string; name: string; is_active?: boolean }) => Promise<Result>;
+  /** Admin: hapus master. Ditolak bila masih dipakai produk. */
+  deleteProductMaster: (kind: ProductMasterKind, id: string) => Promise<Result>;
+  /** Admin: geser urutan master naik/turun. */
+  moveProductMaster: (kind: ProductMasterKind, id: string, direction: -1 | 1) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
@@ -224,6 +233,8 @@ function loadDemoDB(): DB {
       merged.receipts = Array.isArray(parsed.receipts) ? parsed.receipts.map(normalizeReceipt) : seed.receipts;
       merged.items = (merged.items || []).map((i) => ({ ...i, warranty: i.warranty ?? null }));
       merged.products = (merged.products || []).map((x) => ({ ...x, warranty: x.warranty ?? null }));
+      merged.productCategories = Array.isArray(parsed.productCategories) ? parsed.productCategories : seed.productCategories;
+      merged.productUnits = Array.isArray(parsed.productUnits) ? parsed.productUnits : seed.productUnits;
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -401,6 +412,18 @@ function scheduleTableError(message: string): string {
   return `Jadwal gagal dimuat: ${message}`;
 }
 
+function normalizeProductMaster<T extends ProductCategory | ProductUnit>(rows: T[]): T[] {
+  return rows.map((r) => ({ ...r, name: String(r.name || "").trim(), sort_order: num(r.sort_order), is_active: r.is_active !== false }))
+    .filter((r) => r.name)
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
+}
+function productMasterTableError(message: string): string {
+  if (/product_categories|product_units|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
+    return "Tabel master kategori & satuan produk belum ada di database. Jalankan SQL supabase/produk-kategori-satuan.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu form produk tetap memakai daftar bawaan.";
+  }
+  return `Master kategori & satuan gagal dimuat: ${message}`;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
   const [ready, setReady] = useState(false);
@@ -410,6 +433,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   userRef.current = user;
   const [db, setDb] = useState<DB>(() => seedDB());
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
+  const [productMasterError, setProductMasterError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const dbRef = useRef(db);
@@ -424,10 +448,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, products, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
+    const [profiles, clients, products, productCategories, productUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("products").select("*").order("name"),
+      sb.from("product_categories").select("*").order("sort_order").order("name"),
+      sb.from("product_units").select("*").order("sort_order").order("name"),
       sb.from("work_records").select("*").order("work_date", { ascending: false }),
       sb.from("invoices").select("*").order("no", { ascending: false }),
       sb.from("invoice_items").select("*").order("created_at"),
@@ -442,6 +468,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
     // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
     setSchedulesError(schedules.error ? scheduleTableError(schedules.error.message) : null);
+    // Master kategori/satuan tambahan: tabel belum dibuat tidak
+    // merusak aplikasi; form produk memakai daftar bawaan.
+    const masterError = productCategories.error || productUnits.error;
+    setProductMasterError(masterError ? productMasterTableError(masterError.message) : null);
     // RAB bersifat tambahan: tabel belum dibuat tidak merusak aplikasi.
     const rabError = rabs.error || rabItems.error;
     setRabsError(rabError ? rabTableError(rabError.message) : null);
@@ -456,6 +486,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clients: ((clients.data || []) as Client[]).map(normalizeClient)
         .sort((a, b) => a.name.localeCompare(b.name, "id") || (a.company_name || "").localeCompare(b.company_name || "", "id")),
       products: ((products.data || []) as Product[]).map((p) => ({ ...p, warranty: p.warranty ?? null, sell_price: num(p.sell_price), cost_price: p.cost_price == null ? null : num(p.cost_price) })),
+      productCategories: productCategories.error ? [] : normalizeProductMaster((productCategories.data || []) as ProductCategory[]),
+      productUnits: productUnits.error ? [] : normalizeProductMaster((productUnits.data || []) as ProductUnit[]),
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map(normalizeInvoice),
       items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
@@ -473,7 +505,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
-    profiles: [profile], clients: [], products: [], work: [], invoices: [], items: [],
+    profiles: [profile], clients: [], products: [], productCategories: [], productUnits: [], work: [], invoices: [], items: [],
     payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
@@ -1006,6 +1038,132 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       items: d.items.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
       rabItems: d.rabItems.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
     }));
+  };
+
+
+  // --- Master kategori & satuan produk (admin) ---
+  const masterList = (kind: ProductMasterKind) =>
+    kind === "category" ? dbRef.current.productCategories || [] : dbRef.current.productUnits || [];
+  const masterLabel = (kind: ProductMasterKind) => kind === "category" ? "Kategori" : "Satuan";
+  const masterTable = (kind: ProductMasterKind) => kind === "category" ? "product_categories" : "product_units";
+  const masterProductField = (kind: ProductMasterKind) => kind === "category" ? "category" : "unit";
+  const masterUsage = (kind: ProductMasterKind, name: string) =>
+    dbRef.current.products.filter((x) => (kind === "category" ? x.category : x.unit).trim().toLowerCase() === name.trim().toLowerCase()).length;
+  const masterSqlError = (message: string) =>
+    /product_categories|product_units|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)
+      ? productMasterTableError(message) : message;
+
+  const saveProductMaster: Store["saveProductMaster"] = async (kind, input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} Produk`); if (adminOnly) return adminOnly;
+    const name = input.name.trim().replace(/\s+/g, " ");
+    if (!name) return { ok: false, error: `Nama ${masterLabel(kind).toLowerCase()} wajib diisi.` };
+    if (name.length > 60) return { ok: false, error: `Nama ${masterLabel(kind).toLowerCase()} maksimal 60 karakter.` };
+    const list = masterList(kind);
+    const existing = input.id ? list.find((x) => x.id === input.id) : undefined;
+    if (input.id && !existing) return { ok: false, error: `${masterLabel(kind)} tidak ditemukan. Muat ulang halaman.` };
+    const duplicate = list.find((x) => x.id !== input.id && x.name.trim().toLowerCase() === name.toLowerCase());
+    if (duplicate) return { ok: false, error: `${masterLabel(kind)} "${duplicate.name}" sudah ada.` };
+    const row = {
+      id: existing?.id || uid(), name,
+      sort_order: existing?.sort_order ?? (Math.max(0, ...list.map((x) => x.sort_order)) + 10),
+      is_active: input.is_active ?? existing?.is_active ?? true,
+      created_by: existing?.created_by || user?.id || null,
+      created_at: existing?.created_at || new Date().toISOString(),
+    };
+    const renamed = existing && existing.name !== name;
+    if (isDemo) {
+      const applyList = <T extends ProductCategory | ProductUnit>(rows: T[]) =>
+        normalizeProductMaster(replaceById(rows, row as T));
+      persistDemo({
+        ...dbRef.current,
+        productCategories: kind === "category" ? applyList(dbRef.current.productCategories || []) : dbRef.current.productCategories,
+        productUnits: kind === "unit" ? applyList(dbRef.current.productUnits || []) : dbRef.current.productUnits,
+        products: renamed ? dbRef.current.products.map((x) =>
+          (kind === "category" ? x.category : x.unit).trim().toLowerCase() === existing.name.trim().toLowerCase()
+            ? { ...x, [masterProductField(kind)]: name } : x) : dbRef.current.products,
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { created_at: _c, ...payload } = row;
+    const { error } = await sb.from(masterTable(kind)).upsert(payload);
+    if (error) {
+      if (/duplicate|unique/i.test(error.message)) return { ok: false, error: `${masterLabel(kind)} "${name}" sudah ada.` };
+      return { ok: false, error: masterSqlError(error.message) };
+    }
+    if (renamed) {
+      // Perbarui semua produk pemakai nama lama (admin melihat semua
+      // produk; RLS admin mengizinkan update katalog siapa pun).
+      const pattern = existing.name.replace(/[%_\\]/g, "\\$&");
+      const { error: productError } = await sb.from("products")
+        .update({ [masterProductField(kind)]: name })
+        .ilike(masterProductField(kind), pattern);
+      if (productError) {
+        await reload();
+        return { ok: false, error: `${masterLabel(kind)} sudah diganti menjadi "${name}", tetapi produk lama gagal diperbarui: ${productError.message}. Edit produk tersebut manual.` };
+      }
+    }
+    await reload();
+    return { ok: true };
+  };
+
+  const deleteProductMaster: Store["deleteProductMaster"] = async (kind, id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} Produk`); if (adminOnly) return adminOnly;
+    const existing = masterList(kind).find((x) => x.id === id);
+    if (!existing) return { ok: false, error: `${masterLabel(kind)} tidak ditemukan. Muat ulang halaman.` };
+    const used = masterUsage(kind, existing.name);
+    if (used > 0) {
+      return { ok: false, error: `${masterLabel(kind)} "${existing.name}" tidak bisa dihapus karena masih dipakai ${used} produk. Ubah kategori/satuan produk tersebut dulu, atau nonaktifkan ${masterLabel(kind).toLowerCase()} ini.` };
+    }
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        productCategories: kind === "category" ? (dbRef.current.productCategories || []).filter((x) => x.id !== id) : dbRef.current.productCategories,
+        productUnits: kind === "unit" ? (dbRef.current.productUnits || []).filter((x) => x.id !== id) : dbRef.current.productUnits,
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.from(masterTable(kind)).delete().eq("id", id).select("id");
+    if (error) return { ok: false, error: masterSqlError(error.message) };
+    if (!data || data.length === 0) return { ok: false, error: `${masterLabel(kind)} tidak bisa dihapus. Muat ulang halaman lalu coba lagi.` };
+    await reload();
+    return { ok: true };
+  };
+
+  const moveProductMaster: Store["moveProductMaster"] = async (kind, id, direction) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} Produk`); if (adminOnly) return adminOnly;
+    const list = [...masterList(kind)].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
+    const index = list.findIndex((x) => x.id === id);
+    const target = list[index + direction];
+    if (index < 0 || !target) return { ok: true };
+    const current = list[index];
+    // Tulis ulang urutan 10,20,30... agar hasil geser selalu pasti
+    // walau sort_order lama kembar.
+    const reordered = [...list];
+    reordered[index] = target; reordered[index + direction] = current;
+    const rows = reordered.map((x, i) => ({ ...x, sort_order: (i + 1) * 10 }));
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        productCategories: kind === "category" ? rows as ProductCategory[] : dbRef.current.productCategories,
+        productUnits: kind === "unit" ? rows as ProductUnit[] : dbRef.current.productUnits,
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    for (const row of rows) {
+      const { error } = await sb.from(masterTable(kind)).update({ sort_order: row.sort_order }).eq("id", row.id);
+      if (error) return { ok: false, error: masterSqlError(error.message) };
+    }
+    await reload();
+    return { ok: true };
   };
 
   const deleteService: Store["deleteService"] = async (id) => {
@@ -2009,13 +2167,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, rabsError, receiptsError, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveProduct, deleteProduct, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, rabsError, receiptsError, login, register, logout, reload,
+    saveClient, deleteClient, bulkSetClientSharing, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, rabsError, receiptsError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, rabsError, receiptsError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,9 +1,9 @@
-import { STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type Settings, type WorkRecord } from "./types";
+import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
-  profiles: Profile[]; clients: Client[]; products: Product[]; work: WorkRecord[];
+  profiles: Profile[]; clients: Client[]; products: Product[]; productCategories: ProductCategory[]; productUnits: ProductUnit[]; work: WorkRecord[];
   invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; settings: Settings;
 }
 
@@ -117,9 +117,15 @@ export function seedDB(): DB {
   const receipts: Receipt[] = [
     { id: "tt-1", no: 1, client_id: "c-budi", item_name: "Laptop ASUS A409 (contoh)", accessories: "Charger, tas laptop", condition: "Layar bergaris, baterai lemah", complaint: "Tidak bisa masuk Windows", purpose: "Pemeriksaan / perbaikan", received_date: t, estimated_done: addDaysISO(t, 2), photo_data: null, status: "diterima", share_token: "contoh-tt-token", share_enabled: true, sign_pin: "135790", notes: null, created_by: "demo-admin", created_at: now },
   ];
+  const productCategories: ProductCategory[] = DEFAULT_PRODUCT_CATEGORIES.map((name, i) => ({
+    id: `pc-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
+  }));
+  const productUnits: ProductUnit[] = DEFAULT_PRODUCT_UNITS.map((name, i) => ({
+    id: `pu-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
+  }));
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, products, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts,
+    clients, products, productCategories, productUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts,
     settings: { ...DEFAULT_SETTINGS },
   };
 }

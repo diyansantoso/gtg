@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { PackageCheck, PackageX, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { PackageCheck, PackageX, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ProductForm } from "../../components/ProductForm";
+import { ProductMasterManager } from "../../components/ProductMasterManager";
 import { Btn, Card, CardBody, Empty, ErrorBox, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
@@ -12,18 +13,21 @@ import type { Product } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
 
 export default function ProdukPage() {
-  const { db, saveProduct, deleteProduct } = useStore();
+  const { db, user, saveProduct, deleteProduct } = useStore();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
+  const [managingMaster, setManagingMaster] = useState(false);
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useViewMode("produk");
 
-  const categories = useMemo(
-    () => Array.from(new Set(db.products.map((p) => p.category.trim()).filter(Boolean)))
-      .sort((a, b) => a.localeCompare(b, "id")),
-    [db.products]);
+  const categories = useMemo(() => {
+    const fromMaster = (db.productCategories || []).filter((c) => c.is_active).map((c) => c.name);
+    const fromProducts = db.products.map((p) => p.category.trim()).filter(Boolean);
+    return Array.from(new Set([...fromMaster, ...fromProducts]))
+      .sort((a, b) => a.localeCompare(b, "id"));
+  }, [db.products, db.productCategories]);
 
   const rows = useMemo(() => db.products
     .filter((p) => showInactive || p.is_active)
@@ -94,7 +98,16 @@ export default function ProdukPage() {
   return (
     <Shell>
       <PageTitle title="Produk" subtitle="Katalog barang & jasa untuk dipilih saat membuat invoice."
-        action={<Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Produk</Btn>} />
+        action={(
+          <div className="flex flex-wrap gap-2">
+            {user?.role === "admin" && (
+              <Btn variant="outline" onClick={() => setManagingMaster(true)}>
+                <Settings2 className="h-4 w-4" /> Kelola Kategori &amp; Satuan
+              </Btn>
+            )}
+            <Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Produk</Btn>
+          </div>
+        )} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -167,6 +180,11 @@ export default function ProdukPage() {
       {editing && (
         <Modal title={editing.id ? "Edit Produk" : "Tambah Produk"} onClose={() => setEditing(null)}>
           <ProductForm initial={editing} onClose={() => setEditing(null)} />
+        </Modal>
+      )}
+      {managingMaster && user?.role === "admin" && (
+        <Modal title="Kelola Kategori & Satuan" onClose={() => setManagingMaster(false)}>
+          <ProductMasterManager />
         </Modal>
       )}
     </Shell>

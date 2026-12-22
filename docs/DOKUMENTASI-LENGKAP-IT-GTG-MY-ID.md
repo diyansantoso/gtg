@@ -319,6 +319,7 @@ bebas diarahkan ke WhatsApp.
 | `profiles` | Pengguna aplikasi: email, nama, `role` admin/teknisi, `approval_status` menunggu/aktif/nonaktif, `is_active`. |
 | `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
 | `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
+| `product_categories`, `product_units` | Master kategori & satuan produk: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `produk-kategori-satuan.sql`). |
 | `services` | Jasa: name, price, description, warranty, category, unit, sort_order, `created_by`. |
 | `work_records` | Catatan pekerjaan: work_date, client_id, job_type, description, device, status, service_fee, parts_cost, total, payment_method, started_at, completed_at, `created_by`. |
 | `schedules` | Jadwal kunjungan/pekerjaan, status terjadwal/selesai/batal, `created_by`. |
@@ -412,6 +413,7 @@ konfirmasi berbahasa GTG COMPUTER.
 | Pekerjaan, jadwal | Semua | Hanya buatannya (`created_by` = dirinya) |
 | Invoice, RAB, tanda terima (+item, pembayaran, bukti) | Semua | Buat bisa; hanya lihat/edit buatannya |
 | Produk, jasa | Semua | Hanya buatannya |
+| Master kategori & satuan produk | Tambah/edit/hapus/urutan/aktif-nonaktif | Hanya baca untuk form produk |
 | Pelanggan | Semua | Buatannya + yang dibagikan admin |
 | Laporan, Beranda | Penuh | Hanya dari data buatannya |
 | Menu Pengguna, Bot AI, Traffic | Ya | Tidak tampil |
@@ -508,10 +510,26 @@ tahap cepat dan riwayat perjalanan barang di dokumen.
 - Pelanggan tanda tangan penyerah dengan PIN di tautan publik.
 
 ### 10.7 Produk dan Jasa (`app/produk`, `app/jasa`)
-Produk: SKU, kategori (Sparepart/Aksesori/Laptop/Printer/CCTV/
-Jaringan/Tinta & Toner/Lainnya), harga jual, harga modal (margin),
+Produk: SKU, kategori, harga jual, harga modal (margin),
 satuan, saklar lacak stok, stok + peringatan menipis, spesifikasi,
-garansi, riwayat stok, aktif/nonaktif. Jasa: nama, harga, deskripsi,
+garansi, riwayat stok, aktif/nonaktif. Kategori & satuan adalah
+**master yang dikelola admin** lewat tombol **Kelola Kategori &
+Satuan** di halaman Produk (tambah, edit nama, urutan naik/turun,
+aktif/nonaktif, hapus; tabel `product_categories`/`product_units`,
+SQL `supabase/produk-kategori-satuan.sql`). Seed kategori: Komputer,
+Laptop, Sparepart, Aksesori, Printer, CCTV, Jaringan, Penyimpanan,
+Monitor, Keyboard & Mouse, Kabel & Adaptor, Tinta & Toner, Software,
+Lainnya. Seed satuan: pcs, unit, set, paket, box, roll, meter,
+liter, botol, lembar, pasang, titik, lot. Kategori/satuan yang sudah
+dipakai produk lama ikut masuk master saat SQL dijalankan. Ganti nama
+master ikut memperbarui produk pemakai nama lama; hapus ditolak bila
+masih dipakai produk (pesan menyebut jumlah produk, sarankan
+nonaktifkan). Form produk memakai dropdown master aktif; nilai lama
+produk yang master-nya nonaktif/terhapus tetap tampil bertanda
+(lama/nonaktif) agar data lama tidak rusak. Sebelum SQL master
+dijalankan, form memakai daftar bawaan lama dan menu kelola
+menampilkan pesan SQL belum dijalankan; simpan produk tetap jalan.
+Teknisi hanya membaca master, tidak bisa mengelolanya. Jasa: nama, harga, deskripsi,
 garansi, kategori (Instalasi/Service/CCTV/Jaringan/Lainnya), satuan
 (paket/kunjungan/unit/titik/jam), urutan tampil. Edit/hapus tersedia di
 semua model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
@@ -985,7 +1003,14 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     ringkasan per perangkat terisi; versi daftar per pengunjung
     20 Desember 2026 malam (`visitors_today_list` di RPC) juga
     wajib dijalankan ulang sekali agar daftar per sesi terisi.
-19. `pelanggan-sapaan.sql` — kolom `clients.salutation`
+19. `produk-kategori-satuan.sql` — master kategori & satuan produk
+    yang dikelola admin (tambah/edit/hapus/urutan/aktif-nonaktif).
+    Idempoten, tidak menyentuh RPC dokumen, aman dijalankan sesudah
+    `pelanggan-perusahaan-tempat.sql`. **Belum dijalankan per
+    22 Desember 2026** — Diyan menjalankan sekali di Supabase SQL
+    Editor project gtg; sebelum itu form produk memakai daftar
+    bawaan lama.
+20. `pelanggan-sapaan.sql` — kolom `clients.salutation`
     (Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu) untuk sapaan
     WhatsApp. Idempoten, tidak menyentuh RPC dokumen, aman
     dijalankan sesudah `pelanggan-perusahaan-tempat.sql`.

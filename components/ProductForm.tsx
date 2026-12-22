@@ -7,12 +7,14 @@ import { PRODUCT_CATEGORIES, type Product } from "../lib/types";
 import { parseNum } from "../lib/utils";
 
 export function ProductForm({ initial, onClose }: { initial: Partial<Product>; onClose: () => void }) {
-  const { db, saveProduct } = useStore();
+  const { db, saveProduct, productMasterError } = useStore();
   const [form, setForm] = useState<Partial<Product>>({ category: "Sparepart", unit: "pcs", track_stock: true, is_active: true, ...initial });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // Saran kategori: bawaan + kategori yang sudah dipakai produk lain
-  // (termasuk buatan pemilik), tanpa duplikat beda huruf besar/kecil.
+  // Master kategori/satuan dari database (dikelola admin di halaman
+  // Produk). Sebelum SQL master dijalankan, form memakai daftar
+  // bawaan lama agar simpan produk tidak rusak.
+  const masterReady = !productMasterError;
   const categorySuggestions = useMemo(() => {
     const existing = Array.from(new Set(db.products.map((p) => p.category.trim()).filter(Boolean)));
     const custom = existing
@@ -20,12 +22,26 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
       .sort((a, b) => a.localeCompare(b, "id"));
     return [...PRODUCT_CATEGORIES, ...custom];
   }, [db.products]);
+  const activeCategories = useMemo(
+    () => (db.productCategories || []).filter((c) => c.is_active).map((c) => c.name),
+    [db.productCategories]);
+  const activeUnits = useMemo(
+    () => (db.productUnits || []).filter((u) => u.is_active).map((u) => u.name),
+    [db.productUnits]);
+  // Nilai lama produk tetap tampil walau master-nya sudah
+  // dinonaktifkan/dihapus, agar data lama tidak rusak saat diedit.
+  const withCurrent = (options: string[], current: string) =>
+    current && !options.some((o) => o.toLowerCase() === current.toLowerCase())
+      ? [...options, current] : options;
+  const categoryOptions = withCurrent(activeCategories, (form.category || "").trim());
+  const unitOptions = withCurrent(activeUnits, (form.unit || "pcs").trim());
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name) return;
     setBusy(true); setError("");
     const category = (form.category || "").trim() || "Lainnya";
-    const res = await saveProduct({ ...form, category } as Partial<Product> & { name: string });
+    const unit = (form.unit || "pcs").trim() || "pcs";
+    const res = await saveProduct({ ...form, category, unit } as Partial<Product> & { name: string });
     setBusy(false);
     if (res.ok) onClose();
     else setError(res.error || "Gagal menyimpan.");
@@ -36,13 +52,26 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Kode / SKU" optional><input value={form.sku || ""} onChange={(e) => setForm({ ...form, sku: e.target.value || null })} className={inputCls} /></Field>
         <Field label="Kategori">
-          <input value={form.category || ""} list="produk-kategori"
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className={inputCls} placeholder="cth. CCTV" />
-          <datalist id="produk-kategori">
-            {categorySuggestions.map((c) => <option key={c} value={c} />)}
-          </datalist>
-          <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">Pilih saran atau ketik kategori baru.</span>
+          {masterReady ? (
+            <>
+              <select value={form.category || ""} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
+                {categoryOptions.map((c) => (
+                  <option key={c} value={c}>{c}{activeCategories.includes(c) ? "" : " (lama/nonaktif)"}</option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">Kategori dikelola admin lewat tombol Kelola Kategori &amp; Satuan.</span>
+            </>
+          ) : (
+            <>
+              <input value={form.category || ""} list="produk-kategori"
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className={inputCls} placeholder="cth. CCTV" />
+              <datalist id="produk-kategori">
+                {categorySuggestions.map((c) => <option key={c} value={c} />)}
+              </datalist>
+              <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">Pilih saran atau ketik kategori baru.</span>
+            </>
+          )}
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -50,7 +79,17 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
         <Field label="Harga modal (Rp)" optional><input inputMode="numeric" value={form.cost_price ?? ""} onChange={(e) => setForm({ ...form, cost_price: e.target.value === "" ? null : parseNum(e.target.value) })} className={inputCls} /></Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Satuan"><input value={form.unit || "pcs"} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} /></Field>
+        <Field label="Satuan">
+          {masterReady ? (
+            <select value={form.unit || "pcs"} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls}>
+              {unitOptions.map((u) => (
+                <option key={u} value={u}>{u}{activeUnits.includes(u) ? "" : " (lama/nonaktif)"}</option>
+              ))}
+            </select>
+          ) : (
+            <input value={form.unit || "pcs"} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} />
+          )}
+        </Field>
         <Field label="Status">
           <select value={form.is_active === false ? "nonaktif" : "aktif"} onChange={(e) => setForm({ ...form, is_active: e.target.value === "aktif" })} className={inputCls}>
             <option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option>

@@ -82,6 +82,10 @@ export function isProfileApproved(p: Pick<Profile, "approval_status" | "is_activ
 /** Sapaan formal pelanggan untuk pesan WhatsApp. */
 export type ClientSalutation = "Bapak" | "Ibu" | "Kak" | "Bapak/Ibu";
 export interface Client { id: string; created_by?: string | null; /** Dibagikan ke semua teknisi (bawaan true). undefined = kolom belum ada (SQL berbagi belum dijalankan) -> dianggap dibagikan. */ shared_with_technicians?: boolean; /** Nama orang yang menandatangani (wajib). */ name: string; /** Nama perusahaan / tempat, opsional. undefined = kolom belum ada sebelum SQL dijalankan. */ company_name?: string | null; /** Sapaan WhatsApp. undefined/null = kolom belum ada/data lama -> Bapak/Ibu. */ salutation?: ClientSalutation | string | null; whatsapp: string | null; address: string | null; notes: string | null; is_active: boolean; created_at: string; }
+/** Master kategori/satuan produk yang dikelola admin. */
+export interface ProductCategory { id: string; name: string; sort_order: number; is_active: boolean; created_by?: string | null; created_at: string; updated_at?: string; }
+export interface ProductUnit { id: string; name: string; sort_order: number; is_active: boolean; created_by?: string | null; created_at: string; updated_at?: string; }
+export type ProductMasterKind = "category" | "unit";
 export interface Product { id: string; created_by?: string | null; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */
@@ -223,7 +227,12 @@ export function invoiceTemplateFromSettings(settings: Settings): InvoiceTemplate
 
 export const JOB_TYPES = ["Instal Ulang", "Servis Laptop/PC", "Servis Printer", "CCTV", "Jaringan", "Home Service", "Lainnya"];
 export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Tempo"];
+/** Daftar bawaan lama: dipakai sebelum SQL master kategori/satuan dijalankan. */
 export const PRODUCT_CATEGORIES = ["Sparepart", "Aksesori", "Laptop", "Printer", "CCTV", "Jaringan", "Tinta & Toner", "Lainnya"];
+/** Seed master kategori produk (SQL produk-kategori-satuan.sql). */
+export const DEFAULT_PRODUCT_CATEGORIES = ["Komputer", "Laptop", "Sparepart", "Aksesori", "Printer", "CCTV", "Jaringan", "Penyimpanan", "Monitor", "Keyboard & Mouse", "Kabel & Adaptor", "Tinta & Toner", "Software", "Lainnya"];
+/** Seed master satuan produk (SQL produk-kategori-satuan.sql). */
+export const DEFAULT_PRODUCT_UNITS = ["pcs", "unit", "set", "paket", "box", "roll", "meter", "liter", "botol", "lembar", "pasang", "titik", "lot"];
 export const SERVICE_CATEGORIES = ["Instalasi", "Service", "CCTV", "Jaringan", "Lainnya"];
 export const SERVICE_UNITS = ["paket", "kunjungan", "unit", "titik", "jam"];
 export const SCHEDULE_TITLE_SUGGESTIONS = [
