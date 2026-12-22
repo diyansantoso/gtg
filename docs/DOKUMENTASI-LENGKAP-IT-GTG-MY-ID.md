@@ -4,12 +4,33 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: 20 Desember 2026.
+> Terakhir diperbarui: **22 Desember 2026** (pembaruan menyeluruh sesudah
+> rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
+> desain email, dan Logo Usaha).
 > Dokumen pendamping: `docs/PRD.md` (kebutuhan awal 11 Des 2026),
 > `docs/DOKUMENTASI-SISTEM-GTG-COMPUTER.md` (ringkasan sistem + flowchart,
 > 14 Des 2026), `docs/telegram-bot.md` (panduan pasang bot Telegram).
 > Bila dokumen ini bertentangan dengan kode, **kode yang benar** — lalu
 > perbarui dokumen ini.
+
+### Cara membaca status dalam dokumen ini
+
+Agar tidak terjadi klaim berlebihan, istilah status dipakai persis:
+
+| Istilah | Arti |
+|---|---|
+| **Live** | Kode sudah dipush ke `main`, terdeploy Vercel, dan halaman/bundle live sudah diverifikasi. |
+| **SQL sudah dijalankan** | Diyan menyatakan file/gabungan SQL berhasil dijalankan di Supabase project **gtg**. |
+| **Env sudah dibuat** | Diyan menyatakan variabel sudah dibuat di Vercel; nilainya tidak pernah dicatat di dokumen ini. |
+| **Belum terkonfirmasi** | Belum ada bukti uji nyata/screenshot/pernyataan Diyan; jangan disebut terbukti. |
+| **Lokal, belum deploy** | Kode ada di salinan kerja Muse dan build pernah lulus, tetapi sengaja belum dipush/dideploy. |
+| **Mockup saja** | Rancangan sudah disiapkan/dibahas, belum dibangun ke aplikasi. |
+
+**Peringatan penting per 22 Desember 2026:** kemudahan **Salin Pesan
+WhatsApp / Salin PIN** masih lokal dan belum deploy; label
+**Lewat Jatuh Tempo / Segera Jatuh Tempo / Masa Berlaku Habis** masih
+mockup dan belum dibangun. Sebaliknya fitur lain yang disebut live di
+Bab 24 tidak boleh lagi ditulis "belum live".
 
 ## Daftar Isi
 
@@ -23,6 +44,8 @@
 8. [Database: Tabel, RLS, RPC](#8-database-tabel-rls-rpc)
 9. [Auth dan Peran](#9-auth-dan-peran-admin--teknisi--pelanggan)
 10. [Modul Satu per Satu](#10-modul-satu-per-satu)
+    - 10.8 Pelanggan, WhatsApp, Email, Catatan Umum/Rahasia
+    - 10.14 Traffic dan daftar per pengunjung
 11. [Alur Data Penting](#11-alur-data-penting)
 12. [Aturan Bisnis, Warna, dan Label Persis](#12-aturan-bisnis-warna-dan-label-persis)
 13. [Print dan Unduh Dokumen](#13-print-dan-unduh-dokumen)
@@ -37,6 +60,8 @@
 22. [Troubleshooting Umum](#22-troubleshooting-umum)
 23. [Batasan: Jangan Dilakukan](#23-batasan-jangan-dilakukan)
 24. [Status Terverifikasi vs Belum Terkonfirmasi](#24-status-terverifikasi-vs-belum-terkonfirmasi)
+    - 24.1 Matriks status fitur terbaru
+    - 24.2 Riwayat perubahan penting 19–22 Desember 2026
 25. [Glosarium](#25-glosarium)
 26. [Template Prompt untuk AI Murah / Junior](#26-template-prompt-untuk-ai-murah--junior)
 
@@ -95,7 +120,16 @@ laptop/PC/printer, CCTV, jaringan, home service Denpasar–Badung/Canggu):
   pertanyaan bebas) dengan pengaturan persona/FAQ,
 - **Bot Telegram** pelanggan untuk cek status dokumen dengan PIN,
 - dashboard **Traffic** gtg.my.id — *live 20 Desember 2026,
-  lihat Bab 10.14*.
+  lihat Bab 10.14*,
+- template WhatsApp formal dengan salam waktu WITA dan sapaan
+  pelanggan **Bapak/Ibu/Kak/Bapak/Ibu**,
+- master **Kategori & Satuan** Produk dan Jasa yang dikelola admin,
+- **Catatan Umum** dan **Catatan Rahasia** per pelanggan yang
+  tersimpan terenkripsi di database,
+- kirim RAB/Invoice/Tanda Terima via **email it@gtg.my.id** dengan
+  desain HTML GTG, logo inline, tautan dokumen, dan PIN terpisah,
+- **Logo Usaha** yang dapat diganti admin di Pengaturan dan dipakai
+  aplikasi, kop dokumen, serta email.
 
 Masalah yang diselesaikan (dari PRD): catatan pekerjaan tidak terpusat,
 invoice manual tidak konsisten, berbagi invoice terbatas, status
@@ -126,6 +160,8 @@ Sistem terkait yang **bukan** bagian repo ini:
 | `https://it.gtg.my.id/api/bot/chat` | API bot chat website (dipakai widget gtg.my.id). |
 | `https://it.gtg.my.id/api/telegram/webhook` | Webhook bot Telegram; dibuka di browser menampilkan status kesehatan bot. |
 | `https://it.gtg.my.id/gtg-bot-widget.js` | Script widget chat yang dipasang di gtg.my.id. |
+| `https://it.gtg.my.id/traffic` | Dashboard traffic gtg.my.id, khusus admin. |
+| `https://it.gtg.my.id/pengaturan` | Pengaturan usaha, pembayaran, kop, cap, Logo Usaha, saklar pendaftaran. |
 
 Catatan:
 
@@ -151,6 +187,8 @@ Dari `package.json` (nama paket `gtg-kerja`, private):
 | Hosting | Vercel (deploy otomatis tiap push ke branch `main`) |
 | Repo | GitHub `diyansantoso/gtg`, branch `main`; push memakai akun GitHub `gtgcomputer` |
 | PWA | Manifest + service worker berversi mengikuti commit deploy |
+| Email dokumen | Nodemailer di API route server; SMTP Gmail App Password atau SMTP penyedia domain; HTML email-safe + versi teks |
+| Enkripsi catatan | AES-256-GCM di server; ciphertext saja di database |
 
 Script npm yang ada: `dev`, `build`, `start`, `typecheck`
 (`tsc --noEmit`). Tidak ada test otomatis; pengujian manual
@@ -179,6 +217,10 @@ Pengunjung gtg.my.id ─────> widget gtg-bot-widget.js
                             └──> POST /api/bot/chat (aturan/menu + AI)
 Pelanggan ──Telegram──────> webhook /api/telegram/webhook
                             └──> baca ringkasan dokumen (wajib PIN)
+Admin/Teknisi ──email─────> POST /api/admin/send-document-email
+                            └──> SMTP server ──> email pelanggan
+Admin ──catatan───────────> API catatan server ──> ciphertext Supabase
+Pengunjung gtg.my.id ─────> tracker widget ──> /api/traffic/collect
 ```
 
 Prinsip arsitektur yang wajib dijaga:
@@ -199,7 +241,11 @@ Prinsip arsitektur yang wajib dijaga:
 5. **Mode demo.** Tanpa env Supabase, aplikasi berjalan dengan data
    contoh di `localStorage` browser (`lib/demo.ts`), mengikuti batas
    peran yang sama. Berguna untuk mencoba tanpa database.
-6. **Cache PWA hati-hati.** Shell + aset statis cache-first, navigasi
+6. **Email dan catatan hanya lewat server.** Browser tidak memegang
+   password SMTP, kunci enkripsi catatan, atau service role key.
+   Isi email disusun server dari database agar total, tautan, PIN,
+   dan hak akses tidak bisa dimanipulasi dari browser.
+7. **Cache PWA hati-hati.** Shell + aset statis cache-first, navigasi
    network-first; tidak pernah di-cache: API Supabase, `/api/`, tautan
    publik token. Data terakhir disimpan terikat userId, PIN dan tanda
    tangan dibuang sebelum cache, kedaluwarsa 7 hari, dihapus saat keluar.
@@ -220,6 +266,9 @@ app/                  Halaman (App Router) per menu + API route
   login/ daftar/
   api/register/       Pendaftaran (cek saklar)
   api/admin/users/    Kelola pengguna (server, service role)
+  api/admin/client-secret/       Catatan Rahasia khusus admin
+  api/client-general-note/       Catatan Umum terenkripsi
+  api/admin/send-document-email/ Kirim + riwayat email dokumen
   api/bot/chat/       Bot chat website; api/bot/ai-test/ uji model AI
   api/telegram/       webhook/, notify/, setup/
   api/traffic/        Dashboard traffic live (Bab 10.14)
@@ -240,6 +289,10 @@ components/
   Stamp.tsx           Cap stempel dokumen
   PaymentProof.tsx    Lampiran bukti pembayaran
   BotSettings.tsx     Pengaturan Bot AI
+  CatalogMasterManager.tsx  Kelola Kategori & Satuan Produk/Jasa
+  ClientGeneralNoteCard.tsx / ClientSecretNoteCard.tsx
+  SendDocumentEmail.tsx     Tombol/modal/riwayat Kirim via Email
+  WaCopyButtons.tsx         Salin WA/PIN — LOKAL, belum deploy
   OwnAccountSettings.tsx  Nama user + ganti kata sandi sendiri
   ViewMode.tsx        Pilihan Kartu/Daftar/Tabel per menu
   charts.tsx ui.tsx Brand.tsx ThemeToggle.tsx ServiceWorker.tsx
@@ -255,6 +308,10 @@ lib/
   registration.ts / registration-server.ts  Saklar pendaftaran
   client.ts           Helper nama pelanggan + perusahaan/tempat
   telegram-link.ts    Tautan bot Telegram untuk pesan WA
+  whatsapp-template.ts Template WA salam waktu + sapaan pelanggan
+  email-template.ts   Subjek + teks + HTML email dokumen
+  email-logo.ts       Logo GTG bawaan PNG base64 untuk CID email
+  logo.ts             Validasi/raster logo Pengaturan untuk email
   bot/                engine.ts (aturan/menu), ai.ts (model AI),
                       config.ts (persona/FAQ), store.ts (booking/status),
                       notify-owner.ts (notifikasi Telegram ke owner)
@@ -309,6 +366,15 @@ env var di Vercel wajib **Redeploy** agar terbaca.
 | `SMTP_PASSWORD` | **RAHASIA server** | App Password Gmail atau password SMTP domain. Diisi pemilik sendiri di Vercel, jangan lewat chat. |
 | `EMAIL_FROM` | server | Pengirim yang tampil, `it@gtg.my.id`. |
 
+Status aktivasi per 22 Desember 2026: `CLIENT_SECRET_NOTES_KEY`
+**sudah dibuat Diyan** (nilai tidak dicatat; kehilangan/mengganti kunci
+membuat catatan terenkripsi lama tidak bisa dibuka). Env
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, dan
+`EMAIL_FROM` **belum terkonfirmasi** sudah lengkap di Vercel, jadi
+jangan menyatakan pengiriman email produksi terbukti hanya karena
+tombol dan desainnya live. Sesudah env diisi wajib redeploy dan uji
+kirim ke email Diyan sendiri.
+
 Tanpa `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 aplikasi masuk **mode demo**. Tanpa env Telegram bot nonaktif rapi.
 Tanpa env `BOT_AI_*` bot chat tetap jalan aturan/menu dan pertanyaan
@@ -325,7 +391,7 @@ bebas diarahkan ke WhatsApp.
 | `profiles` | Pengguna aplikasi: email, nama, `role` admin/teknisi, `approval_status` menunggu/aktif/nonaktif, `is_active`. |
 | `client_secret_notes` | Catatan Rahasia per pelanggan (username/password): hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server admin. |
 | `client_general_notes` | Catatan Umum per pelanggan: hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server sesudah verifikasi sesi + hak akses pelanggan. |
-| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, `email` (opsional, tujuan kirim dokumen, SQL `pelanggan-email.sql`), address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
+| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, `salutation` (Bapak/Ibu/Kak/Bapak/Ibu), `email` (opsional, tujuan kirim dokumen), address, notes lama, `is_active`, `created_by`, `shared_with_technicians`. |
 | `document_email_sends` | Riwayat kirim email dokumen: kind invoice/rab/receipt, document_id, to_email, subject, status terkirim/gagal, error, sent_by. RLS tanpa policy, hanya API server (SQL `pelanggan-email.sql`). |
 | `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
 | `product_categories`, `product_units` | Master kategori & satuan produk: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `produk-kategori-satuan.sql`). |
@@ -338,11 +404,11 @@ bebas diarahkan ke WhatsApp.
 | `payments` | Pembayaran invoice (DP/pelunasan), proof_path/proof_name bukti di Storage. |
 | `rabs` / `rab_items` | RAB dan itemnya (kelompok perangkat/jasa/lain, garansi per item, kolom tanda tangan + PIN). |
 | `receipts` | Tanda terima: barang, accessories, condition, complaint, purpose, estimated_done, photo_data, status, status_history (jsonb), estimate_history (jsonb), kolom tanda tangan + PIN. |
-| `app_settings` | Pengaturan key-value teks: profil usaha, kop surat, cap, logo, pembayaran, saklar pendaftaran, konfigurasi bot (`bot_config`). |
+| `app_settings` | Pengaturan key-value teks: profil usaha, kop surat, cap, `logo_image`, pembayaran (`bank_name`, `bank_account`, `bank_holder`, cadangan lama `bank_info`), saklar pendaftaran, konfigurasi bot (`bot_config`). |
 | `registration_allowances` | Izin pendaftaran terkait saklar. |
 | `bot_conversations`, `bot_messages`, `bot_bookings` | Bot chat website: percakapan, pesan, booking masuk. |
 | `telegram_bot_sessions`, `telegram_bot_pending` | Sesi terverifikasi + PIN pending bot Telegram. |
-| `traffic_events` | Dashboard traffic — **live 20 Desember 2026** (Bab 10.14). |
+| `traffic_events` | Dashboard traffic — **live 20 Desember 2026** (Bab 10.14): event, hash visitor/session, path tanpa query, referrer host, device, browser, OS, IP admin-only, negara/kota kasar, ukuran layar, waktu; retensi 90 hari. |
 
 Storage: bucket bukti pembayaran (`payment-proofs` di `lib/store.tsx`),
 foto/PDF maks 5 MB, hanya pengguna login; foto dikompres di browser
@@ -364,6 +430,14 @@ sebelum upload. Foto barang tanda terima disimpan terkompres.
   (kecuali nama user sendiri lewat RPC `update_own_profile_name`).
 - Tabel bot dan traffic: RLS aktif tanpa policy publik; hanya server
   (service role) yang membaca/menulis.
+- `client_secret_notes`, `client_general_notes`, dan
+  `document_email_sends`: RLS aktif **tanpa policy** dan akses browser
+  langsung dicabut; hanya API server sesudah verifikasi sesi, peran,
+  dan hak atas pelanggan/dokumen.
+- Master kategori/satuan: akun aktif boleh membaca untuk form;
+  tambah/edit/hapus/urutan/aktif-nonaktif hanya admin.
+- Logo Pengaturan disimpan di `app_settings.logo_image`; baca mengikuti
+  pengaturan, ubah hanya admin.
 
 ### 8.3 RPC penting
 
@@ -381,6 +455,8 @@ sebelum upload. Foto barang tanda terima disimpan terkompres.
 | `handle_new_user()` (trigger) | Profil baru otomatis berstatus menunggu. |
 | Trigger stok produk | Stok berkurang saat invoice terbit, kembali saat batal/hapus. |
 | `set_updated_at()` (trigger) | `updated_at` otomatis. |
+| `traffic_dashboard()` | Ringkasan traffic + daftar per pengunjung/sesi untuk admin. |
+| `traffic_cleanup_old()` | Menghapus event traffic lebih tua dari 90 hari. |
 
 Peringatan RPC publik: beberapa file SQL lama sama-sama
 `create or replace` RPC `get_public_*` dan `sign_document`. Versi
@@ -390,6 +466,37 @@ lama sesudahnya akan menimpa RPC ke versi lama dan merusak fitur
 perusahaan/tempat.** Lihat Bab 19.
 
 ---
+
+### 8.4 Keamanan data dan secret
+
+1. **Secret hanya di server/Vercel.** Service role key, token Telegram,
+   API key AI, password/App Password SMTP, dan
+   `CLIENT_SECRET_NOTES_KEY` tidak boleh masuk browser, repo, chat,
+   log, screenshot, atau dokumen ini.
+2. **Catatan pelanggan terenkripsi.** Database hanya menyimpan
+   ciphertext AES-256-GCM, IV acak, dan auth tag. AAD mengikat
+   ciphertext ke pelanggan/jenis catatan. Plaintext hanya muncul
+   sesudah API server memverifikasi sesi dan hak akses.
+3. **Catatan Rahasia lebih ketat.** Hanya admin; edit/hapus catatan
+   tersimpan wajib reauth password admin. Hapus juga wajib ketik
+   `HAPUS`. Salah reauth berulang diberi jeda. Sesudah simpan, kartu
+   terkunci dan plaintext dibersihkan dari layar.
+4. **PIN dokumen bukan password akun.** PIN hanya untuk tanda tangan
+   dan rincian bot Telegram. PIN tidak tampil di halaman publik,
+   tidak masuk cache, dan hanya dikirim ke WhatsApp/email tujuan yang
+   dipilih pengguna berhak.
+5. **Email disusun server.** Browser hanya mengirim jenis/id dokumen
+   dan alamat tujuan; server membaca dokumen dari database, memeriksa
+   hak akses dan tautan aktif, menyusun isi, lalu mengirim SMTP.
+6. **Traffic minim data.** Tanpa nama, nomor WhatsApp, query string,
+   User-Agent mentah, atau cookie pihak ketiga. IP hanya ringkasan
+   admin dan retensi 90 hari.
+7. **Logo unggahan divalidasi.** Ukuran/tipe dibatasi, SVG berbahaya
+   ditolak, hasil disimpan raster PNG; email memvalidasi ulang data
+   URL dan magic bytes sebelum melampirkan logo inline.
+8. **Rate limit bukan jaminan mutlak.** Pembatas email/reauth di memori
+   proses serverless adalah rem penyalahgunaan; tiap instance dapat
+   menghitung sendiri. Jangan menggambarkannya sebagai kunci absolut.
 
 ## 9. Auth dan Peran (Admin / Teknisi / Pelanggan)
 
@@ -428,6 +535,10 @@ konfirmasi berbahasa GTG COMPUTER.
 | Pelanggan | Semua | Buatannya + yang dibagikan admin |
 | Laporan, Beranda | Penuh | Hanya dari data buatannya |
 | Menu Pengguna, Bot AI, Traffic | Ya | Tidak tampil |
+| Catatan Rahasia pelanggan | Ya, dengan reauth untuk edit/hapus | Tidak tampil; API menolak |
+| Catatan Umum pelanggan | Baca/edit semua | Baca pelanggan berhak; edit hanya pelanggan buatannya |
+| Kirim dokumen via email | Semua dokumen | Hanya dokumen buatannya |
+| Logo Usaha | Unggah/simpan/hapus | Tidak tampil |
 | Pengaturan usaha/kop/cap/logo/pembayaran/saklar | Ya | Tidak tampil |
 | Pengaturan nama user + kata sandi sendiri | Ya | Ya (versi terbatas) |
 | Hapus pelanggan | Ya, bila tanpa riwayat | Hanya buatannya tanpa riwayat |
@@ -493,10 +604,11 @@ lanjut Buat Invoice.
   gabungan master satuan Produk + Jasa yang aktif (nilai lama yang
   sudah nonaktif tampil bertanda "(lama/nonaktif)"); item manual
   bawaan `unit`; item lama tetap `unit`. Konversi RAB → Invoice ikut
-  membawa satuan item RAB. Tersimpan permanen sesudah SQL
-  `supabase/invoice-item-satuan.sql` dijalankan; sebelum itu simpan
-  invoice tetap jalan, satuan tampil di editor/pratinjau sesi itu,
-  dan muncul peringatan untuk menjalankan SQL lalu simpan ulang.
+  membawa satuan item RAB. Fitur live 22 Desember 2026 dan SQL
+  `supabase/invoice-item-satuan.sql` sudah dijalankan Diyan dalam
+  gabungan satuan invoice + catatan pelanggan. Invoice yang sempat
+  disimpan sebelum SQL dengan satuan selain `unit` tetap perlu
+  diedit dan disimpan ulang agar satuan itu tercatat permanen.
 - Status dihitung dari pembayaran: Belum Lunas / DP / Lunas / Batal.
   Lunas: stempel **LUNAS** hijau diagonal di blok total (layar, publik,
   Print/PDF). Belum lunas: **tanpa** label "Belum Lunas" di dokumen.
@@ -515,6 +627,9 @@ lanjut Buat Invoice.
   mengikuti garansi distributor/resmi, jasa mengikuti ketentuan yang
   disepakati sebelum pengerjaan. Format sama di pratinjau, tautan
   publik, Print/Unduh, dan info pembayaran bot Telegram.
+- Invoice dari RAB dan invoice manual sama-sama memakai tanggal
+  terbit hari pembuatan dan jatuh tempo +7 hari; tidak ada label
+  lewat jatuh tempo/pengingat otomatis saat ini (mockup saja).
 - Kirim WhatsApp: tautan publik + PIN + baris tautan Telegram;
   **pesan WA invoice tanpa status pembayaran** (keputusan Diyan).
 - Stok produk terlacak berkurang saat invoice disimpan/terbit,
@@ -527,7 +642,10 @@ opsional, total, terbilang, DP dan sisa, ketentuan 5 poin, garansi per
 item. Status Draft/Terkirim/Disetujui/Batal (badge status **tidak**
 tampil di lembar dokumen). Pelanggan menyetujui lewat tanda tangan +
 PIN di tautan publik → status **Disetujui**. Tombol **Jadikan
-Invoice**: item + garansi tersalin menjadi invoice baru.
+Invoice**: item + garansi + satuan tersalin menjadi invoice baru
+bertanggal terbit hari konversi dan jatuh tempo +7 hari, sama seperti
+invoice manual. RAB disetujui tidak otomatis membuat invoice; Diyan
+tetap menekan tombol konversi sesudah pekerjaan selesai/siap ditagih.
 
 ### 10.6 Tanda Terima (`app/tanda-terima`)
 Barang pelanggan ditinggal/diambil: pelanggan, barang, kelengkapan,
@@ -565,6 +683,7 @@ produk yang master-nya nonaktif/terhapus tetap tampil bertanda
 (lama/nonaktif) agar data lama tidak rusak. Sebelum SQL master
 dijalankan, form memakai daftar bawaan lama dan menu kelola
 menampilkan pesan SQL belum dijalankan; simpan produk tetap jalan.
+Di produksi SQL Produk sudah dijalankan Diyan 22 Desember 2026.
 Teknisi hanya membaca master, tidak bisa mengelolanya. Jasa: nama, harga, deskripsi,
 garansi, kategori, satuan, urutan tampil. Kategori & satuan jasa
 juga **master yang dikelola admin** lewat tombol **Kelola Kategori
@@ -583,11 +702,14 @@ tetap tampil bertanda (lama/nonaktif). Sebelum SQL master jasa
 dijalankan, form jasa memakai daftar bawaan lama
 (Instalasi/Service/CCTV/Jaringan/Lainnya dan
 paket/kunjungan/unit/titik/jam) dan menu kelola menampilkan pesan
-SQL belum dijalankan; simpan jasa tetap jalan. Panel kelola produk
+SQL belum dijalankan; simpan jasa tetap jalan. Di produksi SQL Jasa
+sudah dijalankan Diyan 22 Desember 2026. Panel kelola produk
 dan jasa memakai komponen bersama `components/CatalogMasterManager.tsx`
 (`ProductMasterManager`/`ServiceMasterManager`), inti simpan/hapus/
-geser bersama di `lib/store.tsx`. Edit/hapus jasa tersedia di semua
-model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
+geser bersama di `lib/store.tsx`. Rename master dan pembaruan pemakai adalah dua langkah berurutan dari
+aplikasi, bukan satu transaksi database; bila langkah pemakai gagal,
+pesan error harus dibaca dan data pemakai diperiksa manual. Edit/hapus
+jasa tersedia di semua model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
 invoice lama tetap utuh.
 
 ### 10.8 Pelanggan (`app/pelanggan`)
@@ -604,10 +726,10 @@ invoice lama tetap utuh.
   edit pelanggan, dan tambah cepat `ClientPicker`: **Bapak, Ibu,
   Kak, Bapak/Ibu** (bawaan Bapak/Ibu, kolom `clients.salutation`,
   SQL `supabase/pelanggan-sapaan.sql`). Daftar kartu dan detail
-  pelanggan menampilkan lencana kecil `Sapaan: ...`. Sebelum SQL
-  sapaan dijalankan, simpan pelanggan tetap jalan dengan bawaan
-  Bapak/Ibu; pilihan selain bawaan meminta SQL dijalankan agar
-  tidak hilang diam-diam. **Tanda tangan dokumen tetap nama bersih
+  pelanggan menampilkan lencana kecil `Sapaan: ...`. SQL sapaan
+  sudah dijalankan Diyan 22 Desember 2026, sehingga pilihan dapat
+  tersimpan permanen. Perilaku fail-safe sebelum SQL tetap dipertahankan
+  untuk database baru/restore lama. **Tanda tangan dokumen tetap nama bersih
   tanpa gelar.**
 - Dokumen belum ditandatangani mengikuti data pelanggan terbaru;
   saat tanda tangan disimpan, nama + perusahaan/tempat **dibekukan**
@@ -625,9 +747,10 @@ invoice lama tetap utuh.
 - **Email pelanggan (opsional)** di form Pelanggan, edit/detail
   pelanggan, dan tambah cepat `ClientPicker` (kolom
   `clients.email`, SQL `supabase/pelanggan-email.sql`). Dipakai
-  sebagai tujuan awal tombol Kirim via Email dokumen. Sebelum SQL
-  dijalankan, simpan pelanggan tanpa email tetap jalan; email yang
-  diisi meminta SQL dijalankan agar tidak hilang diam-diam.
+  sebagai tujuan awal tombol Kirim via Email dokumen. SQL email
+  sudah dijalankan Diyan 22 Desember 2026 dalam gabungan email +
+  logo. Perilaku fail-safe sebelum SQL tetap dipertahankan untuk
+  database baru/restore lama.
 
 #### Kirim dokumen via email (`lib/email-template.ts`)
 
@@ -671,11 +794,13 @@ rusak, atau gagal dibaca jatuh ke PNG bawaan 192x192 dari
 masuk bundle browser), tanpa gambar eksternal/hosting. Versi teks polos tetap dikirim
 bersamaan dengan isi yang sama.
 Rate limit 20 email/10 menit per pengguna + jeda 20 detik per
-dokumen+tujuan. Riwayat dicatat di `document_email_sends`;
-sebelum SQL riwayat belum aktif tetapi email tetap terkirim.
+dokumen+tujuan. Riwayat dicatat di `document_email_sends`; SQL
+riwayat sudah dijalankan Diyan 22 Desember 2026.
 
-Aktivasi SMTP (sekali, oleh Diyan sendiri di Vercel lalu
-redeploy): isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+Status: tombol, API, desain, logo, dan riwayat **live**; env SMTP
+**belum terkonfirmasi lengkap**, jadi aktivasi pengiriman produksi
+belum boleh diklaim terbukti. Aktivasi SMTP (sekali, oleh Diyan
+sendiri di Vercel lalu redeploy): isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
 `SMTP_PASSWORD`, `EMAIL_FROM=it@gtg.my.id`. Jalur Gmail: aktifkan
 verifikasi 2 langkah, buat **App Password** (Google Account →
 Security → App passwords), `SMTP_HOST=smtp.gmail.com`,
@@ -686,6 +811,15 @@ as** agar pengirim tampil it@gtg.my.id (uji kirim ke email
 sendiri dulu, cek pengirim + folder spam). Jalur SMTP penyedia
 email domain juga didukung dengan host/port/user/password dari
 penyedia. Nilai rahasia tidak pernah lewat chat/log.
+
+Catatan Gmail: baris polos PIN membantu Gmail mengenali kode, tetapi
+tombol **Copy code** adalah fitur otomatis Gmail dan **tidak dijamin**
+muncul. Pada uji Diyan 22 Desember 2026 PIN email belum terdeteksi
+Gmail. Jangan mengubah subjek menjadi subjek kode keamanan atau
+menaruh PIN di subjek tanpa keputusan Diyan, karena subjek formal
+dokumen lebih profesional dan PIN tidak terlihat dari daftar email.
+Logo bulat pengirim di daftar Gmail juga berbeda dari logo isi email:
+itu avatar/BIMI pengirim, bukan lampiran CID di badan email.
 
 #### Template WhatsApp ke pelanggan (`lib/whatsapp-template.ts`)
 
@@ -731,6 +865,21 @@ Aturan:
   keterangan bila ada, permintaan konfirmasi.
 - Nomor tujuan, tautan, dan PIN diteruskan apa adanya; helper
   hanya menyusun teks dan tautan `wa.me`.
+- PIN tanda tangan tampil terpisah baris sendiri dalam format
+  monospace WhatsApp (tiga backtick) sesudah label
+  `PIN tanda tangan:` agar pelanggan mudah menekan lama dan
+  menyalin PIN-nya saja; kalimat instruksi tanda tangan tetap
+  di atasnya. PIN tidak pernah ditampilkan di halaman publik.
+- **Lokal, belum deploy:** di salinan kerja Muse, kartu **Bagikan ke
+  Pelanggan** detail Invoice/RAB/Tanda Terima sudah ditambah tombol
+  **Salin Pesan WhatsApp** dan **Salin PIN**
+  (`components/WaCopyButtons.tsx`) dengan umpan balik **Pesan
+  Tersalin** / **PIN Tersalin**. Fitur ini sengaja belum dipush/deploy
+  per 22 Desember 2026 menunggu pilihan Diyan antara PIN terpisah di
+  pesan yang sama atau tombol **Kirim PIN Saja via WhatsApp**. Jangan
+  menyebut tombol ini live dan jangan ikutkan file terkait ke push
+  lain tanpa persetujuan eksplisit.
+
 Contoh final (nama dan tempat fiktif):
 
 ````text
@@ -775,9 +924,10 @@ GTG COMPUTER
   otomatis (bila yang membuka berhak edit) ke penyimpanan
   terenkripsi dan kolom lama dikosongkan server-side; form
   Pelanggan/tambah cepat tidak lagi menulis `clients.notes`.
-  Aktivasi: jalankan `supabase/pelanggan-catatan-umum.sql` sekali +
-  isi env + redeploy; sebelum itu kartu menampilkan catatan lama
-  dan langkah setup, aplikasi lain tidak rusak. Jangan tulis
+  Aktivasi produksi: SQL Catatan Umum sudah dijalankan Diyan
+  22 Desember 2026 dalam gabungan satuan invoice + catatan, dan
+  `CLIENT_SECRET_NOTES_KEY` sudah dibuat. Redeploy sesudah env serta
+  uji simpan/baca nyata belum terkonfirmasi. Jangan tulis
   password di Catatan Umum — itu tempatnya Catatan Rahasia.
 - **Catatan Rahasia per pelanggan** (22 Des 2026, khusus admin): kartu di
   detail Pelanggan, berbeda tiap pelanggan, terstruktur sebagai daftar
@@ -800,9 +950,11 @@ GTG COMPUTER
   `openssl rand -base64 32`); bila kunci diganti catatan lama tidak bisa
   dibuka lagi, simpan salinan kunci di password manager. Plaintext tidak
   pernah ke log/dokumen/WA; backup database hanya membawa ciphertext.
-  Aktivasi: jalankan `supabase/pelanggan-catatan-rahasia.sql` sekali +
-  isi env + redeploy; sebelum itu kartu menampilkan langkah setup dan
-  aplikasi lain tidak rusak. Jangan tulis password di catatan biasa.
+  Aktivasi produksi: SQL Catatan Rahasia sudah dijalankan Diyan
+  22 Desember 2026 dalam gabungan yang sama, dan
+  `CLIENT_SECRET_NOTES_KEY` sudah dibuat. Redeploy sesudah env serta
+  uji simpan/salin username/password/edit reauth nyata belum
+  terkonfirmasi. Jangan tulis password di catatan biasa.
 
 ### 10.9 Pengguna (`app/pengguna`, admin)
 Daftar akun (menunggu paling atas + badge), Aktifkan/Nonaktifkan, edit
@@ -816,7 +968,9 @@ ke browser.
   "Cek Pemasukan" termasuk di sini.
 - **Pengaturan** (`app/pengaturan`): Profil Usaha (nama, tagline kop,
   alamat, WhatsApp, telepon, email, nomor invoice berikutnya, catatan
-  kaki); Kop Surat desain A (berlogo) / B (aksen teal) / C (logo besar)
+  kaki); perbaikan Pengaturan dasar live 22 Desember 2026 membuat
+  kolom pembayaran lama yang hanya ada di `bank_info` ter-prefill dan
+  bisa diedit, bukan placeholder kosong; Kop Surat desain A (berlogo) / B (aksen teal) / C (logo besar)
   / **D (tanpa logo, tagline simetris — bawaan dan yang dipakai)** +
   switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email; **Logo Usaha**
   (admin saja): unggah PNG/JPG/WebP/SVG maks 1 MB, pratinjau dulu,
@@ -829,9 +983,11 @@ ke browser.
   Invoice/RAB/Tanda Terima desain A & C termasuk tautan publik dan
   Print/Unduh, serta kop email sebagai lampiran inline CID.
   **Hapus, kembali ke bawaan** mengosongkan `logo_image` sesudah
-  konfirmasi. SQL `supabase/logo-pengaturan.sql` idempoten hanya
-  memastikan kunci ada dan tidak menimpa RPC publik; aplikasi
-  tetap memakai logo bawaan sebelum SQL/nilai logo ada. Cap stempel upload
+  konfirmasi. SQL `supabase/logo-pengaturan.sql` sudah dijalankan
+  Diyan 22 Desember 2026 dalam gabungan email + logo; file itu
+  idempoten, hanya memastikan kunci ada, dan tidak menimpa RPC
+  publik. Aplikasi tetap memakai logo bawaan sebelum nilai logo ada.
+  Uji unggah logo nyata oleh Diyan belum terkonfirmasi. Cap stempel upload
   PNG + gaya/warna/posisi/ukuran/opacity/layer; Pembayaran (bank,
   nomor rekening, atas nama — kolom baru yang kosong di-prefill
   otomatis dari `bank_info` lama lewat `parseLegacyBankInfo` agar
@@ -900,7 +1056,11 @@ ringkasan admin, tidak tampil ke publik/teknisi, tidak di-log, dan
 ikut terhapus `traffic_cleanup_old()` (retensi 90 hari, jalankan
 berkala). Data lama sebelum kolom browser/os/ip/layar ada tampil
 "Tidak diketahui". Bila SQL versi baru belum dijalankan ulang, API
-tetap menyimpan event dasar dan ringkasan baru kosong.
+tetap menyimpan event dasar dan ringkasan baru kosong. Per
+22 Desember 2026 Diyan belum menyatakan rerun SQL versi daftar per
+pengunjung dan belum mengirim screenshot daftar sesi terisi dari HP,
+jadi keberadaan UI live terverifikasi, tetapi pengisian per sesi di
+produksi belum terkonfirmasi.
 File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 `app/api/traffic/collect/route.ts`, `lib/traffic/server.ts`,
 `supabase/traffic-gtg.sql`, `docs/traffic.md`, env opsional
@@ -928,10 +1088,21 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 6. **Bot Telegram:** pelanggan ketuk tautan `t.me/...?start=KODE` dari
    WA → masukkan PIN dokumen → ringkasan status saja → perubahan status
    di aplikasi mengirim notifikasi (sesi 90 hari, `/stop` berhenti).
-7. **Anti-pause Supabase:** project gratis bisa pause ±7 hari tidak
+7. **Email dokumen:** isi email pelanggan → detail dokumen →
+   **Kirim via Email** → periksa tujuan → server memeriksa hak,
+   menyusun desain + tautan + PIN, mengirim SMTP, mencatat riwayat.
+   Env SMTP harus lengkap dan redeploy sebelum alur ini terbukti.
+8. **Catatan pelanggan:** buka detail pelanggan → Catatan Umum untuk
+   keterangan non-rahasia; Catatan Rahasia khusus admin untuk akses.
+   Keduanya disimpan ciphertext; edit/hapus Catatan Rahasia memakai
+   reauth password admin.
+9. **Logo Usaha:** Pengaturan → Logo Usaha → unggah → pratinjau →
+   Simpan Logo. Logo yang sama dipakai aplikasi, kop A/C, publik,
+   Print/Unduh, dan email; kop D tetap tanpa logo sesuai desain.
+10. **Anti-pause Supabase:** project gratis bisa pause ±7 hari tidak
    aktif. Ping terjadwal tiap 48 jam dari mesin Muse untuk project
    gtg + English Mastery sekaligus, satu report gabungan (terakhir
-   terverifikasi sukses 19 Des 2026, HTTP 200 keduanya). Ping tidak
+   tercatat sukses 21 Des 2026, HTTP 200 keduanya). Ping tidak
    bergantung HP/PC Diyan dibuka.
 
 ---
@@ -948,6 +1119,17 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 - Pesan WA invoice: tanpa status pembayaran.
 - Bahasa pelanggan bersih dari label internal/teknis (jangan tampilkan
   nama tabel, token, istilah A4 pada judul tautan, dsb).
+- **Sapaan**, **Kelola Kategori & Satuan**, **Catatan Umum**,
+  **Catatan Rahasia**, **Salin Username**, **Salin Password**,
+  **Kirim via Email**, **Buka Dokumen**, **Logo Usaha**,
+  **Simpan Logo**, **Hapus, kembali ke bawaan**.
+- Salam WhatsApp/email: `Selamat pagi/siang/sore/malam, <Sapaan>
+  <Nama Pelanggan>,` lalu perusahaan/tempat pada baris berikutnya.
+- Tanda tangan tidak memakai Bapak/Ibu/Kak; sapaan hanya untuk
+  komunikasi WhatsApp/email.
+- PIN email memakai baris polos persis
+  `PIN tanda tangan dokumen: <6 digit>`; PIN WhatsApp terpisah dalam
+  blok monospace. Jangan menaruh PIN di subjek email.
 
 ### 12.2 Warna dan tampilan
 - Navy utama dokumen/kop: `#0B2A4A` (satu warna untuk GTG COMPUTER di
@@ -973,6 +1155,16 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 - Dokumen bertanda tangan terkunci: nama/perusahaan beku, tanda tangan
   kedua tidak bisa menimpa.
 - Satu bot Telegram `@gtgcomputer_bot` untuk semua; tidak dihapus.
+- Jatuh tempo invoice baru selalu +7 hari dari tanggal terbit, manual
+  maupun dari RAB, kecuali Diyan mengubahnya di editor.
+- Satuan item mengikuti katalog saat dipilih, tetapi boleh diubah
+  manual per invoice; mengubah katalog sesudahnya tidak mengubah
+  invoice lama.
+- Kategori/satuan master yang masih dipakai tidak boleh dihapus;
+  nonaktifkan. Rename memperbarui pemakai.
+- Username/password hanya di Catatan Rahasia, tidak di Catatan Umum,
+  catatan dokumen, WhatsApp, atau email.
+- Email dokumen tahap ini berisi tautan, bukan lampiran PDF.
 - Jangan mengarang harga, testimoni, statistik, promo, jam, rating,
   atau data pelanggan. Konten contoh/demo wajib berlabel fiktif.
 - Jasa ke pelanggan ditulis dari manfaat, bukan nama alat
@@ -1145,9 +1337,15 @@ peringatan urutan di bawah**. Cara menjalankan: Supabase project **gtg**
 muncul peringatan "Potential issues", pilih **Run and enable RLS**.
 
 ### 19.1 Install baru (database kosong)
-Jalankan `supabase/schema.sql` sekali — isinya gabungan aditif semua
-fitur sampai saat file itu diperbarui — lalu file fitur yang lebih baru
-dari schema bila ada, **terakhir** `pelanggan-perusahaan-tempat.sql`.
+Jalankan `supabase/schema.sql` sekali — per 22 Desember 2026 isinya
+sudah memuat gabungan aditif fitur aplikasi termasuk sapaan, master
+katalog, satuan invoice, catatan terenkripsi, email pelanggan/riwayat,
+dan Logo Usaha — lalu `traffic-gtg.sql` terpisah untuk dashboard
+traffic, file fitur yang lebih baru dari schema bila ada, dan
+**terakhir di antara SQL dokumen**
+`pelanggan-perusahaan-tempat.sql` bila versi RPC publik perlu
+memastikan perilaku perusahaan/tempat. Jangan menjalankan SQL dokumen
+lama sesudahnya.
 Daftar akun pemilik lalu jadikan admin:
 
 ```sql
@@ -1213,31 +1411,36 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     RPC `get_public_invoice` ikut membawa `unit` (perilaku
     perusahaan/tempat + tanda tangan dipertahankan). Idempoten,
     wajib sesudah `pelanggan-perusahaan-tempat.sql`; jangan
-    menjalankan ulang SQL dokumen lama sesudahnya. **Belum
-    dijalankan per 22 Desember 2026** — Diyan menjalankan sekali
-    di Supabase SQL Editor project gtg; sebelum itu simpan invoice
-    tetap jalan dengan peringatan satuan belum tersimpan permanen.
+    menjalankan ulang SQL dokumen lama sesudahnya. **Sudah
+    dijalankan Diyan 22 Desember 2026** dalam gabungan satuan item
+    invoice + Catatan Rahasia + Catatan Umum. Invoice lama yang
+    disimpan sebelum SQL dengan satuan selain `unit` perlu edit +
+    simpan ulang.
 23. `pelanggan-catatan-rahasia.sql` — tabel `client_secret_notes`
     Catatan Rahasia khusus admin (ciphertext saja, RLS tanpa
-    policy). Idempoten, tidak menyentuh RPC dokumen. **Belum
-    dijalankan per 22 Desember 2026**; aktivasi juga wajib isi
-    env `CLIENT_SECRET_NOTES_KEY` di Vercel + redeploy.
+    policy). Idempoten, tidak menyentuh RPC dokumen. **Sudah
+    dijalankan Diyan 22 Desember 2026** dalam gabungan satuan
+    invoice + catatan; `CLIENT_SECRET_NOTES_KEY` juga sudah dibuat.
+    Redeploy/uji nyata sesudah env belum terkonfirmasi.
 24. `pelanggan-catatan-umum.sql` — tabel `client_general_notes`
     Catatan Umum terenkripsi (ciphertext saja, RLS tanpa policy,
     API server cek hak akses pelanggan). Idempoten, tidak
     menyentuh RPC dokumen, kunci env yang sama dengan nomor 23.
-    **Belum dijalankan per 22 Desember 2026**.
+    **Sudah dijalankan Diyan 22 Desember 2026** dalam gabungan yang
+    sama.
 25. `pelanggan-email.sql` — kolom `clients.email` (opsional,
     tujuan kirim dokumen) + tabel `document_email_sends`
     riwayat kirim email (RLS tanpa policy, hanya API server).
     Idempoten, tidak menyentuh RPC dokumen. Aktivasi kirim email
     juga wajib isi env `SMTP_*` + `EMAIL_FROM` di Vercel +
-    redeploy (Bab 10.8). **Belum dijalankan per 22 Desember
-    2026**.
+    redeploy (Bab 10.8). **Sudah dijalankan Diyan 22 Desember
+    2026** dalam gabungan email + logo. Env SMTP belum
+    terkonfirmasi lengkap.
 26. `logo-pengaturan.sql` — memastikan kunci
     `app_settings.logo_image` untuk Logo Usaha di Pengaturan.
-    Idempoten, tidak menimpa RPC publik. Aplikasi memakai logo
-    bawaan sebelum SQL/nilai logo ada; jangan jalankan ulang
+    Idempoten, tidak menimpa RPC publik. **Sudah dijalankan Diyan
+    22 Desember 2026** dalam gabungan email + logo. Aplikasi memakai
+    logo bawaan sebelum nilai logo ada; jangan jalankan ulang
     `logo-upload.sql` lama sesudah SQL dokumen terbaru.
 
 ### 19.3 Aturan SQL baru
@@ -1318,6 +1521,32 @@ yang benar-benar diuji; jangan mengklaim yang belum.
 - [ ] Desktop: papan pekerjaan drag antar-kolom, tabel tidak pecah.
 - [ ] Buka aplikasi dua kali di HP: kedua lebih instan, data segar.
 
+**Fitur 22 Desember 2026**
+- [ ] Pelanggan: pilih Sapaan Bapak/Ibu/Kak/Bapak/Ibu, simpan, buka
+      lagi; template WA memakai salam waktu + sapaan + nama + tempat.
+- [ ] Produk/Jasa: tambah kategori/satuan, rename, urutan,
+      aktif/nonaktif; hapus yang masih dipakai ditolak; teknisi
+      hanya membaca master.
+- [ ] Invoice: pilih produk/jasa, satuan mengikuti katalog; ubah
+      manual; simpan/buka lagi; tampil editor/publik/Print/Unduh.
+- [ ] Invoice manual dan dari RAB: tanggal terbit hari ini, jatuh
+      tempo +7 hari, dapat diubah manual.
+- [ ] Ketentuan pembayaran dan Pengaturan dasar: bank/nomor/atas
+      nama terisi, dapat diedit, tersimpan sesudah refresh.
+- [ ] Catatan Umum: simpan/buka lagi; teknisi berhak membaca,
+      teknisi penerima berbagi tidak dapat mengedit.
+- [ ] Catatan Rahasia: tambah akses, Salin Username/Password
+      terpisah, Lihat/Sembunyikan, terkunci sesudah simpan, Edit
+      meminta password admin, Hapus meminta password + `HAPUS`.
+- [ ] Email: env SMTP lengkap + redeploy; kirim RAB/Invoice/Tanda
+      Terima ke email sendiri; pengirim it@gtg.my.id, tidak spam,
+      logo/desain/PIN/tautan benar, riwayat tercatat.
+- [ ] Logo Usaha: unggah, pratinjau, simpan, refresh; cek aplikasi,
+      kop A/C, publik, Print/Unduh, email; hapus kembali bawaan.
+- [ ] Traffic: kunjungan HP gtg.my.id muncul online, ringkasan
+      browser/OS/IP/negara/layar dan daftar per sesi terisi, filter/
+      sortir bekerja, timestamp terus bergerak.
+
 **Bot**
 - [ ] Bot chat gtg.my.id: menu, harga, booking, cek status, pertanyaan
       bebas AI, Menu Utama selalu ada.
@@ -1345,6 +1574,13 @@ yang benar-benar diuji; jangan mengklaim yang belum.
 | Email konfirmasi mengarah domain salah | Supabase Authentication → URL Configuration Site URL + Redirect `https://it.gtg.my.id/**`. |
 | Supabase project pause | Buka dashboard Supabase → Resume; ping anti-pause 48 jam menjaga sesudahnya. Data tidak hilang saat pause. |
 | Stok tidak berkurang | Produk `track_stock` mati, atau trigger stok belum ada (schema belum lengkap). Cek saklar produk dulu. |
+| Sapaan/kategori/satuan tidak tersimpan | Di produksi SQL gabungan sapaan+produk+jasa sudah sukses 22 Des 2026; jangan rerun membabi buta. Periksa screenshot error, peran admin, dan apakah data lama memang belum diedit. |
+| Satuan invoice kembali `unit` | Invoice mungkin disimpan sebelum SQL satuan; edit + simpan ulang. Periksa item dipilih dari katalog dan dropdown Satuan sebelum simpan. |
+| Catatan Rahasia/Umum tidak bisa dibuka | SQL sudah jalan dan kunci sudah dibuat; periksa redeploy sesudah env, jangan ganti `CLIENT_SECRET_NOTES_KEY`. Kunci berubah membuat ciphertext lama tidak terbaca. |
+| Email tidak terkirim/pengirim salah | Env SMTP belum terkonfirmasi lengkap. Periksa nama env Bab 7, App Password, Send mail as it@gtg.my.id, redeploy, riwayat error, folder spam. Jangan kirim password ke chat. |
+| PIN email tidak ada tombol Copy code | Normal; deteksi Gmail otomatis dan tidak dijamin. PIN tetap besar terpisah untuk salin manual. |
+| Logo email/avatar Gmail berbeda | Logo isi email adalah CID dari Pengaturan/bawaan. Logo bulat daftar Gmail adalah avatar/BIMI pengirim dan tidak berubah hanya dengan Logo Usaha. |
+| Traffic kosong/membeku | Periksa tracker widget, respons API `no-store`, cache-buster, SQL traffic versi terbaru, dan event uji benar-benar tampil serta timestamp bergerak. HTTP 200 saja tidak cukup. |
 | Teknisi melihat data admin | RLS batas teknisi belum aktif: urutan SQL Bab 19 langkah 13–16; uji dengan akun teknisi asli, bukan hanya menu tersembunyi. |
 
 ---
@@ -1373,52 +1609,116 @@ yang benar-benar diuji; jangan mengklaim yang belum.
    saja) dan jangan menjalankan script setup VPS di VM Muse.
 10. Jangan mengklaim fitur live/teruji hanya dari build lulus atau
     HTTP 200; sebut persis yang sudah dan belum diverifikasi.
+11. Jangan deploy kemudahan Salin Pesan WhatsApp/Salin PIN lokal atau
+    membangun label jatuh tempo dari mockup tanpa keputusan baru
+    Diyan.
+12. Jangan mengganti `CLIENT_SECRET_NOTES_KEY` untuk "mencoba"; kunci
+    lama wajib dipertahankan selama catatan lama masih dibutuhkan.
+13. Jangan menjanjikan tombol Copy code Gmail, avatar/BIMI, atau
+    pengiriman email produksi sebelum uji nyata membuktikannya.
 
 ---
 
 ## 24. Status Terverifikasi vs Belum Terkonfirmasi
 
-Per 20 Desember 2026. "Terverifikasi" = ada bukti live/uji tercatat.
-"Belum" = kode dilaporkan selesai tetapi uji Diyan/perangkat asli
-belum tercatat; jangan klaim selesai penuh.
+Per **22 Desember 2026**. "Terverifikasi" berarti ada bukti live,
+build, bundle, SQL/env yang dinyatakan Diyan, atau uji tercatat.
+"Belum terkonfirmasi" berarti belum ada bukti uji nyata yang cukup;
+jangan mengklaim selesai penuh.
 
-**Terverifikasi / terbukti**
+### 24.1 Matriks status fitur terbaru
+
+| Fitur | Kode live | SQL produksi | Env/aktivasi | Uji nyata |
+|---|---|---|---|---|
+| Nama pelanggan + perusahaan/tempat | Live 19 Des 2026, commit `0c04d515` | Sudah dijalankan Diyan 19 Des 2026 | Tidak ada env baru | Simpan ber-perusahaan, screenshot, tanda tangan/publik/print belum terkonfirmasi |
+| Traffic real-time + ringkasan browser/OS/IP/negara/layar | Live 20 Des 2026 | SQL awal/ringkasan pernah disiapkan; rerun versi per pengunjung belum dinyatakan | `TRAFFIC_HASH_SALT` opsional | Diyan berkata tampilan "sudah sip"; daftar per sesi terisi dari HP belum terkonfirmasi |
+| Template WhatsApp salam waktu + sapaan | Live 22 Des 2026, commit `02ea53b` | SQL sapaan sukses dalam gabungan sapaan+produk+jasa | Tidak ada env baru | Simpan sapaan dan kirim WA nyata belum dinyatakan |
+| Kelola Kategori & Satuan Produk | Live 22 Des 2026, commit `68b7935` | SQL produk sukses dalam gabungan yang sama | Tidak ada env baru | Uji kelola nyata belum dinyatakan |
+| Kelola Kategori & Satuan Jasa | Live 22 Des 2026, commit `df65129` | SQL jasa sukses dalam gabungan yang sama | Tidak ada env baru | Uji kelola nyata belum dinyatakan |
+| Satuan item Invoice | Live 22 Des 2026, commit `90d3c48` | SQL sukses dalam gabungan satuan invoice+catatan | Tidak ada env baru | Invoice lama satuan non-`unit` perlu edit+simpan ulang; uji nyata belum dinyatakan |
+| Catatan Rahasia + Catatan Umum | Live 22 Des 2026, commit `e1e618e` | Kedua SQL sukses dalam gabungan satuan invoice+catatan | `CLIENT_SECRET_NOTES_KEY` sudah dibuat | Redeploy sesudah env dan uji simpan/salin/edit reauth belum terkonfirmasi |
+| Ketentuan pembayaran invoice/RAB | Live 22 Des 2026, commit `273283f` | Tidak ada SQL baru | Rekening dari Pengaturan | Tampil pada screenshot invoice Diyan; uji print menyeluruh belum dinyatakan |
+| Pengaturan dasar/pembayaran dapat diedit | Live 22 Des 2026, commit `cab1bf7` | Tidak ada SQL baru | Tidak ada env baru | Refresh/edit/simpan oleh Diyan belum dinyatakan |
+| Jatuh tempo invoice dari RAB = manual +7 hari | Live 22 Des 2026, commit `a51c637` | Tidak ada SQL baru | Tidak ada env baru | Invoice berikutnya dari RAB perlu dicek Diyan |
+| Kirim dokumen via email | Live 22 Des 2026, commit `05aa4b0` | SQL email+riwayat sukses dalam gabungan email+logo | Env SMTP belum terkonfirmasi lengkap | Pengiriman produksi, pengirim, spam, riwayat belum terkonfirmasi |
+| Desain email + logo CID + PIN polos | Live 22 Des 2026, commit `a451aca` | Tidak ada SQL baru | Mengikuti SMTP | PIN belum terdeteksi Gmail pada uji Diyan; desain/logo email nyata mengikuti uji SMTP |
+| Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
+| Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
+| Label lewat jatuh tempo/RAB masa berlaku habis | **Mockup saja, belum dibangun** | Tidak perlu SQL menurut mockup | Tidak ada env | Diyan memilih cukup penjelasan dulu |
+
+### 24.2 Riwayat perubahan penting 19–22 Desember 2026
+
+- **19 Desember 2026:** nama pelanggan dan perusahaan/tempat live;
+  SQL dijalankan Diyan. Data lama tidak berubah otomatis.
+- **20 Desember 2026:** dashboard Traffic live, lalu ringkasan
+  browser/OS/IP/negara/layar dan daftar per pengunjung/sesi dengan
+  filter/sortir. Perbaikan cache/no-store membuat data real-time
+  bergerak. Diyan berkata "ok sudah sip".
+- **22 Desember 2026:** template WhatsApp dirapikan dengan salam
+  waktu WITA, sapaan tersimpan, nama + perusahaan/tempat, invoice
+  tanpa status pembayaran, tanda tangan tanpa gelar.
+- **22 Desember 2026:** master kategori/satuan Produk dan Jasa live;
+  SQL gabungan sapaan+produk+jasa dijalankan sukses.
+- **22 Desember 2026:** satuan item Invoice mengikuti katalog dan
+  dapat diubah manual; SQL gabungan satuan invoice+catatan sukses.
+- **22 Desember 2026:** Catatan Rahasia dan Catatan Umum live;
+  `CLIENT_SECRET_NOTES_KEY` sudah dibuat Diyan.
+- **22 Desember 2026:** ketentuan pembayaran dirapikan dan
+  Pengaturan pembayaran lama dibuat ter-prefill/dapat diedit.
+- **22 Desember 2026:** jatuh tempo invoice dari RAB disamakan
+  dengan invoice manual, tanggal terbit hari konversi +7 hari.
+- **22 Desember 2026:** kirim dokumen via email, desain email
+  navy-teal, logo inline CID, PIN polos untuk deteksi Gmail, dan
+  Logo Usaha di Pengaturan live; SQL gabungan email+logo sukses.
+  Env SMTP dan uji kirim produksi belum terkonfirmasi.
+- **Belum deploy/dibangun:** Salin Pesan WhatsApp/Salin PIN lokal;
+  label jatuh tempo masih mockup atas pilihan Diyan.
+
+### 24.3 Terverifikasi / terbukti
+
 - it.gtg.my.id aktif; invoice mulai INV/00091; push GitHub akun
   `gtgcomputer` bekerja; deploy Vercel otomatis.
-- Nama pelanggan + perusahaan/tempat live 19 Des 2026 (commit
-  `0c04d515`, halaman Pelanggan/RAB/Invoice/Tanda Terima HTTP 200,
-  bundle memuat label baru); SQL-nya dinyatakan sudah dijalankan Diyan
-  19 Des 2026.
+- Halaman/bundle fitur live pada matriks 24.1 sudah diverifikasi
+  sesudah deploy masing-masing; HTTP 200 tidak dipakai sendirian
+  untuk mengklaim uji pengguna.
 - Print dokumen diperbaiki live 18 Des 2026 dan teruji Chromium
   (1 A4 pas tengah, multi-halaman utuh, A5 tepat).
 - Bot Telegram pelanggan aktif teruji Diyan 14 Des 2026; bot chat
   aturan/menu + AI `openrouter/free` live di gtg.my.id.
-- Backup terenkripsi PC → repo private terbukti 14 Des 2026.
-- Ping anti-pause gabungan sukses 19 Des 2026 (HTTP 200 keduanya).
+- Backup terenkripsi PC → repo private terbukti 14 Des 2026 dan
+  file backup 21 Des 2026 tercatat masuk.
+- Ping anti-pause gabungan sukses 19 dan 21 Des 2026
+  (HTTP 200 GTG COMPUTER dan English Mastery).
 - Kontak dokumen `WA: nomor` tanpa ikon terverifikasi di bundle live.
 - Anon ditolak membaca tabel `clients` langsung (401).
 
-**Belum terkonfirmasi uji manual**
-- Simpan pelanggan ber-perusahaan sesudah SQL + screenshot form/daftar
-  HP/desktop; edit data lama villa; RAB tanda tangan PIN lalu
-  publik/Print/Unduh; dokumen bertanda tangan tidak berubah saat
-  perusahaan diubah. (Data lama tidak berubah otomatis itu normal.)
-- Print RAB asli oleh Diyan sesudah perbaikan tengah halaman.
-- Uji klik/visual: papan pekerjaan model tampilan, upload bukti
-  pembayaran, token lama `/nota`, cache/APK versi baru, form HP.
-- SQL/uji: berbagi pelanggan + akun teknisi asli, logo di tautan
-  publik, riwayat status tanda terima, aktivasi PIN + WA end-to-end.
-- Ganti webhook secret Telegram yang pernah tampil di chat + webhook
-  ulang.
-- Supabase Site URL/Redirect it.gtg.my.id pemasangan terakhir.
-- Dashboard Traffic: live 20 Desember 2026 (Bab 10.14); Diyan
-  mengonfirmasi tampilannya "sudah sip" malam itu. Re-run SQL
-  traffic versi per-pengunjung tidak dinyatakan eksplisit oleh
-  Diyan, jadi jangan klaim daftar per sesi terbukti terisi dari
-  HP sebelum ada screenshot/uji nyata.
-- Paket persona Bot AI 12 pertanyaan: menunggu pilihan Diyan.
+### 24.4 Belum terkonfirmasi uji manual
 
----
+- Simpan pelanggan ber-perusahaan + sapaan, screenshot HP/desktop,
+  edit data lama villa, RAB tanda tangan PIN lalu publik/Print/Unduh,
+  dokumen bertanda tangan tidak berubah saat perusahaan diubah.
+- Kirim WhatsApp template baru dan kelola kategori/satuan nyata.
+- Edit+simpan ulang invoice lama bersatuan non-`unit`.
+- Catatan Umum/Rahasia: redeploy sesudah env, simpan/baca, salin
+  username/password terpisah, edit reauth, hapus `HAPUS`.
+- Pengaturan dasar sesudah live: refresh, edit pembayaran, simpan,
+  refresh lagi.
+- Email: env SMTP lengkap, redeploy, kirim tiga jenis dokumen ke
+  email sendiri, pengirim it@gtg.my.id, spam, logo/desain/PIN,
+  riwayat kirim.
+- Logo Usaha: unggah/simpan/hapus dan cek aplikasi, kop A/C,
+  publik, Print/Unduh, email.
+- Traffic: rerun SQL per pengunjung dan screenshot daftar sesi
+  terisi dari kunjungan HP.
+- Print RAB asli oleh Diyan sesudah perbaikan tengah halaman.
+- Uji klik/visual papan pekerjaan, upload bukti pembayaran, token
+  lama `/nota`, cache/APK versi baru, form HP.
+- SQL/uji berbagi pelanggan + akun teknisi asli, logo tautan publik,
+  riwayat status tanda terima, aktivasi PIN + WA end-to-end.
+- Ganti webhook secret Telegram yang pernah tampil di chat + webhook
+  ulang; Supabase Site URL/Redirect pemasangan terakhir.
+- Paket persona Bot AI 12 pertanyaan menunggu pilihan Diyan.
+
 
 ## 25. Glosarium
 
@@ -1438,6 +1738,15 @@ belum tercatat; jangan klaim selesai penuh.
 | Anti-pause | Ping berkala agar project Supabase gratis tidak tidur. |
 | created_by | Kolom pemilik data; dasar batas teknisi. |
 | Dibekukan | Nilai disalin saat tanda tangan dan tidak mengikuti perubahan data sesudahnya. |
+| Sapaan | Gelar komunikasi pelanggan: Bapak, Ibu, Kak, atau Bapak/Ibu; bukan bagian tanda tangan. |
+| Master katalog | Daftar kategori/satuan Produk atau Jasa yang dikelola admin. |
+| Ciphertext | Hasil enkripsi yang disimpan database; tidak dapat dibaca tanpa kunci server. |
+| AAD | Data tambahan yang diautentikasi dalam AES-GCM untuk mengikat ciphertext ke konteksnya. |
+| SMTP | Protokol pengiriman email dari server aplikasi ke penyedia email. |
+| App Password | Kata sandi khusus aplikasi dari Google; bukan password utama Gmail. |
+| CID | Content-ID lampiran inline, misalnya logo di badan email. |
+| BIMI | Standar logo pengirim domain di daftar email; berbeda dari logo isi email dan dapat memerlukan sertifikat berbayar. |
+| Fail-safe | Fitur tetap aman/jalan terbatas sebelum SQL/env aktivasi lengkap. |
 
 ---
 
@@ -1470,6 +1779,10 @@ ATURAN KERJA:
 - SQL baru harus idempoten + aditif dan mempertahankan perilaku
   pelanggan-perusahaan-tempat.sql (sudah dijalankan 19 Des 2026;
   jangan suruh rerun, jangan jalankan SQL dokumen lama sesudahnya).
+- Status 22 Des 2026: SQL sapaan/produk/jasa, satuan invoice+catatan,
+  dan email+logo sudah sukses; CLIENT_SECRET_NOTES_KEY sudah dibuat;
+  env SMTP belum terkonfirmasi; Salin WA/PIN lokal belum deploy;
+  label jatuh tempo mockup belum dibangun.
 - Aplikasi harus tetap jalan sebelum SQL baru dijalankan Diyan.
 - Kode terstruktur terbaca manusia, komentar Bahasa Indonesia.
 - Jangan commit/push/deploy tanpa persetujuan Diyan.
