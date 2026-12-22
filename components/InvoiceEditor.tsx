@@ -6,7 +6,7 @@ import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui
 import { ClientPicker } from "./ClientPicker";
 import { InvoicePreview } from "./InvoicePreview";
 import { useStore } from "../lib/store";
-import { PAYMENT_METHODS, type DocumentSignature, type Service } from "../lib/types";
+import { DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_UNITS, PAYMENT_METHODS, type DocumentSignature, type Service } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
 import { clientCompanyName } from "../lib/client";
 
@@ -16,6 +16,8 @@ export interface InvoiceDraftItem {
   detail: string | null;
   warranty: string | null;
   qty: number;
+  /** Satuan item: mengikuti katalog Produk/Jasa, bisa diubah manual. */
+  unit: string;
   unit_price: number;
 }
 
@@ -44,8 +46,7 @@ export interface InvoiceEditorInitial {
 /** Item invoice dari katalog jasa: nama + deskripsi (detail kecil di invoice) + harga. */
 export function serviceDraft(s: Service): InvoiceDraftItem {
   const split = splitWarranty(s.description, s.warranty);
-  const parts = [split.detail, s.unit && s.unit !== "paket" ? `Harga per ${s.unit}` : null].filter(Boolean);
-  return { product_id: null, description: s.name, detail: parts.length ? parts.join(" · ") : null, warranty: split.warranty, qty: 1, unit_price: s.price };
+  return { product_id: null, description: s.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (s.unit || "").trim() || "paket", unit_price: s.price };
 }
 
 export function InvoiceEditor({
@@ -92,6 +93,20 @@ export function InvoiceEditor({
   const itemsTotal = items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0);
   const total = Math.max(itemsTotal - discount, 0);
   const client = db.clients.find((c) => c.id === clientId);
+  // Pilihan satuan item: gabungan master satuan Produk + Jasa yang
+  // aktif (tanpa duplikat beda huruf besar/kecil). Master belum ada
+  // (SQL master belum dijalankan) -> daftar bawaan seed.
+  const unitOptions = (() => {
+    const fromMaster = [...(db.productUnits || []), ...(db.serviceUnits || [])]
+      .filter((u) => u.is_active).map((u) => u.name.trim()).filter(Boolean);
+    const source = fromMaster.length ? fromMaster : [...DEFAULT_PRODUCT_UNITS, ...DEFAULT_SERVICE_UNITS];
+    const seen = new Set<string>(); const out: string[] = [];
+    for (const name of source) {
+      const key = name.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); out.push(name); }
+    }
+    return out;
+  })();
   const isEdit = mode === "edit";
   const previewPaid = isEdit ? paidAmount : Math.min(initialPayment, total);
   const overpaid = isEdit ? Math.max(paidAmount - total, 0) : 0;
@@ -101,7 +116,7 @@ export function InvoiceEditor({
     const p = db.products.find((x) => x.id === productId);
     if (!p) return;
     const split = splitWarranty(p.description, p.warranty);
-    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: split.detail, warranty: split.warranty, qty: 1, unit_price: p.sell_price }]);
+    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (p.unit || "").trim() || "unit", unit_price: p.sell_price }]);
   }
   function addService(serviceId: string) {
     const s = db.services.find((x) => x.id === serviceId);
@@ -158,7 +173,7 @@ export function InvoiceEditor({
                 <select value="" onChange={(e) => { addProduct(e.target.value); e.target.value = ""; }} className={inputCls} aria-label="Tambah dari produk">
                   <option value="">— Pilih produk —</option>
                   {db.products.filter((p) => p.is_active).map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} · {formatRp(p.sell_price)}{p.track_stock ? ` · stok ${p.stock}` : ""}</option>
+                    <option key={p.id} value={p.id}>{p.name} · {formatRp(p.sell_price)}/{p.unit}{p.track_stock ? ` · stok ${p.stock}` : ""}</option>
                   ))}
                 </select>
               </label>
@@ -192,9 +207,19 @@ export function InvoiceEditor({
                     onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, warranty: e.target.value || null } : x))}
                     className={`${inputCls} mt-1`} placeholder="cth. Garansi pengerjaan 7 hari — kosong = tidak bergaransi" />
                 </label>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1.15fr)_minmax(0,1.15fr)]">
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,0.65fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Qty
                     <input inputMode="decimal" value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, qty: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Satuan
+                    <select value={item.unit || "unit"} aria-label="Satuan item"
+                      onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit: e.target.value } : x))}
+                      className={`${inputCls} mt-1`}>
+                      {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
+                      {item.unit && !unitOptions.some((u) => u.toLowerCase() === item.unit.toLowerCase()) && (
+                        <option value={item.unit}>{item.unit} (lama/nonaktif)</option>
+                      )}
+                    </select>
                   </label>
                   <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga (Rp)
                     <input inputMode="numeric" value={item.unit_price} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit_price: parseNum(e.target.value) } : x))} className={`${inputCls} mt-1`} />
@@ -210,7 +235,7 @@ export function InvoiceEditor({
               <option value="Garansi distributor 1 tahun" />
               <option value="Garansi toko 30 hari" />
             </datalist>
-            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, warranty: null, qty: 1, unit_price: 0 }])}>
+            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, warranty: null, qty: 1, unit: "unit", unit_price: 0 }])}>
               <Plus className="h-4 w-4" /> Item Manual
             </Btn>
 

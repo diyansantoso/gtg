@@ -325,7 +325,7 @@ bebas diarahkan ke WhatsApp.
 | `work_records` | Catatan pekerjaan: work_date, client_id, job_type, description, device, status, service_fee, parts_cost, total, payment_method, started_at, completed_at, `created_by`. |
 | `schedules` | Jadwal kunjungan/pekerjaan, status terjadwal/selesai/batal, `created_by`. |
 | `invoices` | Invoice: no, client_id, work_record_id, issue_date, due_date, discount, status, share_token, share_enabled, kolom tanda tangan + PIN, `created_by`. |
-| `invoice_items` | Item invoice: description, detail, warranty, qty, unit_price, subtotal, product_id. Nama+harga tersimpan sebagai teks agar hapus produk tidak merusak invoice lama. |
+| `invoice_items` | Item invoice: description, detail, warranty, qty, unit (satuan, bawaan `unit`, SQL `invoice-item-satuan.sql`), unit_price, subtotal, product_id. Nama+harga+satuan tersimpan sebagai teks agar hapus produk/jasa tidak merusak invoice lama. |
 | `payments` | Pembayaran invoice (DP/pelunasan), proof_path/proof_name bukti di Storage. |
 | `rabs` / `rab_items` | RAB dan itemnya (kelompok perangkat/jasa/lain, garansi per item, kolom tanda tangan + PIN). |
 | `receipts` | Tanda terima: barang, accessories, condition, complaint, purpose, estimated_done, photo_data, status, status_history (jsonb), estimate_history (jsonb), kolom tanda tangan + PIN. |
@@ -472,6 +472,16 @@ lanjut Buat Invoice.
 - Item dari katalog Produk/Jasa ("Tambah dari Produk") atau ketik
   bebas; detail + garansi per item (kosong = tidak ada garansi
   tertulis); diskon; total; terbilang; jatuh tempo; catatan kaki.
+- **Satuan per item** (kolom Satuan di dokumen, sama seperti RAB):
+  memilih Produk/Jasa dari katalog otomatis mengisi satuan item dari
+  satuan katalog itu; tetap bisa diubah manual lewat dropdown
+  gabungan master satuan Produk + Jasa yang aktif (nilai lama yang
+  sudah nonaktif tampil bertanda "(lama/nonaktif)"); item manual
+  bawaan `unit`; item lama tetap `unit`. Konversi RAB → Invoice ikut
+  membawa satuan item RAB. Tersimpan permanen sesudah SQL
+  `supabase/invoice-item-satuan.sql` dijalankan; sebelum itu simpan
+  invoice tetap jalan, satuan tampil di editor/pratinjau sesi itu,
+  dan muncul peringatan untuk menjalankan SQL lalu simpan ulang.
 - Status dihitung dari pembayaran: Belum Lunas / DP / Lunas / Batal.
   Lunas: stempel **LUNAS** hijau diagonal di blok total (layar, publik,
   Print/PDF). Belum lunas: **tanpa** label "Belum Lunas" di dokumen.
@@ -1027,25 +1037,29 @@ Urutan logis bila harus menjalankan dari awal per fitur:
 19. `produk-kategori-satuan.sql` — master kategori & satuan produk
     yang dikelola admin (tambah/edit/hapus/urutan/aktif-nonaktif).
     Idempoten, tidak menyentuh RPC dokumen, aman dijalankan sesudah
-    `pelanggan-perusahaan-tempat.sql`. **Belum dijalankan per
-    22 Desember 2026** — Diyan menjalankan sekali di Supabase SQL
-    Editor project gtg; sebelum itu form produk memakai daftar
-    bawaan lama.
+    `pelanggan-perusahaan-tempat.sql`. **Sudah dijalankan Diyan 22 Desember 2026** (file gabungan
+    sapaan + produk + jasa, sukses).
 20. `jasa-kategori-satuan.sql` — master kategori & satuan jasa
     yang dikelola admin (tambah/edit/hapus/urutan/aktif-nonaktif).
     Idempoten, tidak menyentuh RPC dokumen, aman dijalankan sesudah
     `pelanggan-perusahaan-tempat.sql`, boleh sebelum/sesudah
-    `produk-kategori-satuan.sql`. **Belum dijalankan per
-    22 Desember 2026** — Diyan menjalankan sekali di Supabase SQL
-    Editor project gtg; sebelum itu form jasa memakai daftar
-    bawaan lama.
+    `produk-kategori-satuan.sql`. **Sudah dijalankan Diyan 22 Desember 2026** (file gabungan
+    sapaan + produk + jasa, sukses).
 21. `pelanggan-sapaan.sql` — kolom `clients.salutation`
     (Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu) untuk sapaan
     WhatsApp. Idempoten, tidak menyentuh RPC dokumen, aman
     dijalankan sesudah `pelanggan-perusahaan-tempat.sql`.
-    **Belum dijalankan per 22 Desember 2026** — Diyan menjalankan
-    sekali di Supabase SQL Editor project gtg; sebelum itu
-    aplikasi memakai bawaan Bapak/Ibu.
+    **Sudah dijalankan Diyan 22 Desember 2026** (file gabungan
+    sapaan + produk + jasa, sukses).
+22. `invoice-item-satuan.sql` — kolom `invoice_items.unit`
+    (satuan per item invoice mengikuti katalog Produk/Jasa) +
+    RPC `get_public_invoice` ikut membawa `unit` (perilaku
+    perusahaan/tempat + tanda tangan dipertahankan). Idempoten,
+    wajib sesudah `pelanggan-perusahaan-tempat.sql`; jangan
+    menjalankan ulang SQL dokumen lama sesudahnya. **Belum
+    dijalankan per 22 Desember 2026** — Diyan menjalankan sekali
+    di Supabase SQL Editor project gtg; sebelum itu simpan invoice
+    tetap jalan dengan peringatan satuan belum tersimpan permanen.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah

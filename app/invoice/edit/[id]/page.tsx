@@ -62,7 +62,7 @@ export default function NotaEditPage() {
           notes: inv.notes || "",
           items: sum.items.map((i) => ({
             product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty ?? null,
-            qty: i.qty, unit_price: i.unit_price,
+            qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
           })),
           signature: inv.signed_at ? { name: inv.signed_name || "", companyName: inv.signed_company_name ?? null, at: inv.signed_at, data: inv.signature_data || "" } : null,
         }}
@@ -72,7 +72,7 @@ export default function NotaEditPage() {
         previewNote="Isi tautan publik mengikuti invoice terbaru setelah disimpan."
         onSubmit={async (values) => {
           const res = await updateInvoice(inv.id, values);
-          if (res.ok) router.push(`/invoice/detail/${inv.id}?edited=1`);
+          if (res.ok) { if (res.warning) alert(res.warning); router.push(`/invoice/detail/${inv.id}?edited=1`); }
           return res;
         }}
       />

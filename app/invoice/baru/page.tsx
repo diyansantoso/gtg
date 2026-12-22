@@ -19,8 +19,8 @@ function NotaBaruInner() {
     if (workId) {
       const w = db.work.find((x) => x.id === workId);
       if (!w) return null;
-      const items: InvoiceDraftItem[] = [{ product_id: null, description: w.description, detail: w.device, warranty: null, qty: 1, unit_price: w.service_fee }];
-      if (w.parts_cost > 0) items.push({ product_id: null, description: "Sparepart / bahan", detail: null, warranty: null, qty: 1, unit_price: w.parts_cost });
+      const items: InvoiceDraftItem[] = [{ product_id: null, description: w.description, detail: w.device, warranty: null, qty: 1, unit: "paket", unit_price: w.service_fee }];
+      if (w.parts_cost > 0) items.push({ product_id: null, description: "Sparepart / bahan", detail: null, warranty: null, qty: 1, unit: "paket", unit_price: w.parts_cost });
       return { clientId: w.client_id || "", items };
     }
     if (serviceId) {
@@ -46,7 +46,7 @@ function NotaBaruInner() {
         previewNote="Nomor invoice final ditentukan saat disimpan."
         onSubmit={async (values) => {
           const res = await createInvoice({ ...values, work_record_id: workId });
-          if (res.ok && res.id) router.push(`/invoice/detail/${res.id}`);
+          if (res.ok && res.id) { if (res.warning) alert(res.warning); router.push(`/invoice/detail/${res.id}`); }
           return res;
         }}
       />

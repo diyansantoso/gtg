@@ -86,10 +86,10 @@ export function seedDB(): DB {
     { id: "inv-92", no: 92, client_id: "c-budi", work_record_id: "w1", issue_date: t, due_date: addDaysISO(t, 7), discount: 0, status: "belum_lunas", share_token: "demo92token000000000000000000000000", share_enabled: true, sign_pin: "111222", notes: null, created_by: "demo-admin", created_at: now },
   ];
   const items: InvoiceItem[] = [
-    { id: "i1", invoice_id: "inv-90", product_id: null, description: "Service printhead Epson L14150", detail: "Deep cleaning + kalibrasi hasil cetak", qty: 1, unit_price: 512820, subtotal: 512820 },
-    { id: "i2", invoice_id: "inv-91", product_id: "p-ssd256", description: "SSD 256GB SATA", detail: "SSD SATA 2.5 inci 256GB.", warranty: "Garansi distributor 1 tahun", qty: 1, unit_price: 450000, subtotal: 450000 },
-    { id: "i3", invoice_id: "inv-91", product_id: null, description: "Jasa pasang SSD + migrasi data", detail: null, qty: 1, unit_price: 100000, subtotal: 100000 },
-    { id: "i4", invoice_id: "inv-92", product_id: null, description: "Instal Ulang Standar", detail: "Windows + Office + aplikasi harian", qty: 1, unit_price: 100000, subtotal: 100000 },
+    { id: "i1", invoice_id: "inv-90", product_id: null, description: "Service printhead Epson L14150", detail: "Deep cleaning + kalibrasi hasil cetak", qty: 1, unit: "paket", unit_price: 512820, subtotal: 512820 },
+    { id: "i2", invoice_id: "inv-91", product_id: "p-ssd256", description: "SSD 256GB SATA", detail: "SSD SATA 2.5 inci 256GB.", warranty: "Garansi distributor 1 tahun", qty: 1, unit: "pcs", unit_price: 450000, subtotal: 450000 },
+    { id: "i3", invoice_id: "inv-91", product_id: null, description: "Jasa pasang SSD + migrasi data", detail: null, qty: 1, unit: "paket", unit_price: 100000, subtotal: 100000 },
+    { id: "i4", invoice_id: "inv-92", product_id: null, description: "Instal Ulang Standar", detail: "Windows + Office + aplikasi harian", qty: 1, unit: "paket", unit_price: 100000, subtotal: 100000 },
   ];
   const payments: Payment[] = [
     { id: "pay1", invoice_id: "inv-90", amount: 512820, method: "Transfer", paid_at: addDaysISO(t, -3), note: null, proof_path: null, proof_name: null, created_by: "demo-admin", created_at: now },

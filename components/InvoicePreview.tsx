@@ -16,7 +16,7 @@ export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
   notes: string | null; clientName: string;
   clientCompanyName?: string | null; clientAddress?: string | null; clientWhatsapp?: string | null;
-  items: Array<Pick<InvoiceItem, "description" | "detail" | "warranty" | "qty" | "unit_price" | "subtotal">>;
+  items: Array<Pick<InvoiceItem, "description" | "detail" | "warranty" | "qty" | "unit" | "unit_price" | "subtotal">>;
   total: number; paid: number; remaining: number;
   /** Tanda tangan elektronik pelanggan (terkunci setelah ditandatangani). */
   signature?: DocumentSignature | null;
@@ -143,7 +143,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                             {i.warranty && <span className="block text-[11px] italic leading-snug text-slate-600">Garansi: {i.warranty.replace(/^garansi\s*:?\s*/i, "")}</span>}
                           </td>
                           <td className="px-3 py-2.5 text-center">{i.qty}</td>
-                          <td className="px-3 py-2.5 text-center">unit</td>
+                          <td className="px-3 py-2.5 text-center">{(i.unit || "").trim() || "unit"}</td>
                           <td className="px-3 py-2.5 text-right">{formatRp(i.unit_price)}</td>
                           <td className="px-3 py-2.5 text-right font-semibold">{formatRp(i.subtotal)}</td>
                         </tr>

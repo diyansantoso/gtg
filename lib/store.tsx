@@ -98,7 +98,7 @@ const DB_KEY = "gtg-kerja-demo-db-v1";
 const USERS_KEY = "gtg-kerja-demo-users-v1";
 const SESSION_KEY = "gtg-kerja-demo-session-v1";
 
-type Result = { ok: boolean; error?: string };
+type Result = { ok: boolean; error?: string; /** Peringatan sesudah simpan berhasil (mis. satuan belum tersimpan permanen sebelum SQL). */ warning?: string };
 type WithId<T> = T & { id: string };
 
 interface Store {
@@ -157,13 +157,13 @@ interface Store {
   createInvoice: (input: {
     client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
-    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit_price: number }>;
+    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit?: string; unit_price: number }>;
     initialPayment: number; paymentMethod: string;
   }) => Promise<Result & { id?: string }>;
   updateInvoice: (invoiceId: string, input: {
     client_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
-    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit_price: number }>;
+    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit?: string; unit_price: number }>;
   }) => Promise<Result & { id?: string }>;
   addPayment: (invoiceId: string, amount: number, method: string, paidAt: string, note: string, proofFile?: File | null) => Promise<Result>;
   /** Lampirkan/ganti (file) atau hapus (null) bukti pembayaran. */
@@ -240,7 +240,7 @@ function loadDemoDB(): DB {
       merged.invoices = (merged.invoices || []).map(normalizeInvoice);
       merged.rabItems = Array.isArray(parsed.rabItems) ? parsed.rabItems.map(normalizeRabItem) : seed.rabItems;
       merged.receipts = Array.isArray(parsed.receipts) ? parsed.receipts.map(normalizeReceipt) : seed.receipts;
-      merged.items = (merged.items || []).map((i) => ({ ...i, warranty: i.warranty ?? null }));
+      merged.items = (merged.items || []).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit" }));
       merged.products = (merged.products || []).map((x) => ({ ...x, warranty: x.warranty ?? null }));
       merged.productCategories = Array.isArray(parsed.productCategories) ? parsed.productCategories : seed.productCategories;
       merged.productUnits = Array.isArray(parsed.productUnits) ? parsed.productUnits : seed.productUnits;
@@ -512,7 +512,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       serviceUnits: serviceUnits.error ? [] : normalizeCatalogMaster((serviceUnits.data || []) as ServiceUnit[]),
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map(normalizeInvoice),
-      items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
+      items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit", qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
       payments: ((payments.data || []) as Payment[]).map(normalizePayment),
       services: ((services.data || []) as Service[]).map(normalizeService),
       schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
@@ -902,23 +902,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await reload();
     return { ok: true };
   }
-  /** Insert item RAB/invoice dengan fallback kolom warranty belum ada. */
-  async function insertItems(table: string, rows: Array<Record<string, unknown>>): Promise<string | null> {
+  /** Insert item RAB/invoice dengan fallback kolom opsional belum ada:
+   *  - warranty (garansi per item): hanya dibuang bila semua kosong;
+   *    bila terisi, simpan ditolak dengan pesan SQL garansi agar
+   *    garansi tidak hilang diam-diam.
+   *  - unit (satuan item invoice): dibuang agar simpan tetap jalan
+   *    sebelum SQL invoice-item-satuan; unitStripped=true bila ada
+   *    satuan selain "unit" yang belum tersimpan permanen. */
+  async function insertItems(table: string, rows: Array<Record<string, unknown>>): Promise<{ error: string | null; unitStripped: boolean }> {
     const sb = getSupabase();
-    if (!sb) return "Supabase belum dikonfigurasi.";
-    if (rows.length === 0) return null;
-    const { error } = await sb.from(table).insert(rows);
-    if (!error) return null;
-    if (/warranty|column|schema cache|PGRST204|42703/i.test(error.message)) {
-      if (rows.some((r) => r.warranty)) {
-        return "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.";
+    if (!sb) return { error: "Supabase belum dikonfigurasi.", unitStripped: false };
+    if (rows.length === 0) return { error: null, unitStripped: false };
+    let current = rows;
+    let unitStripped = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { error } = await sb.from(table).insert(current);
+      if (!error) return { error: null, unitStripped };
+      if (!/warranty|unit|column|schema cache|PGRST204|42703/i.test(error.message)) {
+        return { error: error.message, unitStripped };
       }
-      const stripped = rows.map(({ warranty: _w, ...rest }) => rest);
-      const retry = await sb.from(table).insert(stripped);
-      return retry.error ? retry.error.message : null;
+      const hasWarranty = current.some((r) => "warranty" in r);
+      const hasUnit = table === "invoice_items" && current.some((r) => "unit" in r);
+      if (/warranty/i.test(error.message) && hasWarranty) {
+        if (current.some((r) => r.warranty)) {
+          return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped };
+        }
+        current = current.map(({ warranty: _w, ...rest }) => rest);
+        continue;
+      }
+      if (hasUnit) {
+        if (current.some((r) => typeof r.unit === "string" && r.unit.trim() && r.unit.trim().toLowerCase() !== "unit")) unitStripped = true;
+        current = current.map(({ unit: _u, ...rest }) => rest);
+        continue;
+      }
+      if (hasWarranty) {
+        if (current.some((r) => r.warranty)) {
+          return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped };
+        }
+        current = current.map(({ warranty: _w, ...rest }) => rest);
+        continue;
+      }
+      return { error: error.message, unitStripped };
     }
-    return error.message;
+    return { error: "Gagal menyimpan item. Muat ulang halaman lalu coba lagi.", unitStripped };
   }
+  const UNIT_SQL_WARNING = "Invoice tersimpan, tetapi satuan item selain \"unit\" belum tersimpan permanen karena kolom satuan belum ada di database. Jalankan SQL supabase/invoice-item-satuan.sql di Supabase SQL Editor, lalu edit dan simpan ulang invoice ini agar satuannya tercatat.";
   async function deleteRow(table: string, id: string, demoApply: (db: DB) => DB): Promise<Result> {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) { persistDemo(demoApply(dbRef.current)); return { ok: true }; }
@@ -1289,7 +1317,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         status, share_token: randomToken(), share_enabled: true, sign_pin: randomPin(), notes: input.notes,
         created_by: user?.id || null, created_at: new Date().toISOString(),
       };
-      const items: InvoiceItem[] = input.items.map((i) => ({ id: uid(), invoice_id: inv.id, ...i, subtotal: Math.round(i.qty * i.unit_price) }));
+      const items: InvoiceItem[] = input.items.map((i) => ({ id: uid(), invoice_id: inv.id, ...i, unit: (i.unit || "").trim() || "unit", subtotal: Math.round(i.qty * i.unit_price) }));
       const payments: Payment[] = paid > 0 ? [{ id: uid(), invoice_id: inv.id, amount: paid, method: input.paymentMethod, paid_at: input.issue_date, note: paid >= total ? "Lunas" : "DP", proof_path: null, proof_name: null, created_by: user?.id || null, created_at: new Date().toISOString() }] : [];
       const products = d.products.map((p) => {
         if (!p.track_stock) return p;
@@ -1306,12 +1334,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       due_date: input.due_date, discount: input.discount, status, notes: input.notes, created_by: user?.id || null,
     }).select().single();
     if (error || !inv) return { ok: false, error: error?.message || "Gagal membuat invoice." };
-    const itemError = await insertItems("invoice_items",
-      input.items.map((i) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit_price: i.unit_price }))
+    const itemRes = await insertItems("invoice_items",
+      input.items.map((i) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price }))
     );
-    if (itemError) {
+    if (itemRes.error) {
       await sb.from("invoices").delete().eq("id", inv.id);
-      return { ok: false, error: itemError };
+      return { ok: false, error: itemRes.error };
     }
     if (paid > 0) {
       const { error: payError } = await sb.from("payments").insert({
@@ -1321,7 +1349,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (payError) return { ok: false, error: `Invoice terbuat, tetapi pembayaran awal gagal: ${payError.message}` };
     }
     await reload();
-    return { ok: true, id: inv.id as string };
+    return { ok: true, id: inv.id as string, ...(itemRes.unitStripped ? { warning: UNIT_SQL_WARNING } : {}) };
   };
 
   const updateInvoice: Store["updateInvoice"] = async (invoiceId, input) => {
@@ -1363,7 +1391,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return delta ? { ...p, stock: p.stock + delta } : p;
       });
       const items: InvoiceItem[] = input.items.map((i) => ({
-        id: uid(), invoice_id: invoiceId, ...i, subtotal: Math.round(i.qty * i.unit_price),
+        id: uid(), invoice_id: invoiceId, ...i, unit: (i.unit || "").trim() || "unit", subtotal: Math.round(i.qty * i.unit_price),
       }));
       persistDemo({
         ...d0,
@@ -1383,28 +1411,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // berubah / produk diganti / item dihapus semuanya menyesuaikan stok.
     const oldPayload = oldItems.map((i) => ({
       id: i.id, invoice_id: invoiceId, product_id: i.product_id, description: i.description,
-      detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit_price: i.unit_price,
+      detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
       ...(i.created_at ? { created_at: i.created_at } : {}),
     }));
     const rollbackItems = async (): Promise<string | null> => {
       const { error: delError } = await sb.from("invoice_items").delete().eq("invoice_id", invoiceId);
       if (delError) return delError.message;
       if (oldPayload.length) {
-        const insError = await insertItems("invoice_items", oldPayload);
-        if (insError) return insError;
+        const insRes = await insertItems("invoice_items", oldPayload);
+        if (insRes.error) return insRes.error;
       }
       return null;
     };
 
     const { error: deleteError } = await sb.from("invoice_items").delete().eq("invoice_id", invoiceId);
     if (deleteError) return { ok: false, error: deleteError.message };
-    const insertErrorMsg = await insertItems("invoice_items",
+    const insertRes = await insertItems("invoice_items",
       input.items.map((i) => ({
         invoice_id: invoiceId, product_id: i.product_id, description: i.description,
-        detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit_price: i.unit_price,
+        detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
       }))
     );
-    const insertError = insertErrorMsg ? { message: insertErrorMsg } : null;
+    const insertError = insertRes.error ? { message: insertRes.error } : null;
     if (insertError) {
       const rollbackError = await rollbackItems();
       await reload();
@@ -1427,7 +1455,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
     }
     await reload();
-    return { ok: true, id: invoiceId };
+    return { ok: true, id: invoiceId, ...(insertRes.unitStripped ? { warning: UNIT_SQL_WARNING } : {}) };
   };
 
   async function syncInvoiceStatus(invoiceId: string, d: DB): Promise<void> {
@@ -1855,10 +1883,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const oldItems = dbRef.current.rabItems.filter((i) => i.rab_id === rabId);
     const { error: delError } = await sb.from("rab_items").delete().eq("rab_id", rabId);
     if (delError) return { ok: false, error: rabTableError(delError.message) };
-    const insError = await insertItems("rab_items",
+    const insRes = await insertItems("rab_items",
       items.map((i) => ({ rab_id: rabId, ...i, warranty: i.warranty || null }))
     );
-    if (insError) {
+    if (insRes.error) {
       // Pulihkan item lama agar RAB tidak kosong.
       if (oldItems.length) {
         await insertItems("rab_items", oldItems.map((i) => ({
@@ -1868,7 +1896,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })));
       }
       await reload();
-      return { ok: false, error: rabTableError(insError) };
+      return { ok: false, error: rabTableError(insRes.error) };
     }
     await reload();
     if (existing) notifyTelegram("rab", existing.share_token);
@@ -1933,9 +1961,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       notes: `Dari RAB ${rab.title}`,
       items: items.map((i) => ({
         product_id: i.product_id, description: i.description,
-        detail: [i.detail, i.unit !== "unit" ? `${i.volume} ${i.unit}` : null].filter(Boolean).join(" · ") || null,
+        detail: i.detail,
         warranty: i.warranty || null,
-        qty: i.volume, unit_price: i.unit_price,
+        qty: i.volume, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
       })),
       initialPayment: 0, paymentMethod: "Tunai",
     });
