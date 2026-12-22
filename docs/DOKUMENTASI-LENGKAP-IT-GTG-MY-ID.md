@@ -94,8 +94,8 @@ laptop/PC/printer, CCTV, jaringan, home service Denpasar–Badung/Canggu):
 - **Bot AI** chat untuk website gtg.my.id (aturan/menu + AI untuk
   pertanyaan bebas) dengan pengaturan persona/FAQ,
 - **Bot Telegram** pelanggan untuk cek status dokumen dengan PIN,
-- dashboard **Traffic** gtg.my.id — *sedang dikerjakan paralel
-  20 Desember 2026, belum live, lihat Bab 10.14*.
+- dashboard **Traffic** gtg.my.id — *live 20 Desember 2026,
+  lihat Bab 10.14*.
 
 Masalah yang diselesaikan (dari PRD): catatan pekerjaan tidak terpusat,
 invoice manual tidak konsisten, berbagi invoice terbatas, status
@@ -222,7 +222,7 @@ app/                  Halaman (App Router) per menu + API route
   api/admin/users/    Kelola pengguna (server, service role)
   api/bot/chat/       Bot chat website; api/bot/ai-test/ uji model AI
   api/telegram/       webhook/, notify/, setup/
-  api/traffic/        Dashboard traffic (sedang dikerjakan, Bab 10.14)
+  api/traffic/        Dashboard traffic live (Bab 10.14)
   sw.js/route.ts      Service worker berversi commit
   globals.css         Gaya global + CSS print dokumen (penting, Bab 13)
 components/
@@ -272,8 +272,8 @@ Menu aplikasi (`components/Shell.tsx`, berkelompok):
 - **Dokumen:** RAB `/rab`, Invoice `/invoice`, Tanda Terima
   `/tanda-terima`.
 - **Katalog:** Produk `/produk`, Jasa `/jasa`, Pelanggan `/pelanggan`.
-- **Sistem:** Laporan `/laporan`, Traffic `/traffic` (admin, sedang
-  dikerjakan), Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
+- **Sistem:** Laporan `/laporan`, Traffic `/traffic` (admin),
+  Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
   Pengaturan `/pengaturan`.
 - HP: hamburger + drawer sebagai navigasi utama, ditambah menu bawah
   Beranda/Pekerjaan/RAB/Invoice/Menu (pengecualian yang diminta Diyan
@@ -301,7 +301,7 @@ env var di Vercel wajib **Redeploy** agar terbaca.
 | `BOT_AI_API_KEY` | **RAHASIA** | Kunci API model AI bot. |
 | `BOT_AI_MODEL` | server | Nama model persis. Nilai yang terbukti: `openrouter/free` (tanpa titik dua; `openrouter:/free` pernah menyebabkan bot diam). |
 | `BOT_ALLOWED_ORIGINS` | server | Origin yang boleh memanggil API bot chat (gtg.my.id). |
-| `TRAFFIC_HASH_SALT` | **RAHASIA** | Garam hash id pengunjung dashboard traffic (sedang dikerjakan). |
+| `TRAFFIC_HASH_SALT` | **RAHASIA** | Garam hash id pengunjung dashboard traffic. |
 
 Tanpa `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 aplikasi masuk **mode demo**. Tanpa env Telegram bot nonaktif rapi.
@@ -331,7 +331,7 @@ bebas diarahkan ke WhatsApp.
 | `registration_allowances` | Izin pendaftaran terkait saklar. |
 | `bot_conversations`, `bot_messages`, `bot_bookings` | Bot chat website: percakapan, pesan, booking masuk. |
 | `telegram_bot_sessions`, `telegram_bot_pending` | Sesi terverifikasi + PIN pending bot Telegram. |
-| `traffic_events` | Dashboard traffic — **sedang dikerjakan, belum live** (Bab 10.14). |
+| `traffic_events` | Dashboard traffic — **live 20 Desember 2026** (Bab 10.14). |
 
 Storage: bucket bukti pembayaran (`payment-proofs` di `lib/store.tsx`),
 foto/PDF maks 5 MB, hanya pengguna login; foto dikompres di browser
@@ -525,7 +525,17 @@ invoice lama tetap utuh.
 - Tampilan: nama orang besar/tebal, perusahaan/tempat kecil di
   bawahnya; dropdown gabungan `Nama — Tempat`; pencarian mencakup
   keduanya; peringatan duplikat gabungan nama+tempat atau WhatsApp sama.
-- Sapaan WhatsApp memakai **nama orang saja**.
+- Sapaan WhatsApp memakai **sapaan tersimpan + nama pelanggan**,
+  baris berikutnya **nama perusahaan/tempat** bila ada (lihat
+  Template WhatsApp di bawah). Pilihan **Sapaan** di form Pelanggan,
+  edit pelanggan, dan tambah cepat `ClientPicker`: **Bapak, Ibu,
+  Kak, Bapak/Ibu** (bawaan Bapak/Ibu, kolom `clients.salutation`,
+  SQL `supabase/pelanggan-sapaan.sql`). Daftar kartu dan detail
+  pelanggan menampilkan lencana kecil `Sapaan: ...`. Sebelum SQL
+  sapaan dijalankan, simpan pelanggan tetap jalan dengan bawaan
+  Bapak/Ibu; pilihan selain bawaan meminta SQL dijalankan agar
+  tidak hilang diam-diam. **Tanda tangan dokumen tetap nama bersih
+  tanpa gelar.**
 - Dokumen belum ditandatangani mengikuti data pelanggan terbaru;
   saat tanda tangan disimpan, nama + perusahaan/tempat **dibekukan**
   (`signed_name`, `signed_company_name`) agar dokumen bertanda tangan
@@ -538,6 +548,72 @@ invoice lama tetap utuh.
 - Detail pelanggan: riwayat pekerjaan/invoice, total transaksi, sisa
   tagihan. Tambah pelanggan baru juga bisa dari form dokumen
   ("+ Pelanggan Baru", nama wajib, peringatan duplikat).
+
+#### Template WhatsApp ke pelanggan (`lib/whatsapp-template.ts`)
+
+Semua pesan kirim WhatsApp (invoice, RAB, tanda terima, update
+estimasi/berita, pengingat jadwal) disusun satu helper bersama
+`lib/whatsapp-template.ts` agar formatnya konsisten. Jangan menulis
+template baru langsung di halaman; tambah/ubah di helper itu.
+
+Format tetap:
+
+```text
+Selamat pagi/siang/sore/malam, <Sapaan> <Nama Pelanggan>,
+<Nama Perusahaan/Tempat>
+
+<isi berparagraf: nomor dokumen, judul/pekerjaan/barang,
+total/jatuh tempo atau status/estimasi, tautan, PIN bila ada>
+
+Terima kasih.
+GTG COMPUTER
+```
+
+Aturan:
+
+- Salam waktu mengikuti jam kirim Asia/Makassar (WITA):
+  04.00-10.59 pagi, 11.00-14.59 siang, 15.00-18.59 sore,
+  19.00-03.59 malam. Sapaan mengikuti data pelanggan
+  (`clients.salutation`: Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu),
+  contoh `Selamat siang, Bapak Budi,` / `Ibu Sari,` / `Kak Budi,`.
+  Nama pelanggan kosong cukup `Selamat ..., Bapak/Ibu,` tanpa dobel;
+  perusahaan/tempat kosong **tidak ditampilkan** dan tidak
+  meninggalkan baris kosong. Dokumen memakai perusahaan/tempat
+  sesuai `documentClientCompanyName` (dibekukan sesudah tanda tangan).
+- **Pesan WA invoice tanpa status pembayaran** — tidak ada varian
+  lunas/belum lunas, hanya nomor, pekerjaan bila ada, total,
+  jatuh tempo bila ada, tautan, PIN tanda tangan bila belum
+  ditandatangani, dan baris Telegram bila bot diatur.
+- RAB: nomor, judul pekerjaan, total penawaran, berlaku sampai
+  bila ada, tautan, PIN persetujuan bila belum ditandatangani.
+- Tanda terima: nomor, barang, kalimat status tahap sekarang,
+  **tautan + PIN yang sama di setiap status**; update
+  estimasi/berita memakai tautan yang sama.
+- Jadwal: judul, tanggal panjang, waktu/durasi, lokasi dan
+  keterangan bila ada, permintaan konfirmasi.
+- Nomor tujuan, tautan, dan PIN diteruskan apa adanya; helper
+  hanya menyusun teks dan tautan `wa.me`.
+
+Contoh final (nama dan tempat fiktif):
+
+```text
+Selamat siang, Bapak Budi Contoh,
+Villa Contoh Canggu
+
+Berikut invoice dari GTG COMPUTER.
+
+Nomor invoice: INV/00101
+Pekerjaan: Instal Ulang
+Total: Rp150.000
+Jatuh tempo: 25 Desember 2026
+
+Lihat invoice:
+https://it.gtg.my.id/invoice/<token>
+
+Terima kasih.
+GTG COMPUTER
+```
+
 
 ### 10.9 Pengguna (`app/pengguna`, admin)
 Daftar akun (menunggu paling atas + badge), Aktifkan/Nonaktifkan, edit
@@ -909,6 +985,13 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     ringkasan per perangkat terisi; versi daftar per pengunjung
     20 Desember 2026 malam (`visitors_today_list` di RPC) juga
     wajib dijalankan ulang sekali agar daftar per sesi terisi.
+19. `pelanggan-sapaan.sql` — kolom `clients.salutation`
+    (Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu) untuk sapaan
+    WhatsApp. Idempoten, tidak menyentuh RPC dokumen, aman
+    dijalankan sesudah `pelanggan-perusahaan-tempat.sql`.
+    **Belum dijalankan per 22 Desember 2026** — Diyan menjalankan
+    sekali di Supabase SQL Editor project gtg; sebelum itu
+    aplikasi memakai bawaan Bapak/Ibu.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah
@@ -1081,7 +1164,11 @@ belum tercatat; jangan klaim selesai penuh.
 - Ganti webhook secret Telegram yang pernah tampil di chat + webhook
   ulang.
 - Supabase Site URL/Redirect it.gtg.my.id pemasangan terakhir.
-- Dashboard Traffic: sedang dikerjakan, **belum live** (Bab 10.14).
+- Dashboard Traffic: live 20 Desember 2026 (Bab 10.14); Diyan
+  mengonfirmasi tampilannya "sudah sip" malam itu. Re-run SQL
+  traffic versi per-pengunjung tidak dinyatakan eksplisit oleh
+  Diyan, jadi jangan klaim daftar per sesi terbukti terisi dari
+  HP sebelum ada screenshot/uji nyata.
 - Paket persona Bot AI 12 pertanyaan: menunggu pilihan Diyan.
 
 ---

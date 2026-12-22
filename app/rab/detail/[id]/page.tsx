@@ -10,9 +10,10 @@ import { RabPreview } from "../../../../components/RabPreview";
 import { SignInfo } from "../../../../components/SignInfo";
 import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, waNumber } from "../../../../lib/utils";
+import { formatRp, invoiceNoLabel, rabNoLabel } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
+import { rabWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-template";
 
 export default function RabDetailPage() {
   const { db, user, deleteRab, setRabStatus, setRabShare, convertRabToInvoice } = useStore();
@@ -31,15 +32,18 @@ export default function RabDetailPage() {
   const client = db.clients.find((c) => c.id === rab.client_id) || null;
   const invoice = rab.invoice_id ? db.invoices.find((i) => i.id === rab.invoice_id) : null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/rab/${rab.share_token}` : `/rab/${rab.share_token}`;
-  const waText = encodeURIComponent(
-    `Halo ${client?.name || "Bapak/Ibu"}, berikut penawaran RAB ${rabNoLabel(rab.no)} dari GTG Computer untuk ${rab.title} sebesar ${formatRp(sum.total)}` +
-    `${rab.valid_until ? `, berlaku s.d. ${formatDateId(rab.valid_until)}` : ""}. Lihat RAB: ${shareUrl}` +
-    (rab.sign_pin && !rab.signed_at
-      ? `\n\nBila setuju, buka tautan di atas, klik "Setujui & Tanda Tangan", lalu masukkan PIN: ${rab.sign_pin}`
-      : "") +
-    telegramWaSentence("rab", rab.share_token)
-  );
-  const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
+  const waHref = buildWaHref(client?.whatsapp, rabWaText({
+    clientName: client?.name,
+    clientCompanyName: documentClientCompanyName(rab, client),
+    clientSalutation: client?.salutation,
+    rabNo: rab.no,
+    title: rab.title,
+    total: sum.total,
+    validUntil: rab.valid_until,
+    shareUrl,
+    signPin: rab.sign_pin && !rab.signed_at ? rab.sign_pin : null,
+    telegramSentence: telegramWaSentence("rab", rab.share_token),
+  }));
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setBusy(true); setError("");

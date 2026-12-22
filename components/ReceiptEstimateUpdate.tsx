@@ -15,9 +15,11 @@ import { formatDateId, formatDateTimeId } from "../lib/utils";
  * lalu pelanggan dikabari lewat WhatsApp dengan tautan yang sama.
  * Tanggal dibiarkan sama = kirim berita saja tanpa mengubah estimasi.
  */
-export function ReceiptEstimateUpdate({ receipt, clientName, clientWhatsapp, shareUrl, shareEnabled }: {
+export function ReceiptEstimateUpdate({ receipt, clientName, clientCompanyName, clientSalutation, clientWhatsapp, shareUrl, shareEnabled }: {
   receipt: Receipt;
   clientName?: string | null;
+  clientCompanyName?: string | null;
+  clientSalutation?: string | null;
   clientWhatsapp?: string | null;
   shareUrl: string;
   shareEnabled: boolean;
@@ -33,7 +35,7 @@ export function ReceiptEstimateUpdate({ receipt, clientName, clientWhatsapp, sha
 
   const history = normalizeEstimateHistory(receipt.estimate_history);
   const latest = latestEstimateEvent(receipt);
-  const waHref = receiptEstimateWaHref({ receipt, clientName, clientWhatsapp, shareUrl });
+  const waHref = receiptEstimateWaHref({ receipt, clientName, clientCompanyName, clientSalutation, clientWhatsapp, shareUrl });
   const dateChanged = (newDate || null) !== (receipt.estimated_done || null);
 
   async function submit() {

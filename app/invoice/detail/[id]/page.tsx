@@ -10,9 +10,10 @@ import { InvoicePreview, toViewData } from "../../../../components/InvoicePrevie
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
 import { SignInfo } from "../../../../components/SignInfo";
 import { invoiceSummary, useStore } from "../../../../lib/store";
-import { clientDisplayName } from "../../../../lib/client";
+import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
+import { invoiceWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-template";
 import { PAYMENT_METHODS } from "../../../../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO, waNumber } from "../../../../lib/utils";
+import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
 
 export default function NotaDetailPage() {
@@ -45,14 +46,21 @@ export default function NotaDetailPage() {
   const sum = invoiceSummary(db, inv);
   const client = db.clients.find((c) => c.id === inv.client_id) || null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/invoice/${inv.share_token}` : `/invoice/${inv.share_token}`;
-  const waText = encodeURIComponent((sum.status === "lunas"
-    ? `Halo ${client?.name || "Bapak/Ibu"}, pembayaran invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)} sudah kami terima. Terima kasih.\n\nLihat invoice: ${shareUrl}`
-    : `Halo ${client?.name || "Bapak/Ibu"}, berikut invoice ${invoiceNoLabel(inv.no)} dari GTG Computer sebesar ${formatRp(sum.total)}${inv.due_date ? `, jatuh tempo ${formatDateId(inv.due_date)}` : ""}.\n\nLihat invoice: ${shareUrl}`) +
-    (inv.sign_pin && !inv.signed_at
-      ? `\n\nUntuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: ${inv.sign_pin}`
-      : "") +
-    telegramWaSentence("invoice", inv.share_token));
-  const waHref = client?.whatsapp ? `https://wa.me/${waNumber(client.whatsapp)}?text=${waText}` : `https://wa.me/?text=${waText}`;
+  const work = inv.work_record_id ? db.work.find((w) => w.id === inv.work_record_id) : null;
+  // Template bersama lib/whatsapp-template.ts: nama pelanggan +
+  // perusahaan/tempat, tanpa status pembayaran.
+  const waHref = buildWaHref(client?.whatsapp, invoiceWaText({
+    clientName: client?.name,
+    clientCompanyName: documentClientCompanyName(inv, client),
+    clientSalutation: client?.salutation,
+    invoiceNo: inv.no,
+    workTitle: work?.job_type,
+    total: sum.total,
+    dueDate: inv.due_date,
+    shareUrl,
+    signPin: inv.sign_pin && !inv.signed_at ? inv.sign_pin : null,
+    telegramSentence: telegramWaSentence("invoice", inv.share_token),
+  }));
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setBusy(true); setError("");

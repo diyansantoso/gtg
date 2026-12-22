@@ -10,7 +10,7 @@ import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
-import { clientDisplayName } from "./client";
+import { clientDisplayName, normalizeClientSalutation } from "./client";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -278,7 +278,7 @@ function normalizePayment(p: Payment): Payment {
 }
 
 function normalizeClient(c: Client): Client {
-  return { ...c, company_name: c.company_name?.trim() || null, is_active: c.is_active !== false };
+  return { ...c, company_name: c.company_name?.trim() || null, salutation: normalizeClientSalutation(c.salutation), is_active: c.is_active !== false };
 }
 function normalizeRab(r: RabDocument): RabDocument {
   return {
@@ -787,7 +787,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Kolom garansi per item/katalog mungkin belum ditambah (SQL belum
       // dijalankan): simpan tanpa garansi bila memang kosong; bila garansi
       // diisi, jangan diam-diam membuangnya — minta SQL dijalankan.
-      if (/company_name|created_by|shared_with_technicians/i.test(error.message)) {
+      if (/company_name|created_by|shared_with_technicians|salutation/i.test(error.message)) {
         // Kolom opsional pelanggan mungkin belum ada (SQL belum
         // dijalankan): simpan tanpa kolom yang disebut error saja.
         // Nama perusahaan/tempat yang DIISI tidak boleh hilang
@@ -803,12 +803,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             delete rest.company_name;
             delete rest.signed_company_name;
           }
+          if (/salutation/i.test(lastError)) {
+            // Sapaan bukan bawaan tidak boleh hilang diam-diam
+            // sebelum SQL sapaan dijalankan; bawaan Bapak/Ibu aman
+            // disimpan tanpa kolom agar simpan pelanggan tetap jalan.
+            const salutation = normalizeClientSalutation(
+              (row as { salutation?: string | null }).salutation,
+            );
+            if (salutation !== "Bapak/Ibu") {
+              return { ok: false, error: "Kolom Sapaan pelanggan (salutation) belum ada di database. Jalankan SQL supabase/pelanggan-sapaan.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar pilihan sapaan tidak hilang diam-diam." };
+            }
+            delete rest.salutation;
+          }
           if (/shared_with_technicians/i.test(lastError)) delete rest.shared_with_technicians;
           if (/created_by/i.test(lastError)) delete rest.created_by;
           const retry = await sb.from(table).upsert(rest);
           if (!retry.error) { await reload(); return { ok: true }; }
           lastError = retry.error.message;
-          if (!/company_name|created_by|shared_with_technicians/i.test(lastError)) break;
+          if (!/company_name|created_by|shared_with_technicians|salutation/i.test(lastError)) break;
         }
         return { ok: false, error: lastError };
       }
@@ -879,6 +891,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id: c.id || uid(), created_by: existing?.created_by || user?.id || null,
       shared_with_technicians: c.shared_with_technicians ?? existing?.shared_with_technicians ?? true,
       name: c.name.trim(), company_name: c.company_name !== undefined ? (c.company_name?.trim() || null) : existing?.company_name ?? null,
+      salutation: normalizeClientSalutation(c.salutation !== undefined ? c.salutation : existing?.salutation),
       whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
       address: c.address ?? existing?.address ?? null, notes: c.notes ?? existing?.notes ?? null,
       is_active: c.is_active ?? existing?.is_active ?? true, created_at: existing?.created_at || new Date().toISOString(),

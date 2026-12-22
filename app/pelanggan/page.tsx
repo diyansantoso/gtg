@@ -7,10 +7,11 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { ClientSharingBadge, ClientSharingField } from "../../components/ClientSharingField";
+import { ClientSalutationField } from "../../components/ClientSalutationField";
 import { invoiceSummary, useStore } from "../../lib/store";
 import type { Client } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
-import { clientCompanyName, clientDisplayName, clientSearchText, findClientDuplicate } from "../../lib/client";
+import { clientCompanyName, clientDisplayName, clientSalutation, clientSearchText, findClientDuplicate } from "../../lib/client";
 
 type Row = { c: Client; workCount: number; invoiceCount: number; remaining: number };
 
@@ -133,6 +134,7 @@ export default function PelangganPage() {
           <Link href={`/pelanggan/${c.id}`} className={cx("min-w-0 break-words font-bold text-navy-700 hover:underline dark:text-slate-50", big && "text-lg")}>{c.name}</Link>
           {!c.is_active && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Nonaktif</span>}
           <ClientSharingBadge shared={c.shared_with_technicians !== false} />
+          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Sapaan: {clientSalutation(c)}</span>
         </p>
         {clientCompanyName(c) && <p className={cx("mt-0.5 break-words font-semibold text-slate-600 dark:text-slate-300", big ? "text-sm" : "text-xs")}>{clientCompanyName(c)}</p>}
         <p className={cx("mt-0.5 truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{c.whatsapp || "-"}{c.address ? ` · ${c.address}` : ""}</p>
@@ -148,7 +150,7 @@ export default function PelangganPage() {
   return (
     <Shell>
       <PageTitle title="Pelanggan" subtitle="Data pelanggan GTG Computer beserta riwayat dan sisa tagihannya."
-        action={<Btn onClick={() => setEditing({ is_active: true, shared_with_technicians: true })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>} />
+        action={<Btn onClick={() => setEditing({ is_active: true, shared_with_technicians: true, salutation: "Bapak/Ibu" })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -252,6 +254,7 @@ export default function PelangganPage() {
         <Modal title={editing.id ? "Edit Pelanggan" : "Tambah Pelanggan"} onClose={() => setEditing(null)}>
           <form onSubmit={submit} className="space-y-4">
             <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} placeholder="Nama orang yang menandatangani" /></Field>
+            <ClientSalutationField value={editing.salutation} onChange={(salutation) => setEditing({ ...editing, salutation })} />
             <Field label="Nama perusahaan / tempat (opsional)"><input value={editing.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value || null })} className={inputCls} placeholder="cth. Villa K Berawa" /></Field>
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>

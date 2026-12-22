@@ -1,5 +1,6 @@
 import { RECEIPT_STATUS_FLOW, type Receipt, type ReceiptEstimateEvent, type ReceiptStatus, type ReceiptStatusEvent } from "./types";
-import { formatDateId, receiptNoLabel, waNumber } from "./utils";
+import { formatDateId } from "./utils";
+import { receiptEstimateWaText, receiptWaText, waHref } from "./whatsapp-template";
 import { telegramWaSentence } from "./telegram-link";
 
 /**
@@ -91,28 +92,30 @@ export function latestEstimateEvent(
 export function receiptEstimateWaHref(args: {
   receipt: Pick<Receipt, "no" | "item_name" | "estimated_done" | "estimate_history" | "share_token">;
   clientName?: string | null;
+  clientCompanyName?: string | null;
+  clientSalutation?: string | null;
   clientWhatsapp?: string | null;
   shareUrl: string;
 }): string | null {
   const ev = latestEstimateEvent(args.receipt);
   if (!ev) return null;
   const changed = ev.from !== ev.to;
-  const parts = [
-    `Halo ${args.clientName || "Bapak/Ibu"}, ada update untuk tanda terima ${receiptNoLabel(args.receipt.no)} (${args.receipt.item_name}) dari GTG Computer.`,
+  const updateParagraphs = [
+    changed
+      ? `Estimasi selesai berubah dari ${ev.from ? formatDateId(ev.from) : "belum ditentukan"} menjadi ${ev.to ? formatDateId(ev.to) : "belum ditentukan"}.\nAlasan: ${ev.reason}.`
+      : `Berita: ${ev.reason}.\nEstimasi selesai tetap ${args.receipt.estimated_done ? formatDateId(args.receipt.estimated_done) : "belum ditentukan"}.`,
   ];
-  if (changed) {
-    parts.push(
-      `Estimasi selesai berubah dari ${ev.from ? formatDateId(ev.from) : "belum ditentukan"} menjadi ${ev.to ? formatDateId(ev.to) : "belum ditentukan"}. Alasan: ${ev.reason}.`,
-    );
-  } else {
-    parts.push(`Berita: ${ev.reason}. Estimasi selesai tetap ${args.receipt.estimated_done ? formatDateId(args.receipt.estimated_done) : "belum ditentukan"}.`);
-  }
-  if (ev.note) parts.push(ev.note);
-  parts.push(`Riwayat lengkapnya tercatat di tanda terima yang sama: ${args.shareUrl}`);
-  const encoded = encodeURIComponent(
-    parts.join(" ") + telegramWaSentence("receipt", args.receipt.share_token)
-  );
-  return args.clientWhatsapp ? `https://wa.me/${waNumber(args.clientWhatsapp)}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  if (ev.note) updateParagraphs.push(ev.note);
+  return waHref(args.clientWhatsapp, receiptEstimateWaText({
+    clientName: args.clientName,
+    clientCompanyName: args.clientCompanyName,
+    clientSalutation: args.clientSalutation,
+    receiptNo: args.receipt.no,
+    itemName: args.receipt.item_name,
+    updateParagraphs,
+    shareUrl: args.shareUrl,
+    telegramSentence: telegramWaSentence("receipt", args.receipt.share_token),
+  }));
 }
 
 /** Kalimat status untuk pesan WhatsApp, menyesuaikan tahap barang. */
@@ -135,17 +138,21 @@ export function receiptStatusSentence(
 export function receiptWaHref(args: {
   receipt: Pick<Receipt, "no" | "status" | "item_name" | "estimated_done" | "sign_pin" | "signed_at" | "share_token">;
   clientName?: string | null;
+  clientCompanyName?: string | null;
+  clientSalutation?: string | null;
   clientWhatsapp?: string | null;
   shareUrl: string;
 }): string {
-  const { receipt, clientName, clientWhatsapp, shareUrl } = args;
-  const text =
-    `Halo ${clientName || "Bapak/Ibu"}, berikut tanda terima ${receiptNoLabel(receipt.no)} dari GTG Computer. ` +
-    `${receiptStatusSentence(receipt)} Lihat tanda terima: ${shareUrl}` +
-    (receipt.sign_pin && !receipt.signed_at
-      ? `\n\nUntuk tanda tangan penyerah, buka tautan di atas lalu masukkan PIN: ${receipt.sign_pin}`
-      : "") +
-    telegramWaSentence("receipt", receipt.share_token);
-  const encoded = encodeURIComponent(text);
-  return clientWhatsapp ? `https://wa.me/${waNumber(clientWhatsapp)}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  const { receipt, clientName, clientCompanyName, clientSalutation, clientWhatsapp, shareUrl } = args;
+  return waHref(clientWhatsapp, receiptWaText({
+    clientName,
+    clientCompanyName,
+    clientSalutation,
+    receiptNo: receipt.no,
+    itemName: receipt.item_name,
+    statusSentence: receiptStatusSentence(receipt),
+    shareUrl,
+    signPin: receipt.sign_pin && !receipt.signed_at ? receipt.sign_pin : null,
+    telegramSentence: telegramWaSentence("receipt", receipt.share_token),
+  }));
 }

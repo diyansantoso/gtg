@@ -5,7 +5,9 @@ import { UserPlus } from "lucide-react";
 import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { useStore } from "../lib/store";
 import { ClientSharingField } from "./ClientSharingField";
+import { ClientSalutationField } from "./ClientSalutationField";
 import { clientDisplayName, findClientDuplicate } from "../lib/client";
+import type { ClientSalutation } from "../lib/types";
 
 /**
  * Pemilih pelanggan bersama untuk formulir invoice & catatan pekerjaan.
@@ -18,6 +20,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [salutation, setSalutation] = useState<ClientSalutation>("Bapak/Ibu");
   const [whatsapp, setWhatsapp] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
@@ -36,7 +39,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const duplicate = duplicateId ? ownClients.find((c) => c.id === duplicateId) : undefined;
 
   function openForm() {
-    setName(""); setCompanyName(""); setWhatsapp(""); setAddress(""); setNotes(""); setShared(true);
+    setName(""); setCompanyName(""); setSalutation("Bapak/Ibu"); setWhatsapp(""); setAddress(""); setNotes(""); setShared(true);
     setError(""); setDuplicateId(null);
     setOpen(true);
   }
@@ -59,6 +62,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
       shared_with_technicians: shared,
       name: cleanName,
       company_name: companyName.trim() || null,
+      salutation,
       whatsapp: whatsapp.trim() || null,
       address: address.trim() || null,
       notes: notes.trim() || null,
@@ -96,6 +100,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
             <Field label="Nama pelanggan">
               <input autoFocus value={name} onChange={(e) => { setName(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. Pak Made Wirawan" />
             </Field>
+            <ClientSalutationField value={salutation} onChange={setSalutation} />
             <Field label="Nama perusahaan / tempat (opsional)">
               <input value={companyName} onChange={(e) => { setCompanyName(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. Villa K Berawa" />
             </Field>

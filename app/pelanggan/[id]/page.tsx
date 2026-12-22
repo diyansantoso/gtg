@@ -9,8 +9,9 @@ import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, i
 import type { Client } from "../../../lib/types";
 import { invoiceSummary, useStore } from "../../../lib/store";
 import { ClientSharingBadge, ClientSharingField } from "../../../components/ClientSharingField";
+import { ClientSalutationField } from "../../../components/ClientSalutationField";
 import { formatDateId, formatRp, invoiceNoLabel, waNumber } from "../../../lib/utils";
-import { clientCompanyName, clientDisplayName, findClientDuplicate } from "../../../lib/client";
+import { clientCompanyName, clientDisplayName, clientSalutation, findClientDuplicate } from "../../../lib/client";
 
 export default function PelangganDetailPage() {
   const { db, user, saveClient, deleteClient } = useStore();
@@ -77,6 +78,7 @@ export default function PelangganDetailPage() {
       {error && !editing && <div className="mb-4"><ErrorBox text={error} /></div>}
       <p className="mb-4 flex flex-wrap items-center gap-2">
         <ClientSharingBadge shared={client.shared_with_technicians !== false} />
+        <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Sapaan: {clientSalutation(client)}</span>
         {!canManage && <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pelanggan ini dibagikan admin — bisa dipakai pada dokumenmu, tetapi hanya admin yang bisa mengubahnya.</span>}
       </p>
       {client.notes && <p className="mb-4 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm text-sky-800 dark:text-sky-200">{client.notes}</p>}
@@ -134,6 +136,7 @@ export default function PelangganDetailPage() {
         <Modal title="Edit Pelanggan" onClose={() => setEditing(null)}>
           <form onSubmit={submit} className="space-y-4">
             <Field label="Nama pelanggan"><input required value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} placeholder="Nama orang yang menandatangani" /></Field>
+            <ClientSalutationField value={editing.salutation} onChange={(salutation) => setEditing({ ...editing, salutation })} />
             <Field label="Nama perusahaan / tempat (opsional)"><input value={editing.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value || null })} className={inputCls} placeholder="cth. Villa K Berawa" /></Field>
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>

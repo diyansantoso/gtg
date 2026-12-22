@@ -34,7 +34,7 @@ export default function TandaTerimaDetailPage() {
     ? `${window.location.origin}/tanda-terima/${receipt.share_token}`
     : `/tanda-terima/${receipt.share_token}`;
   // Satu tautan yang sama dikirim ulang tiap tahap; pesan menyesuaikan status.
-  const waHref = receiptWaHref({ receipt, clientName: client?.name, clientWhatsapp: client?.whatsapp, shareUrl });
+  const waHref = receiptWaHref({ receipt, clientName: client?.name, clientCompanyName: documentClientCompanyName(receipt, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl });
   const statusLabel = RECEIPT_STATUS_OPTIONS.find((o) => o.value === receipt.status)?.label || receipt.status;
   const nextStatus = nextReceiptStatus(receipt.status);
   const nextLabel = nextStatus ? RECEIPT_STATUS_OPTIONS.find((o) => o.value === nextStatus)?.label : null;
@@ -108,7 +108,7 @@ export default function TandaTerimaDetailPage() {
             </CardBody>
           </Card>
 
-          <ReceiptEstimateUpdate receipt={receipt} clientName={client?.name}
+          <ReceiptEstimateUpdate receipt={receipt} clientName={client?.name} clientCompanyName={documentClientCompanyName(receipt, client)} clientSalutation={client?.salutation}
             clientWhatsapp={client?.whatsapp} shareUrl={shareUrl} shareEnabled={receipt.share_enabled} />
 
           <Card>

@@ -11,7 +11,8 @@ import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
 import { Btn, Card, Empty, ErrorBox, PageTitle, StatusBadge } from "../../components/ui";
 import { useStore } from "../../lib/store";
-import { clientDisplayName } from "../../lib/client";
+import { clientCompanyName, clientDisplayName } from "../../lib/client";
+import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
 import type { Schedule } from "../../lib/types";
 import {
   addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDurationMinutes, todayISO, waNumber,
@@ -220,10 +221,17 @@ function JadwalInner() {
     const client = clientOf(s.client_id);
     const number = waNumber(client?.whatsapp);
     if (!number) return null;
-    const when = s.start_time ? `pukul ${s.start_time.slice(0, 5)}` : "sepanjang hari";
-    const where = s.location ? ` di ${s.location}` : "";
-    const text = `Halo ${client?.name || "Bapak/Ibu"}, ini pengingat dari GTG COMPUTER untuk jadwal ${s.title} pada ${formatDateLongId(s.scheduled_date)} ${when}${where}. Mohon konfirmasi bila ada perubahan. Terima kasih.`;
-    return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+    return buildWaHref(client?.whatsapp, scheduleWaText({
+      clientName: client?.name,
+      clientCompanyName: clientCompanyName(client),
+      clientSalutation: client?.salutation,
+      title: s.title,
+      scheduledDate: s.scheduled_date,
+      startTime: s.start_time,
+      durationMinutes: s.duration_minutes,
+      location: s.location,
+      description: s.description,
+    }));
   }
 
   function ScheduleCard({ s }: { s: Schedule }) {

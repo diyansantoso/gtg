@@ -7,7 +7,7 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, FilterBar, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
-import { clientDisplayName } from "../../lib/client";
+import { clientDisplayName, documentClientCompanyName } from "../../lib/client";
 import { RECEIPT_STATUS_OPTIONS, type Receipt } from "../../lib/types";
 import { nextReceiptStatus, receiptWaHref } from "../../lib/receipt-flow";
 import { cx, formatDateId, receiptNoLabel } from "../../lib/utils";
@@ -49,7 +49,7 @@ export default function TandaTerimaPage() {
             {nextLabel} <ArrowRight className="h-4 w-4" />
           </button>
         )}
-        <a href={receiptWaHref({ receipt: r, clientName: client?.name, clientWhatsapp: client?.whatsapp, shareUrl })}
+        <a href={receiptWaHref({ receipt: r, clientName: client?.name, clientCompanyName: documentClientCompanyName(r, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl })}
           target="_blank" rel="noreferrer" title="Kirim WA tautan tanda terima (pesan sesuai status)"
           aria-label={`Kirim WhatsApp tanda terima ${receiptNoLabel(r.no)}`}
           className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-emerald-600 px-3.5 py-2 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40 ${!r.share_enabled ? "pointer-events-none opacity-50" : ""}`}>

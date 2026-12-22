@@ -1,7 +1,26 @@
-import type { Client } from "./types";
+import type { Client, ClientSalutation } from "./types";
 import { waNumber } from "./utils";
 
 type ClientIdentity = Pick<Client, "name"> & { company_name?: string | null };
+
+/** Pilihan sapaan pelanggan, urutan tampil di dropdown. */
+export const CLIENT_SALUTATIONS: ClientSalutation[] = ["Bapak", "Ibu", "Kak", "Bapak/Ibu"];
+export const DEFAULT_CLIENT_SALUTATION: ClientSalutation = "Bapak/Ibu";
+
+/** Rapikan nilai sapaan dari database/form; tidak dikenal -> Bapak/Ibu. */
+export function normalizeClientSalutation(value?: string | null): ClientSalutation {
+  const clean = value?.trim();
+  return CLIENT_SALUTATIONS.includes(clean as ClientSalutation)
+    ? (clean as ClientSalutation)
+    : DEFAULT_CLIENT_SALUTATION;
+}
+
+/** Sapaan tersimpan pelanggan; data lama/sebelum SQL memakai Bapak/Ibu. */
+export function clientSalutation(
+  client?: { salutation?: string | null } | null,
+): ClientSalutation {
+  return normalizeClientSalutation(client?.salutation);
+}
 
 /** Nama perusahaan / tempat yang sudah dirapikan; null bila kosong. */
 export function clientCompanyName(client?: ClientIdentity | null): string | null {
@@ -18,7 +37,7 @@ export function clientDisplayName(client?: ClientIdentity | null, fallback = "-"
 
 /** Teks pencarian pelanggan: nama orang, perusahaan/tempat, WhatsApp, alamat. */
 export function clientSearchText(client: Client): string {
-  return [client.name, client.company_name || "", client.whatsapp || "", client.address || ""]
+  return [client.name, client.company_name || "", clientSalutation(client), client.whatsapp || "", client.address || ""]
     .join(" ")
     .toLowerCase();
 }
