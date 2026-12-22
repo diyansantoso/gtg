@@ -383,7 +383,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className={cx("w-full min-w-0 transition-[padding] duration-300", collapsed ? "lg:pl-20" : "lg:pl-64")}>
         {/* Header lengket */}
         <header className="glass sticky top-0 z-40 border-b border-slate-200/70 dark:border-slate-800 print:hidden">
-          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6 md:px-8">
+          <div className="mx-auto flex h-16 w-full max-w-[1600px] items-center gap-1.5 px-3 sm:gap-3 sm:px-6 md:px-8 xl:px-10">
             <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Buka menu"
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden">
               <Menu className="h-6 w-6" />
@@ -457,7 +457,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             Mode Demo — data contoh tersimpan di browser ini saja. Isi environment Supabase untuk mode penuh (lihat README).
           </div>
         )}
-        <main className="mx-auto w-full min-w-0 max-w-6xl px-3 pb-28 pt-5 sm:px-6 md:px-8 lg:pb-12 lg:pt-7">
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] px-3 pb-28 pt-5 sm:px-6 md:px-8 lg:pb-12 lg:pt-7 xl:px-10">
           <div key={pathname} className="min-w-0 animate-fade-up">{children}</div>
         </main>
       </div>

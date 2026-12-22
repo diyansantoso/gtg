@@ -280,7 +280,7 @@ body {
   .print-area, .print-area * { visibility: visible; }
   /* Pembungkus halaman TIDAK boleh ikut menggeser lembar: halaman
      publik memakai max-w-4xl px-4 py-8 dan halaman detail memakai
-     padding sidebar + main max-w-6xl + grid panel. Tanpa reset ini
+     padding sidebar + main max-w-[1600px] + grid panel. Tanpa reset ini
      lembar mulai belasan px dari tepi kertas (tidak pas tengah)
      dan sisa min-height-nya tumpah menjadi halaman kedua kosong,
      padahal isi dokumen cukup 1 halaman. Semua leluhur print-area

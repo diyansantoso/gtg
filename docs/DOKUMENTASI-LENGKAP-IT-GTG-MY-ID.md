@@ -330,7 +330,7 @@ docs/                 PRD, dokumentasi sistem, panduan bot, dokumen ini
 ```
 
 Menu aplikasi (`components/Shell.tsx`, berkelompok ala Prototype 02,
-tahap visual 1 lokal belum deploy per 22 Desember 2026):
+tahap visual 1 live 22 Desember 2026, commit `04657a8`):
 
 - **Beranda** `/` di atas kelompok.
 - **Operasional:** Pekerjaan `/pekerjaan`, Jadwal `/jadwal`,
@@ -354,6 +354,13 @@ tahap visual 1 lokal belum deploy per 22 Desember 2026):
   Beranda/Pekerjaan/Jadwal tanpa Transaksi; safe-area dipertahankan.
   Menu bawah adalah pengecualian yang diminta Diyan untuk aplikasi
   ini; aturan umum proyek Diyan adalah hamburger+drawer.
+- Lebar konten: header dan `main` Shell memakai
+  `max-w-[1600px]` dengan padding responsif (`px-3` HP, `sm:px-6`,
+  `md:px-8`, `xl:px-10`), sehingga halaman aplikasi desktop mengisi
+  area kerja sesudah sidebar dan tidak lagi sempit di tengah seperti
+  batas lama `max-w-6xl`. Kartu Pengaturan dua kolom di desktop dan
+  satu kolom di HP. Batas ini hanya kerangka aplikasi login; tautan
+  publik dokumen dan aturan Print/Unduh tidak berubah.
 
 ---
 
@@ -582,7 +589,7 @@ aplikasi, bot Telegram (rincian wajib PIN), dan bot chat di gtg.my.id.
 ## 10. Modul Satu per Satu
 
 ### 10.1 Beranda (`app/page.tsx`)
-Tampilan tahap 1 mirip Prototype 02 (lokal, belum deploy): judul
+Tampilan tahap 1 mirip Prototype 02 (live 22 Desember 2026): judul
 Beranda + tanggal WITA, pemilih periode Hari ini/Minggu ini/Bulan
 ini/Tahun ini (admin), empat kartu dua kolom di HP, Agenda hari ini,
 Perlu tindak lanjut, dan Aktivitas terbaru (admin). Kartu Admin
@@ -1694,7 +1701,8 @@ jangan mengklaim selesai penuh.
 | Desain email + logo CID + PIN polos | Live 22 Des 2026, commit `a451aca` | Tidak ada SQL baru | Mengikuti SMTP | PIN belum terdeteksi Gmail pada uji Diyan; desain/logo email nyata mengikuti uji SMTP |
 | Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
 | Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
-| Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | **Lokal, belum deploy** 22 Des 2026 | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Typecheck/build + screenshot lokal; uji Diyan sesudah deploy belum ada |
+| Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
+| Lebar konten desktop maksimal 1600px | **Lokal, belum deploy** 22 Des 2026 | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |
 | Label lewat jatuh tempo/RAB masa berlaku habis | **Mockup saja, belum dibangun** | Tidak perlu SQL menurut mockup | Tidak ada env | Diyan memilih cukup penjelasan dulu |
 
 ### 24.2 Riwayat perubahan penting 19–22 Desember 2026

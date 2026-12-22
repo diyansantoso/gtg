@@ -244,7 +244,7 @@ export default function PengaturanPage() {
     <Shell>
       <PageTitle title="Pengaturan" subtitle="Profil usaha, logo, cap stempel, pembayaran, dan pendaftaran akun. Bot chat diatur di menu Bot AI." />
       <ErrorBox text={error} />
-      <div className="grid items-start gap-5 md:grid-cols-2">
+      <div className="grid items-start gap-5 md:grid-cols-2 xl:gap-6">
         <Card>
           <CardHeader title="Profil Usaha" subtitle="Nama, WhatsApp, alamat, email." />
           <CardBody>
@@ -456,7 +456,7 @@ export default function PengaturanPage() {
           </Card>
         </div>
       </div>
-      <div className="mt-5 grid items-start gap-5 md:grid-cols-2">
+      <div className="mt-5 grid items-start gap-5 md:grid-cols-2 xl:gap-6">
         <div id="profil"><ThemePreference user={user!} /></div>
         <OwnAccountSettings />
       </div>
