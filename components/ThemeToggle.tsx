@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { cx } from "../lib/utils";
+import { useStore } from "../lib/store";
+import { loadThemePreference, saveThemePreference } from "../lib/theme";
 
 /** Tombol pengalih mode gelap/terang. Pilihan tersimpan di localStorage
  *  ("gtg-theme"); sebelum ada pilihan, mengikuti preferensi sistem
  *  (diterapkan skrip awal di app/layout.tsx). */
 export function ThemeToggle({ className }: { className?: string }) {
+  const { user } = useStore();
   const [dark, setDark] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -18,6 +21,8 @@ export function ThemeToggle({ className }: { className?: string }) {
     const next = !(dark ?? document.documentElement.classList.contains("dark"));
     document.documentElement.classList.toggle("dark", next);
     try { localStorage.setItem("gtg-theme", next ? "dark" : "light"); } catch { /* abaikan */ }
+    // Sinkronkan preferensi Profil akun agar tidak tertimpa saat login ulang.
+    if (user) saveThemePreference(user.id, { ...loadThemePreference(user.id), mode: next ? "dark" : "light" });
     setDark(next);
   }
 

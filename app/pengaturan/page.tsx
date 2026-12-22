@@ -13,6 +13,7 @@ import { IMAGE_PRESETS, compressImageToDataUrl, prepareLogoDataUrl } from "../..
 import { LOGO_ACCEPT, hasCustomLogo as isCustomLogo } from "../../lib/logo";
 import { isRegistrationOpen } from "../../lib/registration";
 import { OwnAccountSettings } from "../../components/OwnAccountSettings";
+import { ThemePreference } from "../../components/ThemePreference";
 
 const PROFILE_KEYS = ["business_name", "tagline", "address", "whatsapp", "phone", "email", "invoice_footer",
   "kop_design", "kop_show_logo", "kop_show_tagline", "kop_show_address", "kop_show_whatsapp", "kop_show_phone", "kop_show_email"];
@@ -65,8 +66,11 @@ export default function PengaturanPage() {
   if (user && user.role !== "admin") {
     return (
       <Shell>
-        <PageTitle title="Pengaturan" subtitle="Atur nama user dan kata sandi akun kamu sendiri." />
-        <OwnAccountSettings />
+        <PageTitle title="Pengaturan" subtitle="Profil akun, preferensi tampilan, nama user, dan kata sandi akun kamu sendiri." />
+        <div className="space-y-5">
+          <div id="profil"><ThemePreference user={user} /></div>
+          <OwnAccountSettings />
+        </div>
       </Shell>
     );
   }
@@ -452,7 +456,8 @@ export default function PengaturanPage() {
           </Card>
         </div>
       </div>
-      <div className="mt-5">
+      <div className="mt-5 grid items-start gap-5 md:grid-cols-2">
+        <div id="profil"><ThemePreference user={user!} /></div>
         <OwnAccountSettings />
       </div>
     </Shell>

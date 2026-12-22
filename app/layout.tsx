@@ -33,7 +33,7 @@ export const viewport: Viewport = {
 
 // Terapkan tema sebelum halaman digambar agar tidak berkedip:
 // pilihan tersimpan di localStorage, bila belum ada ikuti sistem.
-const themeInit = `(function(){try{var t=localStorage.getItem("gtg-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
+const themeInit = `(function(){try{var t=localStorage.getItem("gtg-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}var p=localStorage.getItem("gtg-palette");if(p){document.documentElement.dataset.palette=p;}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

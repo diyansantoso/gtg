@@ -6,7 +6,8 @@
 >
 > Terakhir diperbarui: **22 Desember 2026** (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
-> desain email, dan Logo Usaha).
+> desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
+> yang masih lokal belum deploy).
 > Dokumen pendamping: `docs/PRD.md` (kebutuhan awal 11 Des 2026),
 > `docs/DOKUMENTASI-SISTEM-GTG-COMPUTER.md` (ringkasan sistem + flowchart,
 > 14 Des 2026), `docs/telegram-bot.md` (panduan pasang bot Telegram).
@@ -26,7 +27,9 @@ Agar tidak terjadi klaim berlebihan, istilah status dipakai persis:
 | **Lokal, belum deploy** | Kode ada di salinan kerja Muse dan build pernah lulus, tetapi sengaja belum dipush/dideploy. |
 | **Mockup saja** | Rancangan sudah disiapkan/dibahas, belum dibangun ke aplikasi. |
 
-**Peringatan penting per 22 Desember 2026:** kemudahan **Salin Pesan
+**Peringatan penting per 22 Desember 2026:** tampilan tahap 1 mirip
+Prototype 02 (Shell berkelompok, Beranda kartu, tema Profil, HP)
+masih lokal dan belum deploy; kemudahan **Salin Pesan
 WhatsApp / Salin PIN** masih lokal dan belum deploy; label
 **Lewat Jatuh Tempo / Segera Jatuh Tempo / Masa Berlaku Habis** masih
 mockup dan belum dibangun. Sebaliknya fitur lain yang disebut live di
@@ -275,7 +278,9 @@ app/                  Halaman (App Router) per menu + API route
   sw.js/route.ts      Service worker berversi commit
   globals.css         Gaya global + CSS print dokumen (penting, Bab 13)
 components/
-  Shell.tsx           Kerangka aplikasi + menu berkelompok + drawer HP
+  Shell.tsx           Kerangka Prototype 02: sidebar berkelompok,
+                      header Ctrl K/Buat Baru/profil, drawer + menu bawah HP
+  ThemePreference.tsx Profil akun + Preferensi tampilan (mode/palet)
   WelcomeGate.tsx     Layar akun menunggu/nonaktif
   AuthShell.tsx       Kerangka login/daftar
   InvoiceEditor.tsx / InvoicePreview.tsx
@@ -312,6 +317,7 @@ lib/
   email-template.ts   Subjek + teks + HTML email dokumen
   email-logo.ts       Logo GTG bawaan PNG base64 untuk CID email
   logo.ts             Validasi/raster logo Pengaturan untuk email
+  theme.ts            Preferensi tema personal per akun (localStorage)
   bot/                engine.ts (aturan/menu), ai.ts (model AI),
                       config.ts (persona/FAQ), store.ts (booking/status),
                       notify-owner.ts (notifikasi Telegram ke owner)
@@ -323,18 +329,31 @@ supabase/             SQL per fitur (Bab 19)
 docs/                 PRD, dokumentasi sistem, panduan bot, dokumen ini
 ```
 
-Menu aplikasi (`components/Shell.tsx`, berkelompok):
+Menu aplikasi (`components/Shell.tsx`, berkelompok ala Prototype 02,
+tahap visual 1 lokal belum deploy per 22 Desember 2026):
 
-- **Operasional:** Beranda `/`, Pekerjaan `/pekerjaan`, Jadwal `/jadwal`.
-- **Dokumen:** RAB `/rab`, Invoice `/invoice`, Tanda Terima
-  `/tanda-terima`.
-- **Katalog:** Produk `/produk`, Jasa `/jasa`, Pelanggan `/pelanggan`.
-- **Sistem:** Laporan `/laporan`, Traffic `/traffic` (admin),
-  Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
-  Pengaturan `/pengaturan`.
-- HP: hamburger + drawer sebagai navigasi utama, ditambah menu bawah
-  Beranda/Pekerjaan/RAB/Invoice/Menu (pengecualian yang diminta Diyan
-  untuk aplikasi ini; aturan umum proyek Diyan adalah hamburger+drawer).
+- **Beranda** `/` di atas kelompok.
+- **Operasional:** Pekerjaan `/pekerjaan`, Jadwal `/jadwal`,
+  Pelanggan `/pelanggan`.
+- **Transaksi:** Tanda Terima `/tanda-terima`, RAB `/rab`,
+  Invoice `/invoice`, Pembayaran **KONSEP / BELUM AKTIF** (admin saja,
+  dialog penjelasan, tidak mencatat data nyata).
+- **Inventaris:** Produk `/produk`, Jasa `/jasa`, Persediaan
+  **KONSEP / BELUM AKTIF** (admin saja).
+- **Keuangan:** Laporan `/laporan`, Traffic `/traffic` (admin).
+- **Sistem:** Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
+  Pengaturan `/pengaturan`, Audit & Backup **KONSEP / BELUM AKTIF**
+  (admin saja).
+- Header: judul halaman, pencarian **Ctrl K** (pelanggan, invoice,
+  RAB, tanda terima, pekerjaan, jadwal, produk, jasa dari data yang
+  sudah termuat dan tersaring peran), **Buat Baru** ke form existing,
+  tombol gelap/terang, menu profil.
+- HP: hamburger + drawer berkelompok sebagai navigasi utama,
+  ditambah menu bawah Admin Beranda/Pekerjaan/Jadwal/Transaksi
+  (hub Tanda Terima/RAB/Invoice/Pembayaran konsep) dan Teknisi
+  Beranda/Pekerjaan/Jadwal tanpa Transaksi; safe-area dipertahankan.
+  Menu bawah adalah pengecualian yang diminta Diyan untuk aplikasi
+  ini; aturan umum proyek Diyan adalah hamburger+drawer.
 
 ---
 
@@ -563,8 +582,23 @@ aplikasi, bot Telegram (rincian wajib PIN), dan bot chat di gtg.my.id.
 ## 10. Modul Satu per Satu
 
 ### 10.1 Beranda (`app/page.tsx`)
-Ringkasan pekerjaan, pendapatan, piutang, jadwal terdekat, pintasan
-catat pekerjaan. Angka mengikuti batas peran.
+Tampilan tahap 1 mirip Prototype 02 (lokal, belum deploy): judul
+Beranda + tanggal WITA, pemilih periode Hari ini/Minggu ini/Bulan
+ini/Tahun ini (admin), empat kartu dua kolom di HP, Agenda hari ini,
+Perlu tindak lanjut, dan Aktivitas terbaru (admin). Kartu Admin
+berlabel jujur terhadap sumber data existing: **Nilai Invoice**
+(total invoice terbit periode itu, batal dikecualikan),
+**Pembayaran Masuk** (pembayaran periode itu), **Piutang** (sisa
+invoice belum lunas/DP saat ini), **Pekerjaan Aktif**
+(menunggu/proses saat ini). Label Penjualan bersih/Kas diterima
+bersih prototype TIDAK dipakai sebelum definisi retur/refund/diskon/
+pajak/kelebihan disepakati. Perlu tindak lanjut hanya kategori
+berdata nyata: invoice lewat jatuh tempo, RAB menunggu persetujuan
+(status terkirim), jadwal terlewat, stok rendah. Teknisi tidak
+melihat KPI keuangan, periode, maupun Aktivitas terbaru; kartunya
+Pekerjaan Aktif, Agenda Hari Ini, Pekerjaan Hari Ini, Jadwal 7 Hari,
+dan tindak lanjutnya operasional saja. Angka mengikuti batas peran
+dan data tersaring `scopeOwnData`.
 
 ### 10.2 Pekerjaan (`app/pekerjaan`)
 Catatan pekerjaan harian: tanggal, pelanggan, jenis pekerjaan
@@ -998,7 +1032,19 @@ ke browser.
   bawaan INVOICE) dan template invoice (klasik/modern/minimalis/
   premium, bawaan klasik); saklar pendaftaran; tombol Bersihkan Cache
   (sesi login tidak disentuh). Teknisi hanya melihat nama user + ganti
-  kata sandi sendiri.
+  kata sandi sendiri. **Profil akun + Preferensi tampilan**
+  (`components/ThemePreference.tsx`, `lib/theme.ts`, tahap visual 1
+  lokal belum deploy): tampil untuk Admin dan Teknisi di Pengaturan
+  (`/pengaturan#profil`); mode **Light / Dark / Ikuti Sistem** dan
+  palet **Navy & Royal Blue** (bawaan usaha) / **Slate & Teal** /
+  **Indigo & Violet** / **Graphite & Orange**, tombol **Gunakan
+  bawaan usaha**, pratinjau langsung lalu **Batal** mengembalikan
+  tema tersimpan atau **Simpan Preferensi** menyimpan per akun di
+  localStorage browser (`gtg-theme-pref:<user-id>`, belum sinkron
+  antarperangkat). Palet menggerakkan CSS variables `--gtg-*`
+  (sidebar/aksen chrome aplikasi); kop dokumen, tautan publik,
+  email, logo, dan izin tidak berubah. Tombol gelap/terang header
+  menyinkronkan mode preferensi akun yang sedang masuk.
 
 ### 10.11 Dokumen A4 bersama (Invoice/RAB/Tanda Terima)
 Satu kop surat seragam: nama GTG COMPUTER navy, tagline bawaan
@@ -1140,6 +1186,10 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
   kuning, Proses biru, Selesai hijau.
 - Mobile: target sentuh ≥48px, input 16px (anti zoom iOS), safe-area,
   form full-screen, tombol simpan sticky, hamburger + drawer.
+- Tema personal Profil akun (mode + palet) hanya chrome aplikasi;
+  warna dokumen/kop/email di atas tidak ikut berubah. Menu konsep
+  Pembayaran/Persediaan/Audit & Backup wajib berlabel KONSEP dan
+  tidak boleh tampak seperti fitur aktif.
 - Mockup yang disetujui Diyan harus sampai live persis layout-nya;
   bandingkan visual sebelum dinyatakan selesai. Screenshot Diyan adalah
   bukti visual utama; perbaiki akar struktural di semua halaman, bukan
@@ -1644,6 +1694,7 @@ jangan mengklaim selesai penuh.
 | Desain email + logo CID + PIN polos | Live 22 Des 2026, commit `a451aca` | Tidak ada SQL baru | Mengikuti SMTP | PIN belum terdeteksi Gmail pada uji Diyan; desain/logo email nyata mengikuti uji SMTP |
 | Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
 | Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
+| Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | **Lokal, belum deploy** 22 Des 2026 | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Typecheck/build + screenshot lokal; uji Diyan sesudah deploy belum ada |
 | Label lewat jatuh tempo/RAB masa berlaku habis | **Mockup saja, belum dibangun** | Tidak perlu SQL menurut mockup | Tidak ada env | Diyan memilih cukup penjelasan dulu |
 
 ### 24.2 Riwayat perubahan penting 19–22 Desember 2026

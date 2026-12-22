@@ -5,6 +5,38 @@
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
 
+/* Palet tema personal Profil akun (lib/theme.ts). Variabel ini hanya
+   menggerakkan chrome aplikasi; lembar dokumen (.doc-sheet) dan email
+   tidak memakainya, jadi kop/Print/Unduh tetap identitas GTG. */
+:root, :root[data-palette="navy-royal"] {
+  --gtg-sidebar: #0a1829; --gtg-accent: #2563eb; --gtg-accent-2: #38bdf8; --gtg-accent-soft: #dbeafe;
+}
+:root[data-palette="slate-teal"] {
+  --gtg-sidebar: #1e293b; --gtg-accent: #0f766e; --gtg-accent-2: #2dd4bf; --gtg-accent-soft: #ccfbf1;
+}
+:root[data-palette="indigo-violet"] {
+  --gtg-sidebar: #312e81; --gtg-accent: #7c3aed; --gtg-accent-2: #a78bfa; --gtg-accent-soft: #ede9fe;
+}
+:root[data-palette="graphite-orange"] {
+  --gtg-sidebar: #27272a; --gtg-accent: #ea580c; --gtg-accent-2: #fb923c; --gtg-accent-soft: #ffedd5;
+}
+.gtg-sidebar-bg { background-color: var(--gtg-sidebar); }
+.gtg-accent-bg { background-image: linear-gradient(120deg, var(--gtg-sidebar) 0%, var(--gtg-accent) 72%, var(--gtg-accent-2) 125%); }
+.gtg-accent-solid { background-color: var(--gtg-accent); }
+.gtg-accent-text { color: var(--gtg-accent); }
+.dark .gtg-accent-text { color: var(--gtg-accent-2); }
+.gtg-accent-soft-bg { background-color: var(--gtg-accent-soft); }
+.dark .gtg-accent-soft-bg { background-color: color-mix(in srgb, var(--gtg-accent) 22%, transparent); }
+/* Aksen lama aplikasi mengikuti palet terpilih (di luar lembar dokumen). */
+.bg-aurora { background-image: linear-gradient(120deg, var(--gtg-sidebar) 0%, var(--gtg-accent) 72%, var(--gtg-accent-2) 125%); }
+.doc-sheet .bg-aurora { background-image: linear-gradient(120deg, #142b4a 0%, #1e4a73 38%, #2563eb 72%, #38bdf8 115%); }
+.text-brand { color: var(--gtg-accent); }
+.doc-sheet .text-brand { color: #2563eb; }
+.bg-brand { background-color: var(--gtg-accent); }
+.doc-sheet .bg-brand { background-color: #2563eb; }
+.shadow-glow { box-shadow: 0 8px 32px -6px color-mix(in srgb, var(--gtg-accent) 45%, transparent); }
+:focus-visible { outline-color: var(--gtg-accent); }
+
 html { scroll-behavior: smooth; }
 
 /* Pengaman anti-geser-horizontal di HP. overflow-x: clip (bukan hidden)
@@ -30,7 +62,7 @@ body {
 
 /* Fokus keyboard yang jelas di seluruh aplikasi */
 :focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--gtg-accent);
   outline-offset: 2px;
   border-radius: 6px;
 }
