@@ -152,6 +152,8 @@ interface Store {
   deleteProductMaster: (kind: ProductMasterKind, id: string) => Promise<Result>;
   /** Admin: geser urutan master naik/turun. */
   moveProductMaster: (kind: ProductMasterKind, id: string, direction: -1 | 1) => Promise<Result>;
+  /** Admin: tulis ulang urutan master produk (drag and drop). */
+  reorderProductMaster: (kind: ProductMasterKind, orderedIds: string[]) => Promise<Result>;
   /** Admin: tambah/edit/aktif-nonaktif master kategori atau satuan jasa.
    * Rename ikut memperbarui jasa yang memakai nama lama. */
   saveServiceMaster: (kind: ServiceMasterKind, input: { id?: string; name: string; is_active?: boolean }) => Promise<Result>;
@@ -159,6 +161,8 @@ interface Store {
   deleteServiceMaster: (kind: ServiceMasterKind, id: string) => Promise<Result>;
   /** Admin: geser urutan master jasa naik/turun. */
   moveServiceMaster: (kind: ServiceMasterKind, id: string, direction: -1 | 1) => Promise<Result>;
+  /** Admin: tulis ulang urutan master jasa (drag and drop). */
+  reorderServiceMaster: (kind: ServiceMasterKind, orderedIds: string[]) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
@@ -1292,12 +1296,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  const reorderCatalogMaster = async (
+    scope: MasterScope, kind: CatalogMasterKind, orderedIds: string[],
+  ): Promise<Result> => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const cfg = masterConfig(scope, kind);
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} ${cfg.scopeLabel}`); if (adminOnly) return adminOnly;
+    const byId = new Map(cfg.list.map((x) => [x.id, x]));
+    if (orderedIds.length !== cfg.list.length || orderedIds.some((id) => !byId.has(id))) {
+      return { ok: false, error: "Urutan berubah. Muat ulang halaman lalu coba lagi." };
+    }
+    const rows = orderedIds.map((id, i) => ({ ...byId.get(id)!, sort_order: (i + 1) * 10 }));
+    if (isDemo) {
+      persistDemo(cfg.applyDemo(rows));
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    for (const row of rows) {
+      const { error } = await sb.from(cfg.table).update({ sort_order: row.sort_order }).eq("id", row.id);
+      if (error) return { ok: false, error: masterSqlError(scope, error.message) };
+    }
+    await reload();
+    return { ok: true };
+  };
+
   const saveProductMaster: Store["saveProductMaster"] = (kind, input) => saveCatalogMaster("product", kind, input);
   const deleteProductMaster: Store["deleteProductMaster"] = (kind, id) => deleteCatalogMaster("product", kind, id);
   const moveProductMaster: Store["moveProductMaster"] = (kind, id, direction) => moveCatalogMaster("product", kind, id, direction);
   const saveServiceMaster: Store["saveServiceMaster"] = (kind, input) => saveCatalogMaster("service", kind, input);
   const deleteServiceMaster: Store["deleteServiceMaster"] = (kind, id) => deleteCatalogMaster("service", kind, id);
   const moveServiceMaster: Store["moveServiceMaster"] = (kind, id, direction) => moveCatalogMaster("service", kind, id, direction);
+  const reorderProductMaster: Store["reorderProductMaster"] = (kind, orderedIds) => reorderCatalogMaster("product", kind, orderedIds);
+  const reorderServiceMaster: Store["reorderServiceMaster"] = (kind, orderedIds) => reorderCatalogMaster("service", kind, orderedIds);
 
   // --- Master sapaan pelanggan (admin) ---
   const salutationUsage = (name: string) =>
@@ -2398,7 +2429,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,

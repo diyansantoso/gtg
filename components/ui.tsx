@@ -83,7 +83,7 @@ export function StatusBadge({ status }: { status: string }) {
     </span>
   );
 }
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   // Portal ke document.body: modal di dalam pembungkus animate-fade-up
   // (transform) membuat elemen fixed menempel ke area konten, bukan layar,
   // sehingga header/menu bawah tetap terlihat di HP.
@@ -101,7 +101,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-950/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <div
-        className="h-[100dvh] max-h-[100dvh] w-full min-w-0 animate-sheet-up overflow-y-auto overscroll-contain bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-0 shadow-lift [scroll-padding-bottom:8.5rem] [scroll-padding-top:5rem] dark:bg-slate-900 dark:shadow-card-dark sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:animate-pop-in sm:rounded-[28px] sm:px-6 sm:pb-5 md:max-w-2xl"
+        className={cx("h-[100dvh] max-h-[100dvh] w-full min-w-0 animate-sheet-up overflow-y-auto overscroll-contain bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-0 shadow-lift [scroll-padding-bottom:8.5rem] [scroll-padding-top:5rem] dark:bg-slate-900 dark:shadow-card-dark sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:animate-pop-in sm:rounded-[28px] sm:px-6 sm:pb-5 md:max-w-2xl", wide && "sm:max-w-[880px] md:max-w-[880px]")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between gap-3 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 sm:-mx-6 sm:px-6 sm:pt-5">

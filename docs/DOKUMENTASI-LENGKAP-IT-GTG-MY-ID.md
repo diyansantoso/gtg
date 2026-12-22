@@ -727,8 +727,16 @@ tabel. Pencarian nama/kode/kategori/satuan, filter kategori
 (mengikuti tab), status Aktif/Nonaktif, dan stok ada/rendah/habis
 (hanya Produk; tab Jasa filter stok nonaktif dan kolom stok jasa
 tampil "—", bukan nol). Tombol **Tambah Produk** dan **Tambah Jasa**
-terpisah; **Kelola Kategori Produk** dan **Kelola Kategori Jasa**
-tetap terpisah per jenis (admin). Database Produk (`products`) dan
+terpisah; satu tombol admin **Kelola Kategori & Satuan** membuka
+modal lebar (maks. 880px) dengan pemilih **Produk/Jasa** dan tab
+**Kategori/Satuan** berhitung item, pencarian, filter status
+Semua/Aktif/Nonaktif, ringkasan aktif/nonaktif, tambah ringkas
+(Enter), daftar baris kompak dengan pegangan seret untuk drag
+urutan, panah naik/turun sebagai cadangan HP, edit nama di tempat
+(Enter simpan, Esc batal), dan ikon aksi edit/aktif-nonaktif/hapus.
+Master Produk dan Jasa tetap terpisah di database. Mockup panel
+profesional ini disetujui Diyan 22 Desember 2026; status panel baru:
+**lokal, belum deploy**. Database Produk (`products`) dan
 Jasa (`services`) **tidak digabung**; halaman membaca dua sumber
 existing. Rute lama `/produk` redirect ke `/produk-jasa?tab=produk`
 dan `/jasa` ke `/produk-jasa?tab=jasa`; detail produk tetap
@@ -740,8 +748,9 @@ memilih dari katalog yang sama. Status: **lokal, belum deploy**
 Produk: SKU, kategori, harga jual, harga modal (margin),
 satuan, saklar lacak stok, stok + peringatan menipis, spesifikasi,
 garansi, riwayat stok, aktif/nonaktif. Kategori & satuan adalah
-**master yang dikelola admin** lewat tombol **Kelola Kategori
-Produk** di halaman Produk & Jasa (tambah, edit nama, urutan naik/turun,
+**master yang dikelola admin** lewat tombol **Kelola Kategori &
+Satuan** (pemilih Produk) di halaman Produk & Jasa (tambah, edit nama,
+drag urutan/panah naik/turun,
 aktif/nonaktif, hapus; tabel `product_categories`/`product_units`,
 SQL `supabase/produk-kategori-satuan.sql`). Seed kategori: Komputer,
 Laptop, Sparepart, Aksesori, Printer, CCTV, Jaringan, Penyimpanan,
@@ -759,8 +768,9 @@ menampilkan pesan SQL belum dijalankan; simpan produk tetap jalan.
 Di produksi SQL Produk sudah dijalankan Diyan 22 Desember 2026.
 Teknisi hanya membaca master, tidak bisa mengelolanya. Jasa: nama, harga, deskripsi,
 garansi, kategori, satuan, urutan tampil. Kategori & satuan jasa
-juga **master yang dikelola admin** lewat tombol **Kelola Kategori
-Jasa** di halaman Produk & Jasa (tambah, edit nama, urutan naik/turun,
+juga **master yang dikelola admin** lewat tombol **Kelola Kategori &
+Satuan** (pemilih Jasa) di halaman Produk & Jasa (tambah, edit nama,
+drag urutan/panah naik/turun,
 aktif/nonaktif, hapus; tabel `service_categories`/`service_units`,
 SQL `supabase/jasa-kategori-satuan.sql`). Seed kategori jasa:
 Instalasi, Service, Perbaikan, CCTV, Jaringan, Komputer, Laptop,
@@ -778,8 +788,10 @@ paket/kunjungan/unit/titik/jam) dan menu kelola menampilkan pesan
 SQL belum dijalankan; simpan jasa tetap jalan. Di produksi SQL Jasa
 sudah dijalankan Diyan 22 Desember 2026. Panel kelola produk
 dan jasa memakai komponen bersama `components/CatalogMasterManager.tsx`
-(`ProductMasterManager`/`ServiceMasterManager`), inti simpan/hapus/
-geser bersama di `lib/store.tsx`. Rename master dan pembaruan pemakai adalah dua langkah berurutan dari
+(`ProductMasterManager`/`ServiceMasterManager` sebagai pembungkus scope
+awal), inti simpan/hapus/geser/urut-ulang (drag) bersama di
+`lib/store.tsx`; drag menulis ulang `sort_order` 10,20,30,… sekali
+jalan, tanpa SQL baru. Modal memakai opsi `wide` di `components/ui.tsx`. Rename master dan pembaruan pemakai adalah dua langkah berurutan dari
 aplikasi, bukan satu transaksi database; bila langkah pemakai gagal,
 pesan error harus dibaca dan data pemakai diperiksa manual. Edit/hapus
 jasa tersedia di semua model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
@@ -1768,8 +1780,8 @@ jangan mengklaim selesai penuh.
 | Nama pelanggan + perusahaan/tempat | Live 19 Des 2026, commit `0c04d515` | Sudah dijalankan Diyan 19 Des 2026 | Tidak ada env baru | Simpan ber-perusahaan, screenshot, tanda tangan/publik/print belum terkonfirmasi |
 | Traffic real-time + ringkasan browser/OS/IP/negara/layar | Live 20 Des 2026 | SQL awal/ringkasan pernah disiapkan; rerun versi per pengunjung belum dinyatakan | `TRAFFIC_HASH_SALT` opsional | Diyan berkata tampilan "sudah sip"; daftar per sesi terisi dari HP belum terkonfirmasi |
 | Template WhatsApp salam waktu + sapaan | Live 22 Des 2026, commit `02ea53b` | SQL sapaan sukses dalam gabungan sapaan+produk+jasa | Tidak ada env baru | Simpan sapaan dan kirim WA nyata belum dinyatakan |
-| Kelola Kategori & Satuan Produk | Live 22 Des 2026, commit `68b7935` | SQL produk sukses dalam gabungan yang sama | Tidak ada env baru | Uji kelola nyata belum dinyatakan |
-| Kelola Kategori & Satuan Jasa | Live 22 Des 2026, commit `df65129` | SQL jasa sukses dalam gabungan yang sama | Tidak ada env baru | Uji kelola nyata belum dinyatakan |
+| Kelola Kategori & Satuan Produk | Live 22 Des 2026, commit `68b7935`; panel modal profesional live 22 Des 2026 | SQL produk sukses dalam gabungan yang sama; panel baru tanpa SQL baru | Tidak ada env baru | Uji kelola nyata dan visual panel baru belum dinyatakan |
+| Kelola Kategori & Satuan Jasa | Live 22 Des 2026, commit `df65129`; panel modal profesional live 22 Des 2026 | SQL jasa sukses dalam gabungan yang sama; panel baru tanpa SQL baru | Tidak ada env baru | Uji kelola nyata dan visual panel baru belum dinyatakan |
 | Satuan item Invoice | Live 22 Des 2026, commit `90d3c48` | SQL sukses dalam gabungan satuan invoice+catatan | Tidak ada env baru | Invoice lama satuan non-`unit` perlu edit+simpan ulang; uji nyata belum dinyatakan |
 | Catatan Rahasia + Catatan Umum | Live 22 Des 2026, commit `e1e618e` | Kedua SQL sukses dalam gabungan satuan invoice+catatan | `CLIENT_SECRET_NOTES_KEY` sudah dibuat | Redeploy sesudah env dan uji simpan/salin/edit reauth belum terkonfirmasi |
 | Ketentuan pembayaran invoice/RAB | Live 22 Des 2026, commit `273283f` | Tidak ada SQL baru | Rekening dari Pengaturan | Tampil pada screenshot invoice Diyan; uji print menyeluruh belum dinyatakan |

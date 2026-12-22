@@ -18,8 +18,7 @@ import {
 import { Shell } from "./Shell";
 import { ProductForm } from "./ProductForm";
 import { ServiceForm } from "./ServiceForm";
-import { ProductMasterManager } from "./ProductMasterManager";
-import { ServiceMasterManager } from "./CatalogMasterManager";
+import { CatalogMasterManager } from "./CatalogMasterManager";
 import { Btn, Card, CardBody, Empty, ErrorBox, inputCls, Modal, PageTitle } from "./ui";
 import { ViewModePicker, useViewMode } from "./ViewMode";
 import { useStore } from "../lib/store";
@@ -48,7 +47,7 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
   const [stock, setStock] = useState<"" | "ada" | "rendah" | "habis">("");
   const [editingProduct, setEditingProduct] = useState<Partial<Product> | null>(null);
   const [editingService, setEditingService] = useState<Partial<Service> | null>(null);
-  const [managingMaster, setManagingMaster] = useState<"produk" | "jasa" | null>(null);
+  const [managingMaster, setManagingMaster] = useState(false);
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useViewMode("produk-jasa");
 
@@ -245,14 +244,9 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
         action={(
           <div className="flex flex-wrap gap-2">
             {user?.role === "admin" && (
-              <>
-                <Btn variant="outline" onClick={() => setManagingMaster("produk")}>
-                  <Settings2 className="h-4 w-4" /> Kelola Kategori Produk
-                </Btn>
-                <Btn variant="outline" onClick={() => setManagingMaster("jasa")}>
-                  <Settings2 className="h-4 w-4" /> Kelola Kategori Jasa
-                </Btn>
-              </>
+              <Btn variant="outline" onClick={() => setManagingMaster(true)}>
+                <Settings2 className="h-4 w-4" /> Kelola Kategori &amp; Satuan
+              </Btn>
             )}
             <Btn onClick={() => setEditingProduct({})}><Plus className="h-4 w-4" /> Tambah Produk</Btn>
             <Btn variant="navy" className="!bg-teal-600 hover:!bg-teal-500" onClick={() => setEditingService({})}>
@@ -413,14 +407,9 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
             onUseExisting={(existing) => setEditingService(existing)} />
         </Modal>
       )}
-      {managingMaster === "produk" && user?.role === "admin" && (
-        <Modal title="Kelola Kategori & Satuan Produk" onClose={() => setManagingMaster(null)}>
-          <ProductMasterManager />
-        </Modal>
-      )}
-      {managingMaster === "jasa" && user?.role === "admin" && (
-        <Modal title="Kelola Kategori & Satuan Jasa" onClose={() => setManagingMaster(null)}>
-          <ServiceMasterManager />
+      {managingMaster && user?.role === "admin" && (
+        <Modal wide title="Kelola Kategori & Satuan" onClose={() => setManagingMaster(false)}>
+          <CatalogMasterManager initialScope={tab === "jasa" ? "service" : "product"} />
         </Modal>
       )}
     </Shell>
