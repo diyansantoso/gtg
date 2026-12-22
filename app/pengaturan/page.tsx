@@ -8,7 +8,7 @@ import { DEFAULT_TAGLINE, DocumentHeader, DocumentKop, KOP_DESIGNS, KopLogo, kop
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, inputCls, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clearAllCaches } from "../../lib/cache";
-import { invoiceNoLabel } from "../../lib/utils";
+import { invoiceNoLabel, parseLegacyBankInfo } from "../../lib/utils";
 import { IMAGE_PRESETS, compressImageToDataUrl } from "../../lib/imageCompression";
 import { isRegistrationOpen } from "../../lib/registration";
 import { OwnAccountSettings } from "../../components/OwnAccountSettings";
@@ -31,11 +31,30 @@ export default function PengaturanPage() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
+  const [sectionError, setSectionError] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null);
+  // Kunci yang sedang diedit pengguna: data yang dimuat ulang dari
+  // server tidak boleh menimpa ketikan yang belum tersimpan.
+  const dirtyRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => { setForm(db.settings); }, [db.settings]);
+  useEffect(() => {
+    setForm((prev) => {
+      const next = { ...prev };
+      Object.entries(db.settings).forEach(([key, value]) => {
+        if (!dirtyRef.current.has(key)) next[key] = value;
+      });
+      // Kolom pembayaran baru yang masih kosong diisi dari info
+      // transfer lama (bank_info) agar langsung bisa diedit,
+      // bukan tampil placeholder seolah belum pernah diatur.
+      const legacy = parseLegacyBankInfo(db.settings.bank_info);
+      if (!dirtyRef.current.has("bank_name") && !(next.bank_name || "").trim()) next.bank_name = legacy.bankName;
+      if (!dirtyRef.current.has("bank_account") && !(next.bank_account || "").trim()) next.bank_account = legacy.bankAccount;
+      if (!dirtyRef.current.has("bank_holder") && !(next.bank_holder || "").trim()) next.bank_holder = legacy.bankHolder;
+      return next;
+    });
+  }, [db.settings]);
 
   // Teknisi: Pengaturan versi terbatas — hanya nama user dan ganti
   // kata sandi akunnya sendiri. Pengaturan usaha, saklar
@@ -51,19 +70,48 @@ export default function PengaturanPage() {
   }
 
   const nextNo = Math.max(90, ...db.invoices.map((i) => i.no)) + 1;
-  const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key: string, value: string) => {
+    dirtyRef.current.add(key);
+    setForm((f) => ({ ...f, [key]: value }));
+  };
+  const markClean = (keys: string[]) => keys.forEach((k) => dirtyRef.current.delete(k));
   const stamp = stampFromSettings(form);
   const hasCustomStamp = Boolean(stamp.image);
   const hasCustomLogo = /^data:image\/(png|webp|jpeg);base64,/.test(form.logo_image || "");
 
   async function save(keys: string[], label: string) {
-    setBusy(label); setError("");
+    setError("");
+    setSectionError((s) => ({ ...s, [label]: "" }));
     const patch: Record<string, string> = {};
-    keys.forEach((k) => { patch[k] = form[k] ?? ""; });
+    keys.forEach((k) => { patch[k] = (form[k] ?? "").trim(); });
+    if (label === "pembayaran") {
+      const { bank_name, bank_account } = patch;
+      if ((bank_name && !bank_account) || (!bank_name && bank_account)) {
+        const msg = "Bank dan nomor rekening harus diisi berdua, atau kosongkan keduanya.";
+        setSectionError((s) => ({ ...s, [label]: msg }));
+        return;
+      }
+      if (bank_account && !/^[\d\s-]+$/.test(bank_account)) {
+        const msg = "Nomor rekening hanya boleh berisi angka, spasi, dan tanda hubung.";
+        setSectionError((s) => ({ ...s, [label]: msg }));
+        return;
+      }
+      // Tiga kolom baru adalah sumber utama; info lama dibersihkan
+      // agar invoice tidak lagi bergantung pada bank_info.
+      patch.bank_info = "";
+    }
+    setBusy(label);
     const res = await saveSettings(patch);
     setBusy("");
-    if (res.ok) { setSaved(label); setTimeout(() => setSaved(""), 3000); }
-    else setError(res.error || "Gagal menyimpan pengaturan.");
+    if (res.ok) {
+      markClean([...keys, ...(label === "pembayaran" ? ["bank_info"] : [])]);
+      setForm((f) => ({ ...f, ...patch }));
+      setSaved(label); setTimeout(() => setSaved(""), 3000);
+    } else {
+      const msg = res.error || "Gagal menyimpan pengaturan.";
+      setError(msg);
+      setSectionError((s) => ({ ...s, [label]: msg }));
+    }
   }
 
   /** Upload logo/cap: dikompres otomatis (transparansi dipertahankan) sebelum disimpan. */
@@ -87,6 +135,7 @@ export default function PengaturanPage() {
       if (dataUrl.length > 600_000) throw new Error(`Gambar ${label.toLowerCase()} terlalu besar setelah dikompres. Pakai PNG yang lebih sederhana.`);
       const res = await saveSettings(kind === "logo" ? { logo_image: dataUrl } : { stamp_image: dataUrl });
       if (!res.ok) throw new Error(res.error || `Gagal menyimpan ${label.toLowerCase()}.`);
+      markClean([kind === "logo" ? "logo_image" : "stamp_image"]);
       setSaved(kind); setTimeout(() => setSaved(""), 3000);
     } catch (e) {
       setError(e instanceof Error ? e.message : `Gagal mengunggah ${label.toLowerCase()}.`);
@@ -101,7 +150,7 @@ export default function PengaturanPage() {
     setBusy("logo"); setError("");
     const res = await saveSettings({ logo_image: "" });
     setBusy("");
-    if (res.ok) { setSaved("logo"); setTimeout(() => setSaved(""), 3000); }
+    if (res.ok) { markClean(["logo_image"]); setSaved("logo"); setTimeout(() => setSaved(""), 3000); }
     else setError(res.error || "Gagal menghapus logo unggahan.");
   }
 
@@ -109,7 +158,7 @@ export default function PengaturanPage() {
     setBusy("cap"); setError("");
     const res = await saveSettings({ stamp_image: "" });
     setBusy("");
-    if (res.ok) { setSaved("cap"); setTimeout(() => setSaved(""), 3000); }
+    if (res.ok) { markClean(["stamp_image"]); setSaved("cap"); setTimeout(() => setSaved(""), 3000); }
     else setError(res.error || "Gagal menghapus cap unggahan.");
   }
 
@@ -118,7 +167,7 @@ export default function PengaturanPage() {
     setBusy("kop"); setError("");
     const res = await saveSettings({ kop_design: id });
     setBusy("");
-    if (res.ok) { setSaved("kop"); setTimeout(() => setSaved(""), 3000); }
+    if (res.ok) { markClean(["kop_design"]); setSaved("kop"); setTimeout(() => setSaved(""), 3000); }
     else setError(res.error || "Gagal menyimpan desain kop.");
   }
 
@@ -141,7 +190,7 @@ export default function PengaturanPage() {
     setBusy("pendaftaran"); setError("");
     const res = await saveSettings({ registration_open: next });
     setBusy("");
-    if (res.ok) { setSaved("pendaftaran"); setTimeout(() => setSaved(""), 3000); }
+    if (res.ok) { markClean(["registration_open"]); setSaved("pendaftaran"); setTimeout(() => setSaved(""), 3000); }
     else {
       set("registration_open", currentlyOpen ? "true" : "false");
       setError(res.error || "Gagal menyimpan saklar pendaftaran.");
@@ -219,7 +268,8 @@ export default function PengaturanPage() {
                 </div>
                 <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">Pratinjau kepala dokumen. Switch Logo berlaku desain A &amp; C; desain B &amp; D memang tanpa logo. Switch tersimpan lewat tombol Simpan Profil.</p>
               </div>
-              {saved === "profil" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Profil usaha tersimpan.</p>}
+              {saved === "profil" && <p role="status" className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Profil usaha tersimpan.</p>}
+              <ErrorBox text={sectionError.profil || ""} />
               <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy === "profil"} className="flex-1">{busy === "profil" ? "Menyimpan…" : "Simpan Profil"}</Btn></FormActions>
             </form>
           </CardBody>
@@ -305,10 +355,11 @@ export default function PengaturanPage() {
                   <Field label="Nomor rekening" optional><input inputMode="numeric" value={form.bank_account || ""} onChange={(e) => set("bank_account", e.target.value)} className={inputCls} placeholder="cth. 704445217500" /></Field>
                 </div>
                 <Field label="Atas nama" optional><input value={form.bank_holder || ""} onChange={(e) => set("bank_holder", e.target.value)} className={inputCls} placeholder="cth. Diyan Santoso" /></Field>
-                {!form.bank_name && !form.bank_account && form.bank_info && (
-                  <p className="text-xs text-slate-400 dark:text-slate-500">Info transfer lama masih dipakai: {form.bank_info}. Isi tiga kolom di atas untuk menggantikannya.</p>
+                {form.bank_info && (
+                  <p className="text-xs text-slate-400 dark:text-slate-500">Tiga kolom di atas diisi otomatis dari info transfer lama dan bisa langsung diedit. Tekan Simpan Pembayaran agar tersimpan sebagai bank, nomor rekening, dan atas nama.</p>
                 )}
-                {saved === "pembayaran" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Pembayaran tersimpan.</p>}
+                {saved === "pembayaran" && <p role="status" className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Pembayaran tersimpan.</p>}
+                <ErrorBox text={sectionError.pembayaran || ""} />
                 <FormActions inModal={false}><Btn type="submit" variant="navy" disabled={busy === "pembayaran"} className="flex-1">{busy === "pembayaran" ? "Menyimpan…" : "Simpan Pembayaran"}</Btn></FormActions>
               </form>
             </CardBody>

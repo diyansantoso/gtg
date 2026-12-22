@@ -653,17 +653,6 @@ Aturan:
   keterangan bila ada, permintaan konfirmasi.
 - Nomor tujuan, tautan, dan PIN diteruskan apa adanya; helper
   hanya menyusun teks dan tautan `wa.me`.
-- PIN tanda tangan tampil terpisah baris sendiri dalam format
-  monospace WhatsApp (tiga backtick) sesudah label
-  `PIN tanda tangan:` agar pelanggan mudah menekan lama dan
-  menyalin PIN-nya saja; kalimat instruksi tanda tangan tetap
-  di atasnya. PIN tidak pernah ditampilkan di halaman publik.
-- Di kartu **Bagikan ke Pelanggan** halaman detail Invoice, RAB,
-  dan Tanda Terima ada tombol **Salin Pesan WhatsApp** (menyalin
-  pesan final yang sama persis dengan tombol Kirim via WhatsApp)
-  dan tombol **Salin PIN** menonjol di dekatnya bila PIN ada dan
-  belum ditandatangani (`components/WaCopyButtons.tsx`), dengan
-  umpan balik **Pesan Tersalin** / **PIN Tersalin**.
 
 Contoh final (nama dan tempat fiktif):
 
@@ -681,11 +670,7 @@ Jatuh tempo: 25 Desember 2026
 Lihat invoice:
 https://it.gtg.my.id/invoice/<token>
 
-Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN berikut.
-PIN tanda tangan:
-```
-123456
-```
+Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: 123456
 
 Terima kasih.
 GTG COMPUTER
@@ -755,7 +740,12 @@ ke browser.
   switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email; Logo kop upload
   PNG (dikompres maks 512px, bisa kembali bawaan); Cap stempel upload
   PNG + gaya/warna/posisi/ukuran/opacity/layer; Pembayaran (bank,
-  nomor rekening, atas nama); judul dokumen (NOTA/INVOICE/KWITANSI,
+  nomor rekening, atas nama — kolom baru yang kosong di-prefill
+  otomatis dari `bank_info` lama lewat `parseLegacyBankInfo` agar
+  langsung bisa diedit, simpan pembayaran menulis tiga kolom baru
+  dan mengosongkan `bank_info`; form Pengaturan tidak menimpa
+  ketikan yang belum tersimpan saat data dimuat ulang, umpan balik
+  sukses/error tampil di kartu Profil dan Pembayaran); judul dokumen (NOTA/INVOICE/KWITANSI,
   bawaan INVOICE) dan template invoice (klasik/modern/minimalis/
   premium, bawaan klasik); saklar pendaftaran; tombol Bersihkan Cache
   (sesi login tidak disentuh). Teknisi hanya melihat nama user + ganti

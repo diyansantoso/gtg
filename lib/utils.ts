@@ -151,6 +151,40 @@ export const WARRANTY_TERMS =
  * cadangan bank_info lama); label lama seperti "Transfer :" dan
  * pemisah "·" dibersihkan agar tidak tampil dobel di dokumen.
  */
+/**
+ * Pecah info transfer lama satu baris (bank_info) menjadi tiga
+ * kolom Pengaturan > Pembayaran, mis.
+ * "Transfer : CIMB 704445217500 a.n. Diyan Santoso."
+ * -> { bankName: "CIMB Niaga", bankAccount: "704445217500",
+ *      bankHolder: "Diyan Santoso" }.
+ * Dipakai untuk prefill form bila kolom baru masih kosong agar
+ * nilai lama bisa langsung diedit, bukan tampil placeholder.
+ */
+export function parseLegacyBankInfo(legacy?: string | null): {
+  bankName: string; bankAccount: string; bankHolder: string;
+} {
+  const text = (legacy || "")
+    .replace(/\s*\n\s*/g, " ")
+    .replace(/\s*·\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^(pembayaran\s+)?(melalui\s+)?transfer(\s+ke)?\s*[:·\-–—]?\s*/i, "")
+    .replace(/^[·\-–—:]\s*/, "")
+    .trim();
+  if (!text) return { bankName: "", bankAccount: "", bankHolder: "" };
+  const holderMatch = text.match(/\ba\.?\s?n\.?\s+(.+?)\.?$/i);
+  const bankHolder = holderMatch ? holderMatch[1].trim().replace(/\.$/, "") : "";
+  const beforeHolder = (holderMatch ? text.slice(0, holderMatch.index) : text).trim();
+  const accountMatch = beforeHolder.match(/(\d[\d\s-]{4,}\d)\s*$/);
+  const bankAccount = accountMatch ? accountMatch[1].replace(/[\s-]/g, "") : "";
+  let bankName = (accountMatch ? beforeHolder.slice(0, accountMatch.index) : beforeHolder)
+    .trim()
+    .replace(/^bank\s+/i, "")
+    .replace(/[:·\-–—]+$/, "")
+    .trim();
+  if (/^cimb$/i.test(bankName)) bankName = "CIMB Niaga";
+  return { bankName, bankAccount, bankHolder };
+}
+
 export function paymentTransferTerm(info: {
   bankName?: string | null; bankAccount?: string | null;
   bankHolder?: string | null; legacy?: string | null;
