@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Sans, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "../lib/store";
 import { AppShell } from "../components/Shell";
@@ -31,17 +32,22 @@ export const viewport: Viewport = {
   ],
 };
 
+// Font rekomendasi GTG: Inter bawaan, Plus Jakarta Sans dan
+// IBM Plex Sans sebagai pilihan personal di Pengaturan > Profil akun.
+// next/font mengunduh dan menyajikan font dari domain sendiri
+// (tanpa permintaan ke Google saat runtime) dengan fallback sistem.
+const fontInter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-inter", display: "swap" });
+const fontJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-jakarta", display: "swap" });
+const fontPlex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-plex", display: "swap" });
+
 // Terapkan tema sebelum halaman digambar agar tidak berkedip:
 // pilihan tersimpan di localStorage, bila belum ada ikuti sistem.
-const themeInit = `(function(){try{var t=localStorage.getItem("gtg-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}var p=localStorage.getItem("gtg-palette");if(p){document.documentElement.dataset.palette=p;}}catch(e){}})();`;
+const themeInit = `(function(){try{var t=localStorage.getItem("gtg-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}var p=localStorage.getItem("gtg-palette");if(p){document.documentElement.dataset.palette=p;}var f=localStorage.getItem("gtg-font");if(f){document.documentElement.dataset.font=f;}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id" suppressHydrationWarning className={`${fontInter.variable} ${fontJakarta.variable} ${fontPlex.variable}`}>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body>

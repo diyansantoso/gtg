@@ -29,7 +29,7 @@ export default function ProdukDetailPage() {
     if (!confirm(`Hapus produk "${product!.name}" permanen?${stockNote} Invoice/RAB lama tetap utuh karena nama dan harga item tersimpan di dokumen.`)) return;
     setError("");
     const res = await deleteProduct(product!.id);
-    if (res.ok) router.push("/produk");
+    if (res.ok) router.push("/produk-jasa?tab=produk");
     else setError(res.error || "Gagal menghapus produk.");
   }
 

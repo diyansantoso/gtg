@@ -88,7 +88,7 @@ export default function DashboardPage() {
         { label: "Invoice lewat jatuh tempo", count: overdueInvoices.length, href: "/invoice", icon: AlertTriangle, tone: "bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-300" },
         { label: "RAB menunggu persetujuan", count: rabMenunggu.length, href: "/rab", icon: FileText, tone: "bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300" },
         { label: "Jadwal terlewat", count: jadwalTerlewat.length, href: "/jadwal", icon: CalendarClock, tone: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300" },
-        { label: "Stok rendah", count: stokRendah.length, href: "/produk", icon: Package, tone: "bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300" },
+        { label: "Stok rendah", count: stokRendah.length, href: "/produk-jasa?tab=produk", icon: Package, tone: "bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300" },
       ]
     : [
         { label: "Jadwal terlewat", count: jadwalTerlewat.length, href: "/jadwal", icon: CalendarClock, tone: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300" },

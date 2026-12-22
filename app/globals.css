@@ -9,7 +9,7 @@
    menggerakkan chrome aplikasi; lembar dokumen (.doc-sheet) dan email
    tidak memakainya, jadi kop/Print/Unduh tetap identitas GTG. */
 :root, :root[data-palette="navy-royal"] {
-  --gtg-sidebar: #0a1829; --gtg-accent: #2563eb; --gtg-accent-2: #38bdf8; --gtg-accent-soft: #dbeafe;
+  --gtg-sidebar: #0a1829; --gtg-accent: #2563eb; --gtg-accent-2: #14b8a6; --gtg-accent-soft: #dbeafe;
 }
 :root[data-palette="slate-teal"] {
   --gtg-sidebar: #1e293b; --gtg-accent: #0f766e; --gtg-accent-2: #2dd4bf; --gtg-accent-soft: #ccfbf1;
@@ -19,6 +19,42 @@
 }
 :root[data-palette="graphite-orange"] {
   --gtg-sidebar: #27272a; --gtg-accent: #ea580c; --gtg-accent-2: #fb923c; --gtg-accent-soft: #ffedd5;
+}
+
+/* Token desain rekomendasi GTG (mockup font/style/warna 22 Des 2026):
+   Inter + Navy #0A1829, Royal Blue #2563EB, Teal #14B8A6.
+   Radius kartu 14px, input/tombol 11px, badge pill; bayangan sangat
+   tipis di Light dan tanpa bayangan berat di Dark; garis 1px lebih
+   penting daripada shadow. Token hanya chrome aplikasi. */
+:root {
+  --gtg-bg: #f6f8fb; --gtg-surface: #ffffff; --gtg-surface-2: #eef3f8;
+  --gtg-text: #0f172a; --gtg-muted: #64748b; --gtg-line: #e2e8f0;
+  --gtg-radius: 14px; --gtg-radius-control: 11px;
+  --gtg-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --gtg-success: #15803d; --gtg-success-bg: #dcfce7;
+  --gtg-warn: #b45309; --gtg-warn-bg: #fef3c7;
+  --gtg-danger: #b91c1c; --gtg-danger-bg: #fee2e2;
+  --gtg-info-bg: #dbeafe;
+  --gtg-font: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.dark {
+  --gtg-bg: #0b1220; --gtg-surface: #111c2e; --gtg-surface-2: #17263d;
+  --gtg-text: #e8eef7; --gtg-muted: #a8b5c7; --gtg-line: #263750;
+  --gtg-shadow: none;
+  --gtg-success-bg: #123524; --gtg-warn-bg: #3a2a0e;
+  --gtg-danger-bg: #3b1717; --gtg-info-bg: #17325e;
+}
+/* Font personal Profil akun; bawaan Inter. Lembar dokumen tetap Inter
+   resmi (lihat .doc-sheet) apa pun pilihan font aplikasi. */
+:root[data-font="jakarta"] { --gtg-font: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; }
+:root[data-font="plex"] { --gtg-font: var(--font-plex), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+.gtg-font-sample-inter { font-family: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif; }
+.gtg-font-sample-jakarta { font-family: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; }
+.gtg-font-sample-plex { font-family: var(--font-plex), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+/* Angka tabular: digit sama lebar untuk uang, tanggal, jam, nomor dokumen. */
+.gtg-nums, table, input[type="number"], input[type="date"], input[type="time"] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 .gtg-sidebar-bg { background-color: var(--gtg-sidebar); }
 .gtg-accent-bg { background-image: linear-gradient(120deg, var(--gtg-sidebar) 0%, var(--gtg-accent) 72%, var(--gtg-accent-2) 125%); }
@@ -46,16 +82,19 @@ html, body { overflow-x: clip; }
 body { max-width: 100%; }
 
 body {
-  @apply bg-slate-100 text-slate-800 antialiased dark:bg-navy-950 dark:text-slate-100;
-  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  @apply text-slate-800 antialiased dark:text-slate-100;
+  background-color: var(--gtg-bg);
+  font-family: var(--gtg-font);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   background-image:
-    radial-gradient(60rem 32rem at 110% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(60rem 32rem at 110% -10%, rgba(20, 184, 166, 0.10), transparent 60%),
     radial-gradient(52rem 30rem at -10% 0%, rgba(37, 99, 235, 0.10), transparent 55%);
   background-attachment: fixed;
 }
 .dark body {
   background-image:
-    radial-gradient(60rem 32rem at 110% -10%, rgba(56, 189, 248, 0.10), transparent 60%),
+    radial-gradient(60rem 32rem at 110% -10%, rgba(20, 184, 166, 0.08), transparent 60%),
     radial-gradient(52rem 30rem at -10% 0%, rgba(37, 99, 235, 0.14), transparent 55%);
 }
 ::selection { background: #2563eb; color: #fff; }
@@ -183,6 +222,10 @@ body {
 .doc-sheet {
   width: 794px; min-height: 1123px; padding: 38px 49px 56px;
   border-radius: 6px; display: flex; flex-direction: column; color-scheme: light;
+  /* Kop/dokumen resmi selalu Inter + Navy/Royal Blue/Teal, tidak
+     mengikuti font/palet personal aplikasi. */
+  font-family: var(--font-inter), "Inter", Arial, Helvetica, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 .invoice-body, .rab-body { flex: 1; display: flex; flex-direction: column; }
 .doc-page-number {

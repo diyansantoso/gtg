@@ -53,11 +53,10 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
   {
     label: "Inventaris",
     items: [
-      { href: "/produk", label: "Produk", icon: Package },
-      { href: "/jasa", label: "Jasa", icon: Wrench },
+      { href: "/produk-jasa", label: "Produk & Jasa", icon: Package },
       {
         label: "Persediaan", icon: Boxes, admin: true,
-        concept: "Riwayat mutasi stok masuk-keluar masih konsep. Stok dan batas minimum produk tetap diatur dari menu Produk.",
+        concept: "Riwayat mutasi stok masuk-keluar masih konsep. Stok dan batas minimum produk tetap diatur dari menu Produk & Jasa.",
       },
     ],
   },
@@ -91,12 +90,16 @@ const CREATE_ITEMS = [
   { href: "/tanda-terima/baru", label: "Tanda Terima", icon: PackageCheck },
   { href: "/rab/baru", label: "RAB", icon: Calculator },
   { href: "/invoice/baru", label: "Invoice", icon: FileText },
-  { href: "/produk", label: "Produk", icon: Package },
-  { href: "/jasa", label: "Jasa", icon: Wrench },
+  { href: "/produk-jasa?tab=produk", label: "Produk", icon: Package },
+  { href: "/produk-jasa?tab=jasa", label: "Jasa", icon: Wrench },
 ];
 
 function isActive(pathname: string, href?: string): boolean {
   if (!href) return false;
+  // Detail produk lama /produk/[id] tetap menyalakan menu Produk & Jasa.
+  if (href === "/produk-jasa") {
+    return pathname === href || pathname.startsWith("/produk/");
+  }
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 
@@ -214,8 +217,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       ...db.receipts.map((r) => ({ label: `${receiptNoLabel(r.no)} · ${r.item_name}`, sub: clientName(r.client_id), href: `/tanda-terima/detail/${r.id}`, type: "Tanda Terima" })),
       ...db.work.map((w) => ({ label: w.description, sub: `${clientName(w.client_id)} · ${w.job_type}`, href: "/pekerjaan", type: "Pekerjaan" })),
       ...db.schedules.map((s) => ({ label: s.title, sub: clientName(s.client_id), href: `/jadwal?tanggal=${s.scheduled_date}`, type: "Jadwal" })),
-      ...db.products.map((p) => ({ label: p.name, sub: p.category, href: "/produk", type: "Produk" })),
-      ...db.services.map((s) => ({ label: s.name, sub: s.category, href: "/jasa", type: "Jasa" })),
+      ...db.products.map((p) => ({ label: p.name, sub: p.category, href: "/produk-jasa?tab=produk", type: "Produk" })),
+      ...db.services.map((s) => ({ label: s.name, sub: s.category, href: "/produk-jasa?tab=jasa", type: "Jasa" })),
     ];
     return all.filter((x) => `${x.label} ${x.sub} ${x.type}`.toLowerCase().includes(q)).slice(0, 12);
   }, [db, query]);

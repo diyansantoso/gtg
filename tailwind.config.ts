@@ -10,13 +10,13 @@ const config: Config = {
         brand: { DEFAULT: "#2563eb", dark: "#1d4ed8", light: "#dbeafe" },
         sky2: "#38bdf8",
       },
-      fontFamily: { sans: ["'Plus Jakarta Sans'", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"] },
+      fontFamily: { sans: ["var(--gtg-font)", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"] },
       borderRadius: { "4xl": "2rem" },
       boxShadow: {
-        soft: "0 4px 24px rgba(20,43,74,0.08)",
-        card: "0 1px 2px rgba(20,43,74,0.05), 0 8px 24px -8px rgba(20,43,74,0.10)",
+        soft: "0 8px 24px rgba(15,23,42,0.06)",
+        card: "0 8px 24px rgba(15,23,42,0.06)",
         lift: "0 2px 4px rgba(20,43,74,0.06), 0 16px 40px -12px rgba(20,43,74,0.18)",
-        glow: "0 8px 32px -6px rgba(37,99,235,0.45)",
+        glow: "0 8px 24px -8px rgba(37,99,235,0.40)",
         "card-dark": "0 1px 2px rgba(0,0,0,0.35), 0 12px 32px -12px rgba(0,0,0,0.55)",
       },
       backgroundImage: {

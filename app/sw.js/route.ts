@@ -24,7 +24,7 @@ const KNOWN_CACHES = [SHELL_CACHE, STATIC_CACHE, FONT_CACHE];
 // Kerangka aplikasi yang di-precache. Tautan publik invoice/RAB
 // TIDAK masuk daftar ini dan tidak pernah di-cache (selalu segar).
 const PRECACHE = ["/", "/login", "/manifest.webmanifest", "/icon.svg"];
-const APP_ROUTES = ["/", "/login", "/daftar", "/pekerjaan", "/jadwal", "/rab", "/invoice", "/tanda-terima", "/produk", "/jasa", "/pelanggan", "/laporan", "/traffic", "/bot-ai", "/pengguna", "/pengaturan"];
+const APP_ROUTES = ["/", "/login", "/daftar", "/pekerjaan", "/jadwal", "/rab", "/invoice", "/tanda-terima", "/produk-jasa", "/produk", "/jasa", "/pelanggan", "/laporan", "/traffic", "/bot-ai", "/pengguna", "/pengaturan"];
 
 function isAppRoute(pathname) {
   if (APP_ROUTES.includes(pathname)) return true;

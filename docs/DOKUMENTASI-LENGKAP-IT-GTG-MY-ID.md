@@ -265,7 +265,9 @@ app/                  Halaman (App Router) per menu + API route
   rab/ invoice/ tanda-terima/
                       Daftar, baru/, detail/[id]/, edit/[id]/,
                       dan [token]/ = halaman publik pelanggan
-  produk/ jasa/ pelanggan/   Katalog (+ pelanggan/[id], produk/[id])
+  produk-jasa/ pelanggan/  Katalog satu halaman tab Semua/Produk/Jasa
+                      (produk/ jasa/ = rute lama, redirect ke tab terkait;
+                      + pelanggan/[id], produk/[id] detail produk)
   laporan/ pengguna/ pengaturan/ bot-ai/ traffic/
   login/ daftar/
   api/register/       Pendaftaran (cek saklar)
@@ -281,7 +283,7 @@ app/                  Halaman (App Router) per menu + API route
 components/
   Shell.tsx           Kerangka Prototype 02: sidebar berkelompok,
                       header Ctrl K/Buat Baru/profil, drawer + menu bawah HP
-  ThemePreference.tsx Profil akun + Preferensi tampilan (mode/palet)
+  ThemePreference.tsx Profil akun + Preferensi tampilan (font/mode/palet)
   WelcomeGate.tsx     Layar akun menunggu/nonaktif
   AuthShell.tsx       Kerangka login/daftar
   InvoiceEditor.tsx / InvoicePreview.tsx
@@ -295,6 +297,8 @@ components/
   Stamp.tsx           Cap stempel dokumen
   PaymentProof.tsx    Lampiran bukti pembayaran
   BotSettings.tsx     Pengaturan Bot AI
+  CatalogPage.tsx     Katalog Produk & Jasa satu tab (label jenis,
+                      filter kategori/status/stok, kartu/daftar/tabel)
   CatalogMasterManager.tsx  Kelola Kategori & Satuan Produk/Jasa
   ClientSalutationMasterManager.tsx  Kelola Sapaan pelanggan (admin)
   ClientSalutationField.tsx  Dropdown sapaan master + nilai lama
@@ -341,7 +345,9 @@ tahap visual 1 live 22 Desember 2026, commit `04657a8`):
 - **Transaksi:** Tanda Terima `/tanda-terima`, RAB `/rab`,
   Invoice `/invoice`, Pembayaran **KONSEP / BELUM AKTIF** (admin saja,
   dialog penjelasan, tidak mencatat data nyata).
-- **Inventaris:** Produk `/produk`, Jasa `/jasa`, Persediaan
+- **Inventaris:** Produk & Jasa `/produk-jasa` (satu menu, tab
+  Semua/Produk/Jasa; rute lama `/produk` dan `/jasa` redirect ke
+  tab terkait), Persediaan
   **KONSEP / BELUM AKTIF** (admin saja).
 - **Keuangan:** Laporan `/laporan`, Traffic `/traffic` (admin).
 - **Sistem:** Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
@@ -714,12 +720,28 @@ tahap cepat dan riwayat perjalanan barang di dokumen.
   edit biasa.
 - Pelanggan tanda tangan penyerah dengan PIN di tautan publik.
 
-### 10.7 Produk dan Jasa (`app/produk`, `app/jasa`)
+### 10.7 Produk & Jasa satu tab (`app/produk-jasa`, `components/CatalogPage.tsx`)
+Satu halaman katalog dengan tab **Semua / Produk / Jasa** dan label
+jenis **PRODUK** (biru) / **JASA** (teal) di kartu, daftar, dan
+tabel. Pencarian nama/kode/kategori/satuan, filter kategori
+(mengikuti tab), status Aktif/Nonaktif, dan stok ada/rendah/habis
+(hanya Produk; tab Jasa filter stok nonaktif dan kolom stok jasa
+tampil "—", bukan nol). Tombol **Tambah Produk** dan **Tambah Jasa**
+terpisah; **Kelola Kategori Produk** dan **Kelola Kategori Jasa**
+tetap terpisah per jenis (admin). Database Produk (`products`) dan
+Jasa (`services`) **tidak digabung**; halaman membaca dua sumber
+existing. Rute lama `/produk` redirect ke `/produk-jasa?tab=produk`
+dan `/jasa` ke `/produk-jasa?tab=jasa`; detail produk tetap
+`/produk/[id]`. Sidebar satu menu **Produk & Jasa**; Buat Baru dan
+pencarian Ctrl K membuka tab terkait. Editor RAB/Invoice tetap
+memilih dari katalog yang sama. Status: **lokal, belum deploy**
+(22 Desember 2026).
+
 Produk: SKU, kategori, harga jual, harga modal (margin),
 satuan, saklar lacak stok, stok + peringatan menipis, spesifikasi,
 garansi, riwayat stok, aktif/nonaktif. Kategori & satuan adalah
-**master yang dikelola admin** lewat tombol **Kelola Kategori &
-Satuan** di halaman Produk (tambah, edit nama, urutan naik/turun,
+**master yang dikelola admin** lewat tombol **Kelola Kategori
+Produk** di halaman Produk & Jasa (tambah, edit nama, urutan naik/turun,
 aktif/nonaktif, hapus; tabel `product_categories`/`product_units`,
 SQL `supabase/produk-kategori-satuan.sql`). Seed kategori: Komputer,
 Laptop, Sparepart, Aksesori, Printer, CCTV, Jaringan, Penyimpanan,
@@ -738,7 +760,7 @@ Di produksi SQL Produk sudah dijalankan Diyan 22 Desember 2026.
 Teknisi hanya membaca master, tidak bisa mengelolanya. Jasa: nama, harga, deskripsi,
 garansi, kategori, satuan, urutan tampil. Kategori & satuan jasa
 juga **master yang dikelola admin** lewat tombol **Kelola Kategori
-& Satuan** di halaman Jasa (tambah, edit nama, urutan naik/turun,
+Jasa** di halaman Produk & Jasa (tambah, edit nama, urutan naik/turun,
 aktif/nonaktif, hapus; tabel `service_categories`/`service_units`,
 SQL `supabase/jasa-kategori-satuan.sql`). Seed kategori jasa:
 Instalasi, Service, Perbaikan, CCTV, Jaringan, Komputer, Laptop,
@@ -1059,18 +1081,28 @@ ke browser.
   premium, bawaan klasik); saklar pendaftaran; tombol Bersihkan Cache
   (sesi login tidak disentuh). Teknisi hanya melihat nama user + ganti
   kata sandi sendiri. **Profil akun + Preferensi tampilan**
-  (`components/ThemePreference.tsx`, `lib/theme.ts`, tahap visual 1
-  lokal belum deploy): tampil untuk Admin dan Teknisi di Pengaturan
-  (`/pengaturan#profil`); mode **Light / Dark / Ikuti Sistem** dan
-  palet **Navy & Royal Blue** (bawaan usaha) / **Slate & Teal** /
-  **Indigo & Violet** / **Graphite & Orange**, tombol **Gunakan
-  bawaan usaha**, pratinjau langsung lalu **Batal** mengembalikan
-  tema tersimpan atau **Simpan Preferensi** menyimpan per akun di
-  localStorage browser (`gtg-theme-pref:<user-id>`, belum sinkron
-  antarperangkat). Palet menggerakkan CSS variables `--gtg-*`
-  (sidebar/aksen chrome aplikasi); kop dokumen, tautan publik,
-  email, logo, dan izin tidak berubah. Tombol gelap/terang header
-  menyinkronkan mode preferensi akun yang sedang masuk.
+  (`components/ThemePreference.tsx`, `lib/theme.ts`): tampil untuk
+  Admin dan Teknisi di Pengaturan (`/pengaturan#profil`); font
+  **Inter** (bawaan/rekomendasi) / **Plus Jakarta Sans** /
+  **IBM Plex Sans** dengan contoh angka tabular, mode **Light /
+  Dark / Ikuti Sistem**, dan palet **Navy & Royal Blue** (bawaan
+  usaha) / **Slate & Teal** / **Indigo & Violet** /
+  **Graphite & Orange**, tombol **Gunakan bawaan usaha**
+  (mengembalikan font Inter + palet Navy & Royal Blue), pratinjau
+  langsung lalu **Batal** mengembalikan tema tersimpan atau
+  **Simpan Preferensi** menyimpan per akun di localStorage browser
+  (`gtg-theme-pref:<user-id>` berisi mode/palet/font, belum sinkron
+  antarperangkat; kunci umum `gtg-theme`/`gtg-palette`/`gtg-font`
+  untuk skrip awal anti-kedip di `app/layout.tsx`). Font dimuat
+  `next/font/google` (Inter, Plus Jakarta Sans, IBM Plex Sans)
+  sebagai CSS variables `--font-inter`/`--font-jakarta`/
+  `--font-plex`, disajikan dari domain sendiri dengan fallback
+  sistem. Font/palet menggerakkan CSS variables `--gtg-*` (font,
+  sidebar/aksen, latar/permukaan/teks/garis, radius, bayangan,
+  warna status chrome aplikasi); kop dokumen tetap Inter resmi
+  Navy/Royal Blue/Teal, tautan publik, email, logo, dan izin
+  tidak berubah. Tombol gelap/terang header menyinkronkan mode
+  preferensi akun yang sedang masuk tanpa menghapus font/palet.
 
 ### 10.11 Dokumen A4 bersama (Invoice/RAB/Tanda Terima)
 Satu kop surat seragam: nama GTG COMPUTER navy, tagline bawaan
@@ -1204,15 +1236,28 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
   blok monospace. Jangan menaruh PIN di subjek email.
 
 ### 12.2 Warna dan tampilan
-- Navy utama dokumen/kop: `#0B2A4A` (satu warna untuk GTG COMPUTER di
-  kop desain D). Palet aplikasi: Deep Navy `#142B4A`, Royal Blue
-  `#2563EB`, Sky Blue `#38BDF8`, font Plus Jakarta Sans.
+- Rekomendasi final font/style/warna (mockup disetujui Diyan
+  22 Desember 2026): **Inter + Navy `#0A1829`, Royal Blue
+  `#2563EB`, Teal `#14B8A6`**; latar terang `#F6F8FB`, kartu putih,
+  garis `#E2E8F0`, teks `#0F172A`, pendukung `#64748B`; dark navy
+  gelap (bukan hitam pekat) latar `#0B1220`, permukaan `#111C2E`.
+  Font alternatif personal: Plus Jakarta Sans (ramah/marketing),
+  IBM Plex Sans (teknis/engineering). Navy utama dokumen/kop
+  desain D tetap `#0B2A4A`; kop dokumen selalu Inter resmi.
+- Style: kartu radius 14px, input/tombol radius 11px tinggi
+  44–48px, badge pill min 26px, bayangan sangat tipis di Light
+  (`0 8px 24px rgba(15,23,42,.06)`) dan tanpa bayangan berat di
+  Dark, garis 1px lebih penting daripada shadow, judul semibold,
+  label form 13px semibold, angka tabular (`tnum`) untuk uang,
+  tanggal, jam, dan nomor dokumen, tabel header navy angka kanan,
+  fokus ring aksen. Token di `app/globals.css` (`--gtg-*`),
+  komponen bersama di `components/ui.tsx`.
 - Status: hijau = lunas/selesai, kuning = DP/menunggu, biru = proses,
   merah = belum lunas/terlambat/batal. Papan pekerjaan: Menunggu
   kuning, Proses biru, Selesai hijau.
 - Mobile: target sentuh ≥48px, input 16px (anti zoom iOS), safe-area,
   form full-screen, tombol simpan sticky, hamburger + drawer.
-- Tema personal Profil akun (mode + palet) hanya chrome aplikasi;
+- Tema personal Profil akun (font + mode + palet) hanya chrome aplikasi;
   warna dokumen/kop/email di atas tidak ikut berubah. Menu konsep
   Pembayaran/Persediaan/Audit & Backup wajib berlabel KONSEP dan
   tidak boleh tampak seperti fitur aktif.
@@ -1736,7 +1781,9 @@ jangan mengklaim selesai penuh.
 | Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
 | Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
 | Lebar konten desktop maksimal 1600px | Live 22 Des 2026, commit `23aeca8` | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |
+| Font/style/warna rekomendasi GTG + ganti font di Pengaturan | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env; font/mode/palet localStorage per akun | Typecheck/build lokal; cek visual Diyan sesudah deploy |
 | Master Sapaan Pelanggan + sapaan penerima dokumen | Live 22 Des 2026 (commit sapaan+grup menu) | SQL `pelanggan-sapaan-master.sql` belum dijalankan | Tidak ada env baru | Typecheck/build; uji kelola, simpan custom, WA/email, publik/Print sesudah SQL+deploy |
+| Produk & Jasa satu tab (Semua/Produk/Jasa, label jenis, filter stok) | **Lokal, belum deploy** | Tidak ada SQL; tabel Produk/Jasa tetap terpisah | Tidak ada env baru | Typecheck/build lokal; cek visual desktop/HP sesudah deploy |
 | Label lewat jatuh tempo/RAB masa berlaku habis | **Mockup saja, belum dibangun** | Tidak perlu SQL menurut mockup | Tidak ada env | Diyan memilih cukup penjelasan dulu |
 
 ### 24.2 Riwayat perubahan penting 19–22 Desember 2026

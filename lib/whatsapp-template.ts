@@ -30,6 +30,7 @@ import {
  *   kosong tidak ditampilkan dan tidak meninggalkan baris kosong.
  * - Pesan invoice TIDAK menyebut status pembayaran.
  * - Tanda terima memakai tautan + PIN yang sama di setiap status.
+ * - PIN tampil terpisah baris sendiri sesudah label jelas.
  * - Helper ini hanya menyusun teks; nomor tujuan, tautan, dan PIN
  *   diteruskan apa adanya dari pemanggil.
  */
@@ -102,6 +103,10 @@ function detailLines(rows: Array<[string, string | null | undefined]>): string {
     .join("\n");
 }
 
+/**
+ * Paragraf PIN tanda tangan: kalimat instruksi, label jelas, lalu
+ * PIN sendiri di baris terpisah.
+ */
 function signPinParagraph(instruction: string, pin: string): string {
   return `${instruction}\nPIN tanda tangan: ${pin}`;
 }

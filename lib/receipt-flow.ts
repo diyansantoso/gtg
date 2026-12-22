@@ -134,8 +134,8 @@ export function receiptStatusSentence(
   }
 }
 
-/** Tautan wa.me berisi pesan tahap sekarang + tautan tanda terima yang sama. */
-export function receiptWaHref(args: {
+/** Pesan WhatsApp tahap sekarang + tautan tanda terima yang sama. */
+export function receiptWaMessage(args: {
   receipt: Pick<Receipt, "no" | "status" | "item_name" | "estimated_done" | "sign_pin" | "signed_at" | "share_token">;
   clientName?: string | null;
   clientCompanyName?: string | null;
@@ -143,8 +143,8 @@ export function receiptWaHref(args: {
   clientWhatsapp?: string | null;
   shareUrl: string;
 }): string {
-  const { receipt, clientName, clientCompanyName, clientSalutation, clientWhatsapp, shareUrl } = args;
-  return waHref(clientWhatsapp, receiptWaText({
+  const { receipt, clientName, clientCompanyName, clientSalutation, shareUrl } = args;
+  return receiptWaText({
     clientName,
     clientCompanyName,
     clientSalutation,
@@ -154,5 +154,10 @@ export function receiptWaHref(args: {
     shareUrl,
     signPin: receipt.sign_pin && !receipt.signed_at ? receipt.sign_pin : null,
     telegramSentence: telegramWaSentence("receipt", receipt.share_token),
-  }));
+  });
+}
+
+/** Tautan wa.me berisi pesan tahap sekarang + tautan tanda terima yang sama. */
+export function receiptWaHref(args: Parameters<typeof receiptWaMessage>[0]): string {
+  return waHref(args.clientWhatsapp, receiptWaMessage(args));
 }

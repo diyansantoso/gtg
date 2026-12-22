@@ -5,8 +5,8 @@ import { Building2, Check, Monitor, Moon, Sun } from "lucide-react";
 import type { Profile } from "../lib/types";
 import { cx } from "../lib/utils";
 import {
-  DEFAULT_THEME, PALETTES, applyThemePreference, loadThemePreference, saveThemePreference,
-  type PaletteId, type ThemeMode, type ThemePreference as Pref,
+  DEFAULT_THEME, FONTS, PALETTES, applyThemePreference, loadThemePreference, saveThemePreference,
+  type FontId, type PaletteId, type ThemeMode, type ThemePreference as Pref,
 } from "../lib/theme";
 import { Card, CardBody, CardHeader } from "./ui";
 
@@ -21,8 +21,9 @@ function initials(name: string): string {
 }
 
 /**
- * Profil akun + Preferensi tampilan (Prototype 02): mode
- * Light/Dark/Ikuti Sistem dan palet warna personal.
+ * Profil akun + Preferensi tampilan: font Inter (bawaan) /
+ * Plus Jakarta Sans / IBM Plex Sans, mode Light/Dark/Ikuti Sistem,
+ * dan palet warna personal.
  * Pilihan tampil sebagai PRATINJAU langsung; Batal mengembalikan
  * tema tersimpan, Simpan Preferensi menyimpan per akun di browser.
  * Tidak mengubah dokumen resmi, portal pelanggan, email, atau izin.
@@ -47,7 +48,7 @@ export function ThemePreference({ user }: { user: Profile }) {
     if (dirtyRef.current) applyThemePreference(savedRef.current);
   }, []);
 
-  const dirty = draft.mode !== saved.mode || draft.palette !== saved.palette;
+  const dirty = draft.mode !== saved.mode || draft.palette !== saved.palette || draft.font !== saved.font;
   dirtyRef.current = dirty;
 
   function preview(next: Pref) {
@@ -87,7 +88,35 @@ export function ThemePreference({ user }: { user: Profile }) {
 
         <div>
           <h3 className="font-extrabold text-navy-700 dark:text-slate-50">Preferensi tampilan</h3>
-          <p className="mt-4 text-sm font-bold text-slate-600 dark:text-slate-300">Mode tema</p>
+          <p className="mt-4 text-sm font-bold text-slate-600 dark:text-slate-300">Font</p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-3" role="group" aria-label="Font">
+            {FONTS.map((f) => {
+              const active = draft.font === f.id;
+              return (
+                <button key={f.id} type="button" aria-pressed={active}
+                  onClick={() => preview({ ...draft, font: f.id as FontId })}
+                  className={cx(
+                    "min-h-[48px] rounded-2xl border bg-white p-3 text-left transition dark:bg-slate-800",
+                    active
+                      ? "border-transparent ring-2 ring-[var(--gtg-accent)]"
+                      : "border-slate-200 hover:border-slate-300 dark:border-slate-700",
+                  )}>
+                  <span className={cx("block text-lg font-bold leading-tight text-navy-700 dark:text-slate-50", f.sampleClass)}>
+                    {f.label} {active && <Check className="inline h-4 w-4 gtg-accent-text" />}
+                  </span>
+                  <span className={cx("mt-1 block text-sm text-slate-600 dark:text-slate-300", f.sampleClass)}>
+                    Invoice INV/00101
+                  </span>
+                  <span className="gtg-nums block text-sm text-slate-500 dark:text-slate-400">
+                    Rp1.250.000 · 22 Des 2026 · 08.30 WITA
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-400 dark:text-slate-500">{f.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="mt-5 text-sm font-bold text-slate-600 dark:text-slate-300">Mode tema</p>
           <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Mode tema">
             {MODES.map((m) => {
               const active = draft.mode === m.value;
@@ -108,16 +137,16 @@ export function ThemePreference({ user }: { user: Profile }) {
           </div>
 
           <p className="mt-5 text-sm font-bold text-slate-600 dark:text-slate-300">Palet warna</p>
-          <button type="button" aria-pressed={draft.palette === DEFAULT_THEME.palette}
-            onClick={() => preview({ ...draft, palette: DEFAULT_THEME.palette })}
+          <button type="button" aria-pressed={draft.palette === DEFAULT_THEME.palette && draft.font === DEFAULT_THEME.font}
+            onClick={() => preview({ ...draft, palette: DEFAULT_THEME.palette, font: DEFAULT_THEME.font })}
             className={cx(
               "mt-2 flex min-h-[48px] items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition",
-              draft.palette === DEFAULT_THEME.palette
+              draft.palette === DEFAULT_THEME.palette && draft.font === DEFAULT_THEME.font
                 ? "border-transparent gtg-accent-soft-bg gtg-accent-text ring-2 ring-[var(--gtg-accent)]"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
             )}>
             <Building2 className="h-4 w-4" /> Gunakan bawaan usaha
-            {draft.palette === DEFAULT_THEME.palette && <Check className="h-4 w-4" />}
+            {draft.palette === DEFAULT_THEME.palette && draft.font === DEFAULT_THEME.font && <Check className="h-4 w-4" />}
           </button>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {PALETTES.map((p) => {

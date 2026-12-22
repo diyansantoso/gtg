@@ -6,13 +6,13 @@ import { Inbox, TriangleAlert, X } from "lucide-react";
 import { cx, STATUS_LABEL } from "../lib/utils";
 
 export const inputCls =
-  "min-h-12 w-full min-w-0 rounded-2xl border border-slate-300/90 bg-white px-4 py-3 text-base text-slate-800 shadow-[inset_0_1px_2px_rgba(20,43,74,0.04)] outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-brand/25 sm:text-sm";
-export const labelCls = "mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200";
+  "min-h-12 w-full min-w-0 rounded-[11px] border border-slate-300/90 bg-white px-4 py-3 text-base text-slate-800 shadow-[inset_0_1px_2px_rgba(20,43,74,0.04)] outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-brand/25 sm:text-sm";
+export const labelCls = "mb-1.5 block text-[13px] font-semibold text-slate-700 dark:text-slate-200";
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <section className={cx(
-      "min-w-0 rounded-3xl border border-slate-200/80 bg-white shadow-card transition-shadow dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark",
+      "min-w-0 rounded-[14px] border border-slate-200/80 bg-white shadow-card transition-shadow dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark",
       className,
     )}>{children}</section>
   );
@@ -56,7 +56,7 @@ export function Btn({ children, onClick, variant = "primary", disabled, type = "
   return (
     <button type={type} disabled={disabled} onClick={onClick}
       className={cx(
-        "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-[15px] font-bold transition duration-200 hover:-translate-y-px active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 sm:text-sm",
+        "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-[11px] px-4 py-3 text-[15px] font-bold transition duration-200 hover:-translate-y-px active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 sm:text-sm",
         styles, className,
       )}>
       {children}
@@ -77,7 +77,7 @@ export function StatusBadge({ status }: { status: string }) {
     status === "belum_lunas" ? "bg-red-500" :
     "bg-slate-400";
   return (
-    <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset", color)}>
+    <span className={cx("inline-flex min-h-[26px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset", color)}>
       <span className={cx("h-1.5 w-1.5 rounded-full", dot)} aria-hidden />
       {STATUS_LABEL[status] || status}
     </span>
