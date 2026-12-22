@@ -11,6 +11,7 @@ import {
   type DocumentEmailKind,
 } from "../../../../lib/email-template";
 import { receiptStatusSentence } from "../../../../lib/receipt-flow";
+import { GTG_LOGO_CID, GTG_LOGO_PNG_BASE64 } from "../../../../lib/email-logo";
 import type { ReceiptStatus } from "../../../../lib/types";
 
 /**
@@ -86,6 +87,7 @@ type DocRow = {
   signed_company_name?: string | null;
   // invoice
   work_record_id?: string | null;
+  issue_date?: string | null;
   due_date?: string | null;
   discount?: number;
   // rab
@@ -94,6 +96,7 @@ type DocRow = {
   tax_percent?: number;
   // receipt
   item_name?: string;
+  received_date?: string | null;
   status?: string;
   estimated_done?: string | null;
 };
@@ -175,7 +178,7 @@ async function composeEmail(
     }
     return invoiceEmail({
       ...recipient, invoiceNo: doc.no, workTitle, total,
-      dueDate: doc.due_date, shareUrl, signPin,
+      issueDate: doc.issue_date, dueDate: doc.due_date, shareUrl, signPin,
     });
   }
   if (kind === "rab") {
@@ -187,13 +190,15 @@ async function composeEmail(
     const total = afterDiscount + Math.round((afterDiscount * Number(doc.tax_percent || 0)) / 100);
     return rabEmail({
       ...recipient, rabNo: doc.no, title: doc.title || "", total,
-      validUntil: doc.valid_until, shareUrl, signPin,
+      issueDate: doc.issue_date, validUntil: doc.valid_until, shareUrl, signPin,
     });
   }
   return receiptEmail({
     ...recipient,
     receiptNo: doc.no,
     itemName: doc.item_name || "",
+    status: doc.status,
+    receivedDate: doc.received_date,
     statusSentence: receiptStatusSentence({
       status: (doc.status || "diterima") as ReceiptStatus,
       item_name: doc.item_name || "",
@@ -278,6 +283,14 @@ export async function POST(req: Request) {
       subject: email.subject,
       text: email.text,
       html: email.html,
+      // Logo GTG existing sebagai lampiran inline CID (SVG tidak
+      // aman di email); HTML merujuk cid:gtg-logo di kop.
+      attachments: [{
+        filename: "logo-gtg.png",
+        content: Buffer.from(GTG_LOGO_PNG_BASE64, "base64"),
+        cid: GTG_LOGO_CID,
+        contentType: "image/png",
+      }],
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "SMTP menolak pengiriman.";

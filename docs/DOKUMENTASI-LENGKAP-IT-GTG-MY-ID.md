@@ -646,6 +646,26 @@ nomor dokumen, total/jatuh tempo/masa berlaku/status, tautan
 publik, PIN terpisah baris sendiri, penutup GTG COMPUTER),
 subjek `Invoice INV/… dari GTG COMPUTER` dan setara untuk RAB/
 Tanda Terima. Tahap awal **tanpa lampiran PDF**, tautan saja.
+
+Desain HTML email (mockup disetujui Diyan 22 Des 2026,
+`~/workspace/proactivity/desain-email-dokumen-gtg/`): kop
+navy-teal, logo GTG existing yang sama dengan
+`components/Brand.tsx` (simbol G geometris putih + palang teal
+di kotak navy gradasi biru), kartu ringkasan (nomor, pekerjaan/
+barang, tanggal, jatuh tempo/masa berlaku oranye atau lencana
+status tanda terima, total besar teal), tombol pill teal
+**Buka Dokumen**, kotak PIN berisi baris polos
+`PIN tanda tangan dokumen: 123456` (digit utuh tanpa spasi agar
+Gmail mengenali kode seperti kode keamanan; baris yang sama ada
+di versi teks) lalu PIN monospace besar terpisah, ketentuan/
+catatan ringkas, footer kontak `WA: 08561630990 · it@gtg.my.id ·
+gtg.my.id`. Struktur tabel + inline style email-safe, lebar maks
+600px responsif. Logo SVG tidak aman di email (Gmail membuang,
+Outlook tidak mendukung), jadi logo dikirim sebagai PNG 192x192
+lampiran inline CID `cid:gtg-logo` dari `lib/email-logo.ts`
+(hanya diimpor route server, base64 tidak masuk bundle browser),
+tanpa gambar eksternal/hosting. Versi teks polos tetap dikirim
+bersamaan dengan isi yang sama.
 Rate limit 20 email/10 menit per pengguna + jeda 20 detik per
 dokumen+tujuan. Riwayat dicatat di `document_email_sends`;
 sebelum SQL riwayat belum aktif tetapi email tetap terkirim.
