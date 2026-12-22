@@ -9,7 +9,7 @@ import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadg
 import { ReceiptPreview } from "../../../../components/ReceiptPreview";
 import { ReceiptStatusFlow } from "../../../../components/ReceiptStatusFlow";
 import { ReceiptEstimateUpdate } from "../../../../components/ReceiptEstimateUpdate";
-import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref } from "../../../../lib/receipt-flow";
+import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref, receiptWaMessage } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { useStore } from "../../../../lib/store";
@@ -36,6 +36,7 @@ export default function TandaTerimaDetailPage() {
     : `/tanda-terima/${receipt.share_token}`;
   // Satu tautan yang sama dikirim ulang tiap tahap; pesan menyesuaikan status.
   const waArgs = { receipt, clientName: client?.name, clientCompanyName: documentClientCompanyName(receipt, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl };
+  const waText = receiptWaMessage(waArgs);
   const waHref = receiptWaHref(waArgs);
   const statusLabel = RECEIPT_STATUS_OPTIONS.find((o) => o.value === receipt.status)?.label || receipt.status;
   const nextStatus = nextReceiptStatus(receipt.status);
@@ -70,7 +71,7 @@ export default function TandaTerimaDetailPage() {
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
             statusHistory: receiptHistoryForDisplay(receipt),
             estimateHistory: normalizeEstimateHistory(receipt.estimate_history),
-            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             signature: receipt.signed_at && receipt.signature_data
               ? { name: receipt.signed_name || client?.name || "-", companyName: receipt.signed_company_name ?? null, at: receipt.signed_at, data: receipt.signature_data }
               : null,

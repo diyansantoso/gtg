@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Lock, Pencil, Plus, Search, Trash2, UserX, UserCheck, Users, X } from "lucide-react";
+import { Lock, Pencil, Plus, Search, Settings2, Trash2, UserX, UserCheck, Users, X } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { ClientSharingBadge, ClientSharingField } from "../../components/ClientSharingField";
 import { ClientSalutationField } from "../../components/ClientSalutationField";
+import { ClientSalutationMasterManager } from "../../components/ClientSalutationMasterManager";
 import { invoiceSummary, useStore } from "../../lib/store";
 import type { Client } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
@@ -27,6 +28,7 @@ export default function PelangganPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [viewMode, setViewMode] = useViewMode("pelanggan");
+  const [managingSalutations, setManagingSalutations] = useState(false);
 
   const rows = useMemo<Row[]>(() => db.clients
     // Teknisi melihat pelanggan buatannya sendiri + yang dibagikan
@@ -150,7 +152,16 @@ export default function PelangganPage() {
   return (
     <Shell>
       <PageTitle title="Pelanggan" subtitle="Data pelanggan GTG Computer beserta riwayat dan sisa tagihannya."
-        action={<Btn onClick={() => setEditing({ is_active: true, shared_with_technicians: true, salutation: "Bapak/Ibu" })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>} />
+        action={(
+          <div className="flex flex-wrap gap-2">
+            {isAdmin && (
+              <Btn variant="outline" onClick={() => setManagingSalutations(true)}>
+                <Settings2 className="h-4 w-4" /> Kelola Sapaan
+              </Btn>
+            )}
+            <Btn onClick={() => setEditing({ is_active: true, shared_with_technicians: true, salutation: "Bapak/Ibu" })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>
+          </div>
+        )} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -248,6 +259,12 @@ export default function PelangganPage() {
           </table>
           {rows.length === 0 && <Empty text="Tidak ada pelanggan yang cocok." />}
         </div></Card>
+      )}
+
+      {managingSalutations && isAdmin && (
+        <Modal title="Kelola Sapaan" onClose={() => setManagingSalutations(false)}>
+          <ClientSalutationMasterManager />
+        </Modal>
       )}
 
       {editing && (

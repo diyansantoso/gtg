@@ -192,7 +192,7 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
           status,
           estimateHistory,
           notes: notes.trim() || null,
-          clientName: client?.name || "-",
+          clientName: client?.name || "-", clientSalutation: client?.salutation,
           clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client),
           signature: initial.signature ?? null,
           clientAddress: client?.address,

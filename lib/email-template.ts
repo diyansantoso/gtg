@@ -5,7 +5,7 @@ import { waGreeting, type WaRecipient } from "./whatsapp-template";
  * Template email dokumen ke pelanggan GTG COMPUTER (RAB, Invoice,
  * Tanda Terima). Semangatnya sama dengan template WhatsApp
  * (lib/whatsapp-template.ts): salam waktu WITA, sapaan
- * Bapak/Ibu/Kak + nama pelanggan, nama perusahaan/tempat di bawahnya,
+ * sapaan master admin + nama pelanggan, nama perusahaan/tempat di bawahnya,
  * isi berparagraf, tautan dokumen, PIN tanda tangan terpisah baris
  * sendiri agar mudah disalin, penutup GTG COMPUTER.
  *

@@ -125,8 +125,9 @@ laptop/PC/printer, CCTV, jaringan, home service Denpasar–Badung/Canggu):
 - dashboard **Traffic** gtg.my.id — *live 20 Desember 2026,
   lihat Bab 10.14*,
 - template WhatsApp formal dengan salam waktu WITA dan sapaan
-  pelanggan **Bapak/Ibu/Kak/Bapak/Ibu**,
-- master **Kategori & Satuan** Produk dan Jasa yang dikelola admin,
+  pelanggan dari master admin (seed **Bapak/Ibu/Kak/Bapak/Ibu**),
+- master **Sapaan Pelanggan**, **Kategori & Satuan** Produk dan Jasa
+  yang dikelola admin,
 - **Catatan Umum** dan **Catatan Rahasia** per pelanggan yang
   tersimpan terenkripsi di database,
 - kirim RAB/Invoice/Tanda Terima via **email it@gtg.my.id** dengan
@@ -295,6 +296,8 @@ components/
   PaymentProof.tsx    Lampiran bukti pembayaran
   BotSettings.tsx     Pengaturan Bot AI
   CatalogMasterManager.tsx  Kelola Kategori & Satuan Produk/Jasa
+  ClientSalutationMasterManager.tsx  Kelola Sapaan pelanggan (admin)
+  ClientSalutationField.tsx  Dropdown sapaan master + nilai lama
   ClientGeneralNoteCard.tsx / ClientSecretNoteCard.tsx
   SendDocumentEmail.tsx     Tombol/modal/riwayat Kirim via Email
   WaCopyButtons.tsx         Salin WA/PIN — LOKAL, belum deploy
@@ -344,6 +347,12 @@ tahap visual 1 live 22 Desember 2026, commit `04657a8`):
 - **Sistem:** Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
   Pengaturan `/pengaturan`, Audit & Backup **KONSEP / BELUM AKTIF**
   (admin saja).
+- Grup Operasional/Transaksi/Inventaris/Keuangan/Sistem bisa
+  dibuka-tutup dengan klik judul grup (panah berputar, animasi halus,
+  target 48px, `aria-expanded`), desktop dan drawer HP sama; grup
+  berisi halaman aktif otomatis terbuka, pilihan tertutup tersimpan di
+  localStorage browser, sidebar ciut tetap ikon saja. Rute dan izin
+  tidak berubah. (Lokal, belum deploy.)
 - Header: judul halaman, pencarian **Ctrl K** (pelanggan, invoice,
   RAB, tanda terima, pekerjaan, jadwal, produk, jasa dari data yang
   sudah termuat dan tersaring peran), **Buat Baru** ke form existing,
@@ -417,7 +426,8 @@ bebas diarahkan ke WhatsApp.
 | `profiles` | Pengguna aplikasi: email, nama, `role` admin/teknisi, `approval_status` menunggu/aktif/nonaktif, `is_active`. |
 | `client_secret_notes` | Catatan Rahasia per pelanggan (username/password): hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server admin. |
 | `client_general_notes` | Catatan Umum per pelanggan: hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server sesudah verifikasi sesi + hak akses pelanggan. |
-| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, `salutation` (Bapak/Ibu/Kak/Bapak/Ibu), `email` (opsional, tujuan kirim dokumen), address, notes lama, `is_active`, `created_by`, `shared_with_technicians`. |
+| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, `salutation` (teks sapaan master admin, seed Bapak/Ibu/Kak/Bapak/Ibu), `email` (opsional, tujuan kirim dokumen), address, notes lama, `is_active`, `created_by`, `shared_with_technicians`. |
+| `client_salutations` | Master sapaan pelanggan: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `pelanggan-sapaan-master.sql`). |
 | `document_email_sends` | Riwayat kirim email dokumen: kind invoice/rab/receipt, document_id, to_email, subject, status terkirim/gagal, error, sent_by. RLS tanpa policy, hanya API server (SQL `pelanggan-email.sql`). |
 | `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
 | `product_categories`, `product_units` | Master kategori & satuan produk: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `produk-kategori-satuan.sql`). |
@@ -761,17 +771,25 @@ invoice lama tetap utuh.
 - Tampilan: nama orang besar/tebal, perusahaan/tempat kecil di
   bawahnya; dropdown gabungan `Nama — Tempat`; pencarian mencakup
   keduanya; peringatan duplikat gabungan nama+tempat atau WhatsApp sama.
-- Sapaan WhatsApp memakai **sapaan tersimpan + nama pelanggan**,
-  baris berikutnya **nama perusahaan/tempat** bila ada (lihat
-  Template WhatsApp di bawah). Pilihan **Sapaan** di form Pelanggan,
-  edit pelanggan, dan tambah cepat `ClientPicker`: **Bapak, Ibu,
-  Kak, Bapak/Ibu** (bawaan Bapak/Ibu, kolom `clients.salutation`,
-  SQL `supabase/pelanggan-sapaan.sql`). Daftar kartu dan detail
-  pelanggan menampilkan lencana kecil `Sapaan: ...`. SQL sapaan
-  sudah dijalankan Diyan 22 Desember 2026, sehingga pilihan dapat
-  tersimpan permanen. Perilaku fail-safe sebelum SQL tetap dipertahankan
-  untuk database baru/restore lama. **Tanda tangan dokumen tetap nama bersih
-  tanpa gelar.**
+- Sapaan memakai **sapaan tersimpan + nama pelanggan** di WhatsApp,
+  email, dan bagian penerima RAB/Invoice/Tanda Terima
+  (**Kepada Yth.** / **Ditagihkan Kepada** / **Diterima dari:**),
+  baris berikutnya **nama perusahaan/tempat** bila ada. Admin
+  mengelola daftar lewat tombol **Kelola Sapaan** di halaman
+  Pelanggan: tambah, edit nama, urutan naik/turun, aktif/nonaktif,
+  hapus, jumlah pemakai. Seed **Bapak, Ibu, Kak, Bapak/Ibu**;
+  contoh tambahan Mr., Mrs., Ms., Pak, Bu, Mas, Mbak, Om.
+  Rename memperbarui pelanggan pemakai; hapus ditolak bila masih
+  dipakai. Dropdown **Sapaan** form Pelanggan, edit/detail, dan
+  tambah cepat `ClientPicker` memakai master aktif; nilai
+  lama/nonaktif tetap tampil bertanda lama/nonaktif. Teks sapaan
+  disimpan di `clients.salutation` (maks 60 karakter), bukan FK.
+  SQL master `supabase/pelanggan-sapaan-master.sql` **belum
+  dijalankan Diyan** (fitur live 22 Desember 2026); sebelum SQL dropdown memakai seed empat nilai
+  dan sapaan custom ditolak dengan pesan SQL agar tidak hilang
+  diam-diam. SQL sapaan lama sudah dijalankan 22 Desember 2026.
+  Daftar/detail menampilkan lencana `Sapaan: ...`.
+  **Tanda tangan dokumen tetap nama bersih tanpa gelar.**
 - Dokumen belum ditandatangani mengikuti data pelanggan terbaru;
   saat tanda tangan disimpan, nama + perusahaan/tempat **dibekukan**
   (`signed_name`, `signed_company_name`) agar dokumen bertanda tangan
@@ -887,8 +905,9 @@ Aturan:
 - Salam waktu mengikuti jam kirim Asia/Makassar (WITA):
   04.00-10.59 pagi, 11.00-14.59 siang, 15.00-18.59 sore,
   19.00-03.59 malam. Sapaan mengikuti data pelanggan
-  (`clients.salutation`: Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu),
-  contoh `Selamat siang, Bapak Budi,` / `Ibu Sari,` / `Kak Budi,`.
+  (`clients.salutation`: teks master sapaan admin, seed
+  Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu), contoh
+  `Selamat siang, Bapak Budi,` / `Ibu Sari,` / `Mr. Gilbert,`.
   Nama pelanggan kosong cukup `Selamat ..., Bapak/Ibu,` tanpa dobel;
   perusahaan/tempat kosong **tidak ditampilkan** dan tidak
   meninggalkan baris kosong. Dokumen memakai perusahaan/tempat
@@ -1172,14 +1191,14 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 - Pesan WA invoice: tanpa status pembayaran.
 - Bahasa pelanggan bersih dari label internal/teknis (jangan tampilkan
   nama tabel, token, istilah A4 pada judul tautan, dsb).
-- **Sapaan**, **Kelola Kategori & Satuan**, **Catatan Umum**,
+- **Sapaan**, **Kelola Sapaan**, **Kelola Kategori & Satuan**, **Catatan Umum**,
   **Catatan Rahasia**, **Salin Username**, **Salin Password**,
   **Kirim via Email**, **Buka Dokumen**, **Logo Usaha**,
   **Simpan Logo**, **Hapus, kembali ke bawaan**.
 - Salam WhatsApp/email: `Selamat pagi/siang/sore/malam, <Sapaan>
   <Nama Pelanggan>,` lalu perusahaan/tempat pada baris berikutnya.
-- Tanda tangan tidak memakai Bapak/Ibu/Kak; sapaan hanya untuk
-  komunikasi WhatsApp/email.
+- Tanda tangan tidak memakai sapaan; sapaan tampil di penerima
+  dokumen dan komunikasi WhatsApp/email.
 - PIN email memakai baris polos persis
   `PIN tanda tangan dokumen: <6 digit>`; PIN WhatsApp terpisah dalam
   blok monospace. Jangan menaruh PIN di subjek email.
@@ -1499,6 +1518,17 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     22 Desember 2026** dalam gabungan email + logo. Aplikasi memakai
     logo bawaan sebelum nilai logo ada; jangan jalankan ulang
     `logo-upload.sql` lama sesudah SQL dokumen terbaru.
+27. `pelanggan-sapaan-master.sql` — master sapaan pelanggan
+    `client_salutations` yang dikelola admin, melepas batas empat
+    nilai lama menjadi batas panjang 60 karakter, seed
+    Bapak/Ibu/Kak/Bapak/Ibu + nilai pelanggan existing, RLS baca
+    akun aktif/kelola admin, dan RPC publik RAB/Invoice/Tanda
+    Terima ikut membawa `client_salutation` dengan perilaku
+    perusahaan/tempat, tanda tangan, satuan invoice, dan riwayat
+    tanda terima dipertahankan. Idempoten; wajib sesudah
+    `pelanggan-perusahaan-tempat.sql`; jangan menjalankan ulang
+    SQL dokumen lama sesudahnya. **Lokal 22 Desember 2026, belum
+    dijalankan Diyan dan belum push/deploy.**
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah
@@ -1579,8 +1609,11 @@ yang benar-benar diuji; jangan mengklaim yang belum.
 - [ ] Buka aplikasi dua kali di HP: kedua lebih instan, data segar.
 
 **Fitur 22 Desember 2026**
-- [ ] Pelanggan: pilih Sapaan Bapak/Ibu/Kak/Bapak/Ibu, simpan, buka
-      lagi; template WA memakai salam waktu + sapaan + nama + tempat.
+- [ ] Pelanggan: admin tambah sapaan custom, rename, urutan,
+      aktif/nonaktif; hapus yang masih dipakai ditolak; pilih sapaan
+      custom, simpan, buka lagi; WA/email dan penerima
+      RAB/Invoice/Tanda Terima memakai sapaan + nama + tempat;
+      tanda tangan tetap nama bersih.
 - [ ] Produk/Jasa: tambah kategori/satuan, rename, urutan,
       aktif/nonaktif; hapus yang masih dipakai ditolak; teknisi
       hanya membaca master.
@@ -1702,7 +1735,8 @@ jangan mengklaim selesai penuh.
 | Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
 | Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
 | Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
-| Lebar konten desktop maksimal 1600px | **Lokal, belum deploy** 22 Des 2026 | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |
+| Lebar konten desktop maksimal 1600px | Live 22 Des 2026, commit `23aeca8` | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |
+| Master Sapaan Pelanggan + sapaan penerima dokumen | Live 22 Des 2026 (commit sapaan+grup menu) | SQL `pelanggan-sapaan-master.sql` belum dijalankan | Tidak ada env baru | Typecheck/build; uji kelola, simpan custom, WA/email, publik/Print sesudah SQL+deploy |
 | Label lewat jatuh tempo/RAB masa berlaku habis | **Mockup saja, belum dibangun** | Tidak perlu SQL menurut mockup | Tidak ada env | Diyan memilih cukup penjelasan dulu |
 
 ### 24.2 Riwayat perubahan penting 19–22 Desember 2026
@@ -1797,7 +1831,7 @@ jangan mengklaim selesai penuh.
 | Anti-pause | Ping berkala agar project Supabase gratis tidak tidur. |
 | created_by | Kolom pemilik data; dasar batas teknisi. |
 | Dibekukan | Nilai disalin saat tanda tangan dan tidak mengikuti perubahan data sesudahnya. |
-| Sapaan | Gelar komunikasi pelanggan: Bapak, Ibu, Kak, atau Bapak/Ibu; bukan bagian tanda tangan. |
+| Sapaan | Gelar komunikasi pelanggan dari master admin (seed Bapak/Ibu/Kak/Bapak/Ibu, dapat ditambah); tampil di penerima dokumen, bukan bagian tanda tangan. |
 | Master katalog | Daftar kategori/satuan Produk atau Jasa yang dikelola admin. |
 | Ciphertext | Hasil enkripsi yang disimpan database; tidak dapat dibaca tanpa kunci server. |
 | AAD | Data tambahan yang diautentikasi dalam AES-GCM untuk mengikat ciphertext ke konteksnya. |
@@ -1838,7 +1872,8 @@ ATURAN KERJA:
 - SQL baru harus idempoten + aditif dan mempertahankan perilaku
   pelanggan-perusahaan-tempat.sql (sudah dijalankan 19 Des 2026;
   jangan suruh rerun, jangan jalankan SQL dokumen lama sesudahnya).
-- Status 22 Des 2026: SQL sapaan/produk/jasa, satuan invoice+catatan,
+- Status 22 Des 2026: master sapaan live, SQL master belum
+  dijalankan; grup menu sidebar buka-tutup live; SQL sapaan lama/produk/jasa, satuan invoice+catatan,
   dan email+logo sudah sukses; CLIENT_SECRET_NOTES_KEY sudah dibuat;
   env SMTP belum terkonfirmasi; Salin WA/PIN lokal belum deploy;
   label jatuh tempo mockup belum dibangun.

@@ -48,7 +48,7 @@ export default function NotaPublikPage() {
           setData({
             no: inv.no, issueDate: inv.issue_date, dueDate: inv.due_date, discount: inv.discount,
             status: deriveStatus(inv, items, payments), notes: inv.notes,
-            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(inv, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(inv, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items, total, paid, remaining: Math.max(total - paid, 0),
           });
           setState("ok");
@@ -73,7 +73,7 @@ export default function NotaPublikPage() {
       setData({
         no: Number(r.no), issueDate: String(r.issue_date), dueDate: (r.due_date as string) || null,
         discount: Number(r.discount || 0), status: String(r.status), notes: (r.notes as string) || null,
-        clientName: String(r.client_name || "-"),
+        clientName: String(r.client_name || "-"), clientSalutation: (r.client_salutation as string) || null,
         clientCompanyName: (r.client_company_name as string) || null,
         clientAddress: (r.client_address as string) || null,
         clientWhatsapp: (r.client_whatsapp as string) || null,

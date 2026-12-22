@@ -7,6 +7,7 @@ import { formatDateId, formatDateTimeId, formatRp, rabNoLabel, terbilang, WARRAN
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
+import { clientRecipientName } from "../lib/client";
 
 export interface RabViewItem {
   group_name: RabGroup;
@@ -28,7 +29,7 @@ export interface RabViewData {
   taxPercent: number;
   dpAmount: number;
   notes: string | null;
-  clientName: string;
+  clientName: string; clientSalutation?: string | null;
   clientCompanyName?: string | null;
   clientAddress?: string | null;
   clientWhatsapp?: string | null;
@@ -148,7 +149,7 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                         </div>
                         <div className="min-w-[200px] text-sm">
                           <p className="text-slate-500">Kepada Yth.</p>
-                          <p className="break-words font-bold text-navy-700">{data.clientName}</p>
+                          <p className="break-words font-bold text-navy-700">{clientRecipientName(data.clientName, data.clientSalutation)}</p>
                           {data.clientCompanyName && <p className="break-words text-sm font-semibold text-slate-600">{data.clientCompanyName}</p>}
                           <ClientWhatsapp number={data.clientWhatsapp} />
                           <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>

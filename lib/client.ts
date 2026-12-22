@@ -3,16 +3,27 @@ import { waNumber } from "./utils";
 
 type ClientIdentity = Pick<Client, "name"> & { company_name?: string | null };
 
-/** Pilihan sapaan pelanggan, urutan tampil di dropdown. */
+/** Sapaan bawaan/seed master; admin dapat menambah sapaan lain. */
 export const CLIENT_SALUTATIONS: ClientSalutation[] = ["Bapak", "Ibu", "Kak", "Bapak/Ibu"];
 export const DEFAULT_CLIENT_SALUTATION: ClientSalutation = "Bapak/Ibu";
 
-/** Rapikan nilai sapaan dari database/form; tidak dikenal -> Bapak/Ibu. */
+/** Rapikan sapaan custom dari database/form; kosong -> Bapak/Ibu. */
 export function normalizeClientSalutation(value?: string | null): ClientSalutation {
-  const clean = value?.trim();
-  return CLIENT_SALUTATIONS.includes(clean as ClientSalutation)
-    ? (clean as ClientSalutation)
-    : DEFAULT_CLIENT_SALUTATION;
+  const clean = value?.trim().replace(/\s+/g, " ").slice(0, 60).trim();
+  return clean || DEFAULT_CLIENT_SALUTATION;
+}
+
+/** Nama penerima formal: sapaan + nama, tanpa mengulang sapaan di awal nama. */
+export function clientRecipientName(
+  name?: string | null,
+  salutation?: string | null,
+): string {
+  const cleanName = name?.trim() || "-";
+  if (cleanName === "-") return cleanName;
+  const cleanSalutation = normalizeClientSalutation(salutation);
+  return cleanName.toLowerCase().startsWith(`${cleanSalutation.toLowerCase()} `)
+    ? cleanName
+    : `${cleanSalutation} ${cleanName}`;
 }
 
 /** Sapaan tersimpan pelanggan; data lama/sebelum SQL memakai Bapak/Ibu. */

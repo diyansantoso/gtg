@@ -5,6 +5,7 @@ import { formatDateId, formatDateTimeId, receiptNoLabel } from "../lib/utils";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack } from "./SheetStack";
 import { Stamp, stampFromSettings } from "./Stamp";
+import { clientRecipientName } from "../lib/client";
 
 export interface ReceiptViewData {
   no: number;
@@ -18,7 +19,7 @@ export interface ReceiptViewData {
   photoData?: string | null;
   status: ReceiptStatus;
   notes: string | null;
-  clientName: string;
+  clientName: string; clientSalutation?: string | null;
   clientCompanyName?: string | null;
   clientAddress?: string | null;
   clientWhatsapp?: string | null;
@@ -73,7 +74,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
               </div>
               <div className="min-w-[200px] text-sm">
                 <p className="text-slate-500">Diterima dari:</p>
-                <p className="break-words font-bold text-navy-700">{data.clientName}</p>
+                <p className="break-words font-bold text-navy-700">{clientRecipientName(data.clientName, data.clientSalutation)}</p>
                           {data.clientCompanyName && <p className="break-words text-sm font-semibold text-slate-600">{data.clientCompanyName}</p>}
                 <ClientWhatsapp number={data.clientWhatsapp} />
                 <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>

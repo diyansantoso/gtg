@@ -10,11 +10,11 @@ import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, paymentTransf
 import { Stamp, stampFromSettings } from "./Stamp";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
-import { documentClientCompanyName } from "../lib/client";
+import { clientRecipientName, documentClientCompanyName } from "../lib/client";
 
 export interface InvoiceViewData {
   no: number; issueDate: string; dueDate: string | null; discount: number; status: string;
-  notes: string | null; clientName: string;
+  notes: string | null; clientName: string; clientSalutation?: string | null;
   clientCompanyName?: string | null; clientAddress?: string | null; clientWhatsapp?: string | null;
   items: Array<Pick<InvoiceItem, "description" | "detail" | "warranty" | "qty" | "unit" | "unit_price" | "subtotal">>;
   total: number; paid: number; remaining: number;
@@ -23,10 +23,10 @@ export interface InvoiceViewData {
 }
 
 export function toViewData(inv: Invoice, items: InvoiceItem[], total: number, paid: number, remaining: number, status: string,
-  client?: { name: string; company_name?: string | null; address: string | null; whatsapp: string | null } | null): InvoiceViewData {
+  client?: { name: string; salutation?: string | null; company_name?: string | null; address: string | null; whatsapp: string | null } | null): InvoiceViewData {
   return {
     no: inv.no, issueDate: inv.issue_date, dueDate: inv.due_date, discount: inv.discount, status,
-    notes: inv.notes, clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(inv, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+    notes: inv.notes, clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(inv, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
     items, total, paid, remaining,
     signature: inv.signed_at && inv.signature_data
       ? { name: inv.signed_name || client?.name || "-", companyName: inv.signed_company_name ?? null, at: inv.signed_at, data: inv.signature_data }
@@ -105,7 +105,7 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                       </DocumentHeader>
                       <div className="mt-4 text-sm">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Ditagihkan Kepada</p>
-                        <p className="mt-0.5 break-words font-bold text-navy-700">{data.clientName}</p>
+                        <p className="mt-0.5 break-words font-bold text-navy-700">{clientRecipientName(data.clientName, data.clientSalutation)}</p>
                         {data.clientCompanyName && <p className="break-words text-sm font-semibold text-slate-600">{data.clientCompanyName}</p>}
                         <ClientWhatsapp number={data.clientWhatsapp} />
                         <p className="text-slate-500">{data.clientAddress || "di tempat"}</p>

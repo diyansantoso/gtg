@@ -136,6 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [concept, setConcept] = useState<MenuItem | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const createRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -151,7 +152,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [rechecking, setRechecking] = useState(false);
   const [recheckMsg, setRecheckMsg] = useState("");
   useIsoLayoutEffect(() => {
-    try { setCollapsed(localStorage.getItem("gtg-sidebar") === "ciut"); } catch { /* abaikan */ }
+    try {
+      setCollapsed(localStorage.getItem("gtg-sidebar") === "ciut");
+      const saved = JSON.parse(localStorage.getItem("gtg-sidebar-groups") || "[]");
+      if (Array.isArray(saved)) setClosedGroups(saved.filter((x) => typeof x === "string"));
+    } catch { /* abaikan */ }
   }, []);
 
   // Tema personal per akun + ikuti perubahan mode sistem.
@@ -309,22 +314,45 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   };
 
+  function toggleGroup(label: string) {
+    setClosedGroups((prev) => {
+      const next = prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label];
+      try { localStorage.setItem("gtg-sidebar-groups", JSON.stringify(next)); } catch { /* abaikan */ }
+      return next;
+    });
+  }
+
   const navGroups = (opts: { collapsed?: boolean; dark?: boolean }) => (
     <>
       <div className="space-y-1">{renderItem(HOME_ITEM, opts)}</div>
-      {menuGroups.map((group) => (
-        <div key={group.label} className="mt-5">
-          {opts.collapsed ? (
-            <div className="mx-3 mb-3 border-t border-white/10" aria-hidden />
-          ) : (
-            <p className={cx("px-3.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em]",
-              opts.dark ? "text-slate-400" : "text-slate-400 dark:text-slate-500")}>
-              {group.label}
-            </p>
-          )}
-          <div className="space-y-1">{group.items.map((m) => renderItem(m, opts))}</div>
-        </div>
-      ))}
+      {menuGroups.map((group) => {
+        const hasActive = group.items.some((m) => isActive(pathname, m.href));
+        const open = opts.collapsed || hasActive || !closedGroups.includes(group.label);
+        const panelId = `menu-grup-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}${opts.dark ? "" : "-terang"}`;
+        return (
+          <div key={group.label} className={opts.collapsed ? "mt-5" : "mt-2"}>
+            {opts.collapsed ? (
+              <div className="mx-3 mb-3 border-t border-white/10" aria-hidden />
+            ) : (
+              <button type="button" onClick={() => toggleGroup(group.label)}
+                aria-expanded={open} aria-controls={panelId}
+                aria-label={`${open ? "Tutup" : "Buka"} grup menu ${group.label}`}
+                className={cx("flex min-h-[48px] w-full items-center justify-between rounded-xl px-3.5 py-2 text-left text-[10px] font-extrabold uppercase tracking-[0.18em] transition",
+                  opts.dark ? "text-slate-400 hover:bg-white/10 hover:text-white" : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200")}>
+                <span>{group.label}</span>
+                <ChevronDown aria-hidden className={cx("h-4 w-4 shrink-0 transition-transform duration-300", !open && "-rotate-90")} />
+              </button>
+            )}
+            <div id={panelId} aria-hidden={!open}
+              className={cx("grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+                open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+              <div className="min-h-0 overflow-hidden">
+                <div className="space-y-1 pb-1">{group.items.map((m) => renderItem(m, opts))}</div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </>
   );
 

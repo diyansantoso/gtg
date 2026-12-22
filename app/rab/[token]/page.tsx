@@ -43,7 +43,7 @@ export default function RabPublikPage() {
           setData({
             no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
-            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(rab, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(rab, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items: (db.rabItems || []).filter((i) => i.rab_id === rab.id),
           });
           setState("ok");
@@ -67,7 +67,7 @@ export default function RabPublikPage() {
         issueDate: String(r.issue_date), validUntil: (r.valid_until as string) || null,
         discount: Number(r.discount || 0), taxPercent: Number(r.tax_percent || 0),
         dpAmount: Number(r.dp_amount || 0), notes: (r.notes as string) || null,
-        clientName: String(r.client_name || "-"),
+        clientName: String(r.client_name || "-"), clientSalutation: (r.client_salutation as string) || null,
         clientCompanyName: (r.client_company_name as string) || null,
         clientAddress: (r.client_address as string) || null,
         clientWhatsapp: (r.client_whatsapp as string) || null,

@@ -292,7 +292,7 @@ export function InvoiceEditor({
         <InvoicePreview paper="A4" settings={db.settings} data={{
           no: previewNo, issueDate, dueDate: dueDate || null, discount,
           status: previewStatus,
-          notes: notes || null, clientName: client?.name || "-", clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp, signature: initial.signature ?? null,
+          notes: notes || null, clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp, signature: initial.signature ?? null,
           items: items.map((i) => ({ ...i, subtotal: Math.round(i.qty * i.unit_price) })),
           total, paid: previewPaid, remaining: Math.max(total - previewPaid, 0),
         }} />

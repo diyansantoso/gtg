@@ -75,7 +75,7 @@ export function RabEditor({
   const totals = rabViewTotals({
     no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
     discount, taxPercent, dpAmount, notes: notes || null,
-    clientName: client?.name || "-", clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), items: viewItems,
+    clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), items: viewItems,
   });
 
   const patchItem = (idx: number, patch: Partial<RabDraftItem>) =>
@@ -289,7 +289,7 @@ export function RabEditor({
         <RabPreview settings={db.settings} data={{
           no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
           discount, taxPercent, dpAmount, notes: notes || null,
-          clientName: client?.name || "-", clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+          clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
           signature: initial.signature ?? null, items: viewItems,
         }} />
       </div>

@@ -5,7 +5,7 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
-import type { CatalogMaster, CatalogMasterKind, Client, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, WorkRecord, WorkStatus } from "./types";
+import type { CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, WorkRecord, WorkStatus } from "./types";
 import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
@@ -118,6 +118,8 @@ interface Store {
   productMasterError: string | null;
   /** Pesan bila tabel master kategori/satuan jasa belum ada (SQL belum dijalankan). */
   serviceMasterError: string | null;
+  /** Pesan bila tabel master sapaan pelanggan belum ada (SQL belum dijalankan). */
+  salutationMasterError: string | null;
   rabsError: string | null;
   receiptsError: string | null;
   login: (email: string, password: string) => Promise<Result>;
@@ -132,6 +134,12 @@ interface Store {
   /** Admin: ubah status berbagi banyak pelanggan sekaligus
    * (dibagikan ke semua teknisi / hanya admin). */
   bulkSetClientSharing: (ids: string[], shared: boolean) => Promise<Result>;
+  /** Admin: tambah/edit/aktif-nonaktif master sapaan pelanggan. Rename memperbarui pelanggan pemakai. */
+  saveClientSalutationMaster: (input: { id?: string; name: string; is_active?: boolean }) => Promise<Result>;
+  /** Admin: hapus master sapaan. Ditolak bila masih dipakai pelanggan. */
+  deleteClientSalutationMaster: (id: string) => Promise<Result>;
+  /** Admin: geser urutan master sapaan naik/turun. */
+  moveClientSalutationMaster: (id: string, direction: -1 | 1) => Promise<Result>;
   saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result>;
   /** Hapus produk permanen beserta catatan stoknya. Item invoice/RAB lama
    * tetap utuh karena nama & harga tersimpan di dokumen (product_id
@@ -246,6 +254,7 @@ function loadDemoDB(): DB {
       merged.productUnits = Array.isArray(parsed.productUnits) ? parsed.productUnits : seed.productUnits;
       merged.serviceCategories = Array.isArray(parsed.serviceCategories) ? parsed.serviceCategories : seed.serviceCategories;
       merged.serviceUnits = Array.isArray(parsed.serviceUnits) ? parsed.serviceUnits : seed.serviceUnits;
+      merged.clientSalutations = Array.isArray(parsed.clientSalutations) ? parsed.clientSalutations : seed.clientSalutations;
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -439,6 +448,13 @@ function masterTableError(scope: MasterScope, message: string): string {
   return `Master kategori & satuan ${scope === "product" ? "produk" : "jasa"} gagal dimuat: ${message}`;
 }
 
+function salutationMasterTableError(message: string): string {
+  if (/client_salutations|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
+    return "Tabel master sapaan pelanggan belum ada di database. Jalankan SQL supabase/pelanggan-sapaan-master.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu dropdown sapaan tetap memakai Bapak, Ibu, Kak, dan Bapak/Ibu.";
+  }
+  return `Master sapaan pelanggan gagal dimuat: ${message}`;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
   const [ready, setReady] = useState(false);
@@ -450,6 +466,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
   const [productMasterError, setProductMasterError] = useState<string | null>(null);
   const [serviceMasterError, setServiceMasterError] = useState<string | null>(null);
+  const [salutationMasterError, setSalutationMasterError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const dbRef = useRef(db);
@@ -464,9 +481,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
+      sb.from("client_salutations").select("*").order("sort_order").order("name"),
       sb.from("products").select("*").order("name"),
       sb.from("product_categories").select("*").order("sort_order").order("name"),
       sb.from("product_units").select("*").order("sort_order").order("name"),
@@ -492,6 +510,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setProductMasterError(masterError ? masterTableError("product", masterError.message) : null);
     const serviceMasterErr = serviceCategories.error || serviceUnits.error;
     setServiceMasterError(serviceMasterErr ? masterTableError("service", serviceMasterErr.message) : null);
+    setSalutationMasterError(clientSalutations.error ? salutationMasterTableError(clientSalutations.error.message) : null);
     // RAB bersifat tambahan: tabel belum dibuat tidak merusak aplikasi.
     const rabError = rabs.error || rabItems.error;
     setRabsError(rabError ? rabTableError(rabError.message) : null);
@@ -505,6 +524,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       profiles: (profiles.data || []) as Profile[],
       clients: ((clients.data || []) as Client[]).map(normalizeClient)
         .sort((a, b) => a.name.localeCompare(b.name, "id") || (a.company_name || "").localeCompare(b.company_name || "", "id")),
+      clientSalutations: clientSalutations.error ? [] : normalizeCatalogMaster((clientSalutations.data || []) as ClientSalutationMaster[]),
       products: ((products.data || []) as Product[]).map((p) => ({ ...p, warranty: p.warranty ?? null, sell_price: num(p.sell_price), cost_price: p.cost_price == null ? null : num(p.cost_price) })),
       productCategories: productCategories.error ? [] : normalizeCatalogMaster((productCategories.data || []) as ProductCategory[]),
       productUnits: productUnits.error ? [] : normalizeCatalogMaster((productUnits.data || []) as ProductUnit[]),
@@ -527,7 +547,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
-    profiles: [profile], clients: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
+    profiles: [profile], clients: [], clientSalutations: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
     payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
@@ -886,6 +906,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (!/company_name|created_by|shared_with_technicians|salutation|email/i.test(lastError)) break;
         }
         return { ok: false, error: lastError };
+      }
+      if (table === "clients" && /clients_salutation_check|check constraint/i.test(error.message)) {
+        const salutation = normalizeClientSalutation((row as { salutation?: string | null }).salutation);
+        if (!["Bapak", "Ibu", "Kak", "Bapak/Ibu"].includes(salutation)) {
+          return { ok: false, error: "Sapaan custom belum bisa disimpan karena batas sapaan lama masih aktif di database. Jalankan SQL supabase/pelanggan-sapaan-master.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar sapaan tidak hilang diam-diam." };
+        }
       }
       if (/started_at|completed_at/i.test(error.message)) {
         const { started_at: _s, completed_at: _c2, ...rest } = row as Record<string, unknown>;
@@ -1272,6 +1298,100 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveServiceMaster: Store["saveServiceMaster"] = (kind, input) => saveCatalogMaster("service", kind, input);
   const deleteServiceMaster: Store["deleteServiceMaster"] = (kind, id) => deleteCatalogMaster("service", kind, id);
   const moveServiceMaster: Store["moveServiceMaster"] = (kind, id, direction) => moveCatalogMaster("service", kind, id, direction);
+
+  // --- Master sapaan pelanggan (admin) ---
+  const salutationUsage = (name: string) =>
+    dbRef.current.clients.filter((c) => normalizeClientSalutation(c.salutation).toLowerCase() === name.trim().toLowerCase()).length;
+  const saveClientSalutationMaster: Store["saveClientSalutationMaster"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Kelola Sapaan Pelanggan"); if (adminOnly) return adminOnly;
+    const name = input.name.trim().replace(/\s+/g, " ");
+    if (!name) return { ok: false, error: "Nama sapaan wajib diisi." };
+    if (name.length > 60) return { ok: false, error: "Nama sapaan maksimal 60 karakter." };
+    const list = dbRef.current.clientSalutations || [];
+    const existing = input.id ? list.find((x) => x.id === input.id) : undefined;
+    if (input.id && !existing) return { ok: false, error: "Sapaan tidak ditemukan. Muat ulang halaman." };
+    const duplicate = list.find((x) => x.id !== input.id && x.name.trim().toLowerCase() === name.toLowerCase());
+    if (duplicate) return { ok: false, error: `Sapaan "${duplicate.name}" sudah ada.` };
+    const row: ClientSalutationMaster = {
+      id: existing?.id || uid(), name,
+      sort_order: existing?.sort_order ?? (Math.max(0, ...list.map((x) => x.sort_order)) + 10),
+      is_active: input.is_active ?? existing?.is_active ?? true,
+      created_by: existing?.created_by || user?.id || null,
+      created_at: existing?.created_at || new Date().toISOString(),
+    };
+    const renamed = existing && existing.name !== name ? { from: existing.name, to: name } : undefined;
+    if (isDemo) {
+      const d = dbRef.current;
+      persistDemo({
+        ...d,
+        clientSalutations: normalizeCatalogMaster(replaceById(list, row)),
+        clients: renamed ? d.clients.map((c) => normalizeClientSalutation(c.salutation).toLowerCase() === renamed.from.toLowerCase() ? { ...c, salutation: renamed.to } : c) : d.clients,
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { created_at: _c, ...payload } = row;
+    const { error } = await sb.from("client_salutations").upsert(payload);
+    if (error) {
+      if (/duplicate|unique/i.test(error.message)) return { ok: false, error: `Sapaan "${name}" sudah ada.` };
+      return { ok: false, error: salutationMasterTableError(error.message) };
+    }
+    if (renamed) {
+      const pattern = renamed.from.replace(/[%_\\]/g, "\\$&");
+      const { error: clientError } = await sb.from("clients").update({ salutation: name }).ilike("salutation", pattern);
+      if (clientError) {
+        await reload();
+        return { ok: false, error: `Sapaan sudah diganti menjadi "${name}", tetapi pelanggan lama gagal diperbarui: ${clientError.message}. Edit pelanggan tersebut manual.` };
+      }
+    }
+    await reload();
+    return { ok: true };
+  };
+  const deleteClientSalutationMaster: Store["deleteClientSalutationMaster"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Kelola Sapaan Pelanggan"); if (adminOnly) return adminOnly;
+    const list = dbRef.current.clientSalutations || [];
+    const existing = list.find((x) => x.id === id);
+    if (!existing) return { ok: false, error: "Sapaan tidak ditemukan. Muat ulang halaman." };
+    const used = salutationUsage(existing.name);
+    if (used > 0) return { ok: false, error: `Sapaan "${existing.name}" tidak bisa dihapus karena masih dipakai ${used} pelanggan. Ubah sapaan pelanggan tersebut dulu, atau nonaktifkan sapaan ini.` };
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, clientSalutations: list.filter((x) => x.id !== id) });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.from("client_salutations").delete().eq("id", id).select("id");
+    if (error) return { ok: false, error: salutationMasterTableError(error.message) };
+    if (!data || data.length === 0) return { ok: false, error: "Sapaan tidak bisa dihapus. Muat ulang halaman lalu coba lagi." };
+    await reload();
+    return { ok: true };
+  };
+  const moveClientSalutationMaster: Store["moveClientSalutationMaster"] = async (id, direction) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Kelola Sapaan Pelanggan"); if (adminOnly) return adminOnly;
+    const list = [...(dbRef.current.clientSalutations || [])].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
+    const index = list.findIndex((x) => x.id === id);
+    const target = list[index + direction];
+    if (index < 0 || !target) return { ok: true };
+    const reordered = [...list];
+    reordered[index] = target; reordered[index + direction] = list[index];
+    const rows = reordered.map((x, i) => ({ ...x, sort_order: (i + 1) * 10 }));
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, clientSalutations: rows });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    for (const row of rows) {
+      const { error } = await sb.from("client_salutations").update({ sort_order: row.sort_order }).eq("id", row.id);
+      if (error) return { ok: false, error: salutationMasterTableError(error.message) };
+    }
+    await reload();
+    return { ok: true };
+  };
 
   const deleteService: Store["deleteService"] = async (id) => {
     const own = guardDocument("service", id); if (own) return own;
@@ -2277,13 +2397,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, rabsError, receiptsError, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, login, register, logout, reload,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, rabsError, receiptsError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,14 +1,16 @@
 "use client";
 
+import { useMemo } from "react";
 import { Field, inputCls } from "./ui";
 import { CLIENT_SALUTATIONS, normalizeClientSalutation } from "../lib/client";
+import { useStore } from "../lib/store";
 import type { ClientSalutation } from "../lib/types";
 
 /**
- * Pilihan sapaan pelanggan (Bapak/Ibu/Kak/Bapak/Ibu) untuk pesan
- * WhatsApp. Dipakai form tambah/edit pelanggan dan modal pelanggan
- * baru di ClientPicker. Tanda tangan dokumen tetap nama bersih
- * tanpa gelar.
+ * Pilihan sapaan pelanggan dari master yang dikelola admin.
+ * Sebelum SQL master dijalankan, dropdown memakai seed
+ * Bapak/Ibu/Kak/Bapak/Ibu. Nilai lama/nonaktif pelanggan tetap
+ * tampil agar data lama tidak berubah diam-diam.
  */
 export function ClientSalutationField({
   value,
@@ -17,15 +19,29 @@ export function ClientSalutationField({
   value?: string | null;
   onChange: (salutation: ClientSalutation) => void;
 }) {
+  const { db, salutationMasterError } = useStore();
+  const current = normalizeClientSalutation(value);
+  const options = useMemo(() => {
+    const master = salutationMasterError
+      ? CLIENT_SALUTATIONS.map((name) => ({ name, is_active: true }))
+      : (db.clientSalutations || []).map((row) => ({ name: row.name, is_active: row.is_active }));
+    const result = master.filter((row) => row.is_active).map((row) => row.name);
+    if (!result.some((name) => name.toLowerCase() === current.toLowerCase())) {
+      const inactive = master.some((row) => row.name.toLowerCase() === current.toLowerCase());
+      result.push(inactive ? `${current} (nonaktif)` : `${current} (lama)`);
+    }
+    return result;
+  }, [current, db.clientSalutations, salutationMasterError]);
+
   return (
-    <Field label="Sapaan" optional hint="Dipakai di pesan WhatsApp, contoh: Selamat siang, Bapak Budi.">
+    <Field label="Sapaan" optional hint="Dipakai di WhatsApp, email, dan penerima dokumen. Contoh: Selamat siang, Bapak Budi.">
       <select
-        value={normalizeClientSalutation(value)}
-        onChange={(e) => onChange(normalizeClientSalutation(e.target.value))}
+        value={options.find((name) => name.toLowerCase().startsWith(current.toLowerCase())) || current}
+        onChange={(e) => onChange(normalizeClientSalutation(e.target.value.replace(/ \((nonaktif|lama)\)$/, "")))}
         className={inputCls}
         aria-label="Pilih sapaan pelanggan"
       >
-        {CLIENT_SALUTATIONS.map((salutation) => (
+        {options.map((salutation) => (
           <option key={salutation} value={salutation}>{salutation}</option>
         ))}
       </select>

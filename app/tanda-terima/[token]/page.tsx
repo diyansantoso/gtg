@@ -48,7 +48,7 @@ export default function TandaTerimaPublikPage() {
             photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
             statusHistory: receiptHistoryForDisplay(receipt),
             estimateHistory: normalizeEstimateHistory(receipt.estimate_history),
-            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
           });
           setState("ok");
         }
@@ -79,7 +79,7 @@ export default function TandaTerimaPublikPage() {
         statusHistory: normalizeStatusHistory(r.status_history),
         estimateHistory: normalizeEstimateHistory(r.estimate_history),
         notes: (r.notes as string) || null,
-        clientName: String(r.client_name || "-"),
+        clientName: String(r.client_name || "-"), clientSalutation: (r.client_salutation as string) || null,
         clientCompanyName: (r.client_company_name as string) || null,
         clientAddress: (r.client_address as string) || null,
         clientWhatsapp: (r.client_whatsapp as string) || null,

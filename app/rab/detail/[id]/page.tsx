@@ -71,7 +71,7 @@ export default function RabDetailPage() {
           <RabPreview settings={db.settings} data={{
             no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
-            clientName: client?.name || "-", clientCompanyName: documentClientCompanyName(rab, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
+            clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(rab, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
             items: sum.items,
             signature: rab.signed_at && rab.signature_data
               ? { name: rab.signed_name || client?.name || "-", companyName: rab.signed_company_name ?? null, at: rab.signed_at, data: rab.signature_data }

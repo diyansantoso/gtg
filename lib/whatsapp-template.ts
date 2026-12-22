@@ -24,7 +24,7 @@ import {
  *   GTG COMPUTER
  *
  * Aturan tetap:
- * - Sapaan dari data pelanggan (Bapak/Ibu/Kak/Bapak/Ibu, bawaan
+ * - Sapaan dari data pelanggan (master sapaan admin, bawaan
  *   Bapak/Ibu). Nama kosong cukup "Selamat ..., Bapak/Ibu,";
  *   perusahaan/tempat
  *   kosong tidak ditampilkan dan tidak meninggalkan baris kosong.
@@ -37,7 +37,7 @@ import {
 export interface WaRecipient {
   clientName?: string | null;
   clientCompanyName?: string | null;
-  /** Sapaan tersimpan pelanggan; kosong/tidak dikenal -> Bapak/Ibu. */
+  /** Sapaan tersimpan pelanggan; kosong -> Bapak/Ibu. */
   clientSalutation?: string | null;
 }
 
@@ -67,11 +67,7 @@ export function waTimeGreeting(now: Date = new Date()): string {
 export function waGreeting(recipient: WaRecipient, now: Date = new Date()): string {
   const name = recipient.clientName?.trim();
   const company = recipient.clientCompanyName?.trim();
-  const salutation = ["Bapak", "Ibu", "Kak", "Bapak/Ibu"].includes(
-    recipient.clientSalutation?.trim() || "",
-  )
-    ? recipient.clientSalutation!.trim()
-    : "Bapak/Ibu";
+  const salutation = recipient.clientSalutation?.trim().replace(/\s+/g, " ").slice(0, 60).trim() || "Bapak/Ibu";
   const greeting = name
     ? `${waTimeGreeting(now)}, ${salutation} ${name},`
     : `${waTimeGreeting(now)}, Bapak/Ibu,`;
@@ -106,6 +102,10 @@ function detailLines(rows: Array<[string, string | null | undefined]>): string {
     .join("\n");
 }
 
+function signPinParagraph(instruction: string, pin: string): string {
+  return `${instruction}\nPIN tanda tangan: ${pin}`;
+}
+
 export function invoiceWaText(args: WaRecipient & {
   invoiceNo: number;
   /** Judul/jenis pekerjaan bila ada; kosong tidak ditampilkan. */
@@ -127,7 +127,7 @@ export function invoiceWaText(args: WaRecipient & {
     ]),
     `Lihat invoice:\n${args.shareUrl}`,
     args.signPin
-      ? `Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: ${args.signPin}`
+      ? signPinParagraph("Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN berikut.", args.signPin)
       : null,
     args.telegramSentence,
   ]);
@@ -153,7 +153,7 @@ export function rabWaText(args: WaRecipient & {
     ]),
     `Lihat RAB:\n${args.shareUrl}`,
     args.signPin
-      ? `Bila setuju, buka tautan di atas, klik "Setujui & Tanda Tangan", lalu masukkan PIN: ${args.signPin}`
+      ? signPinParagraph('Bila setuju, buka tautan di atas, klik "Setujui & Tanda Tangan", lalu masukkan PIN berikut.', args.signPin)
       : null,
     args.telegramSentence,
   ]);
@@ -178,7 +178,7 @@ export function receiptWaText(args: WaRecipient & {
     args.statusSentence,
     `Lihat tanda terima:\n${args.shareUrl}`,
     args.signPin
-      ? `Untuk tanda tangan penyerah, buka tautan di atas lalu masukkan PIN: ${args.signPin}`
+      ? signPinParagraph("Untuk tanda tangan penyerah, buka tautan di atas lalu masukkan PIN berikut.", args.signPin)
       : null,
     args.telegramSentence,
   ]);
