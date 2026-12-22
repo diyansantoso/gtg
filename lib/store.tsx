@@ -5,7 +5,7 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
-import type { Client, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, Settings, WorkRecord, WorkStatus } from "./types";
+import type { CatalogMaster, CatalogMasterKind, Client, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, WorkRecord, WorkStatus } from "./types";
 import { deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
@@ -114,8 +114,10 @@ interface Store {
   recheckApproval: () => Promise<Result>;
   db: DB;
   schedulesError: string | null;
-  /** Pesan bila tabel master kategori/satuan belum ada (SQL belum dijalankan). */
+  /** Pesan bila tabel master kategori/satuan produk belum ada (SQL belum dijalankan). */
   productMasterError: string | null;
+  /** Pesan bila tabel master kategori/satuan jasa belum ada (SQL belum dijalankan). */
+  serviceMasterError: string | null;
   rabsError: string | null;
   receiptsError: string | null;
   login: (email: string, password: string) => Promise<Result>;
@@ -142,6 +144,13 @@ interface Store {
   deleteProductMaster: (kind: ProductMasterKind, id: string) => Promise<Result>;
   /** Admin: geser urutan master naik/turun. */
   moveProductMaster: (kind: ProductMasterKind, id: string, direction: -1 | 1) => Promise<Result>;
+  /** Admin: tambah/edit/aktif-nonaktif master kategori atau satuan jasa.
+   * Rename ikut memperbarui jasa yang memakai nama lama. */
+  saveServiceMaster: (kind: ServiceMasterKind, input: { id?: string; name: string; is_active?: boolean }) => Promise<Result>;
+  /** Admin: hapus master jasa. Ditolak bila masih dipakai jasa. */
+  deleteServiceMaster: (kind: ServiceMasterKind, id: string) => Promise<Result>;
+  /** Admin: geser urutan master jasa naik/turun. */
+  moveServiceMaster: (kind: ServiceMasterKind, id: string, direction: -1 | 1) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
@@ -235,6 +244,8 @@ function loadDemoDB(): DB {
       merged.products = (merged.products || []).map((x) => ({ ...x, warranty: x.warranty ?? null }));
       merged.productCategories = Array.isArray(parsed.productCategories) ? parsed.productCategories : seed.productCategories;
       merged.productUnits = Array.isArray(parsed.productUnits) ? parsed.productUnits : seed.productUnits;
+      merged.serviceCategories = Array.isArray(parsed.serviceCategories) ? parsed.serviceCategories : seed.serviceCategories;
+      merged.serviceUnits = Array.isArray(parsed.serviceUnits) ? parsed.serviceUnits : seed.serviceUnits;
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -412,16 +423,20 @@ function scheduleTableError(message: string): string {
   return `Jadwal gagal dimuat: ${message}`;
 }
 
-function normalizeProductMaster<T extends ProductCategory | ProductUnit>(rows: T[]): T[] {
+function normalizeCatalogMaster<T extends CatalogMaster>(rows: T[]): T[] {
   return rows.map((r) => ({ ...r, name: String(r.name || "").trim(), sort_order: num(r.sort_order), is_active: r.is_active !== false }))
     .filter((r) => r.name)
     .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
 }
-function productMasterTableError(message: string): string {
-  if (/product_categories|product_units|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
-    return "Tabel master kategori & satuan produk belum ada di database. Jalankan SQL supabase/produk-kategori-satuan.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu form produk tetap memakai daftar bawaan.";
+type MasterScope = "product" | "service";
+function masterTableError(scope: MasterScope, message: string): string {
+  const tables = scope === "product" ? /product_categories|product_units/ : /service_categories|service_units/;
+  if (tables.test(message) || /relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
+    return scope === "product"
+      ? "Tabel master kategori & satuan produk belum ada di database. Jalankan SQL supabase/produk-kategori-satuan.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu form produk tetap memakai daftar bawaan."
+      : "Tabel master kategori & satuan jasa belum ada di database. Jalankan SQL supabase/jasa-kategori-satuan.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu form jasa tetap memakai daftar bawaan.";
   }
-  return `Master kategori & satuan gagal dimuat: ${message}`;
+  return `Master kategori & satuan ${scope === "product" ? "produk" : "jasa"} gagal dimuat: ${message}`;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -434,6 +449,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(() => seedDB());
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
   const [productMasterError, setProductMasterError] = useState<string | null>(null);
+  const [serviceMasterError, setServiceMasterError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const dbRef = useRef(db);
@@ -448,12 +464,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, products, productCategories, productUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
+    const [profiles, clients, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("products").select("*").order("name"),
       sb.from("product_categories").select("*").order("sort_order").order("name"),
       sb.from("product_units").select("*").order("sort_order").order("name"),
+      sb.from("service_categories").select("*").order("sort_order").order("name"),
+      sb.from("service_units").select("*").order("sort_order").order("name"),
       sb.from("work_records").select("*").order("work_date", { ascending: false }),
       sb.from("invoices").select("*").order("no", { ascending: false }),
       sb.from("invoice_items").select("*").order("created_at"),
@@ -471,7 +489,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Master kategori/satuan tambahan: tabel belum dibuat tidak
     // merusak aplikasi; form produk memakai daftar bawaan.
     const masterError = productCategories.error || productUnits.error;
-    setProductMasterError(masterError ? productMasterTableError(masterError.message) : null);
+    setProductMasterError(masterError ? masterTableError("product", masterError.message) : null);
+    const serviceMasterErr = serviceCategories.error || serviceUnits.error;
+    setServiceMasterError(serviceMasterErr ? masterTableError("service", serviceMasterErr.message) : null);
     // RAB bersifat tambahan: tabel belum dibuat tidak merusak aplikasi.
     const rabError = rabs.error || rabItems.error;
     setRabsError(rabError ? rabTableError(rabError.message) : null);
@@ -486,8 +506,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clients: ((clients.data || []) as Client[]).map(normalizeClient)
         .sort((a, b) => a.name.localeCompare(b.name, "id") || (a.company_name || "").localeCompare(b.company_name || "", "id")),
       products: ((products.data || []) as Product[]).map((p) => ({ ...p, warranty: p.warranty ?? null, sell_price: num(p.sell_price), cost_price: p.cost_price == null ? null : num(p.cost_price) })),
-      productCategories: productCategories.error ? [] : normalizeProductMaster((productCategories.data || []) as ProductCategory[]),
-      productUnits: productUnits.error ? [] : normalizeProductMaster((productUnits.data || []) as ProductUnit[]),
+      productCategories: productCategories.error ? [] : normalizeCatalogMaster((productCategories.data || []) as ProductCategory[]),
+      productUnits: productUnits.error ? [] : normalizeCatalogMaster((productUnits.data || []) as ProductUnit[]),
+      serviceCategories: serviceCategories.error ? [] : normalizeCatalogMaster((serviceCategories.data || []) as ServiceCategory[]),
+      serviceUnits: serviceUnits.error ? [] : normalizeCatalogMaster((serviceUnits.data || []) as ServiceUnit[]),
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map(normalizeInvoice),
       items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
@@ -505,7 +527,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
-    profiles: [profile], clients: [], products: [], productCategories: [], productUnits: [], work: [], invoices: [], items: [],
+    profiles: [profile], clients: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
     payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
@@ -1041,104 +1063,143 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
 
-  // --- Master kategori & satuan produk (admin) ---
-  const masterList = (kind: ProductMasterKind) =>
-    kind === "category" ? dbRef.current.productCategories || [] : dbRef.current.productUnits || [];
-  const masterLabel = (kind: ProductMasterKind) => kind === "category" ? "Kategori" : "Satuan";
-  const masterTable = (kind: ProductMasterKind) => kind === "category" ? "product_categories" : "product_units";
-  const masterProductField = (kind: ProductMasterKind) => kind === "category" ? "category" : "unit";
-  const masterUsage = (kind: ProductMasterKind, name: string) =>
-    dbRef.current.products.filter((x) => (kind === "category" ? x.category : x.unit).trim().toLowerCase() === name.trim().toLowerCase()).length;
-  const masterSqlError = (message: string) =>
-    /product_categories|product_units|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)
-      ? productMasterTableError(message) : message;
+  // --- Master kategori & satuan katalog produk/jasa (admin) ---
+  // Satu inti generik untuk Produk dan Jasa: bedanya hanya tabel
+  // master, tabel pemakai (products/services), dan label pesan.
+  interface MasterConfig {
+    /** Label ruang lingkup untuk pesan, mis. "Produk" / "Jasa". */
+    scopeLabel: string;
+    /** Label pemakai untuk pesan jumlah, mis. "produk" / "jasa". */
+    entityLabel: string;
+    list: CatalogMaster[];
+    table: string;
+    entityTable: string;
+    field: "category" | "unit";
+    entities: Array<{ category: string; unit: string }>;
+    /** DB demo sesudah daftar master diganti (dan pemakai di-rename). */
+    applyDemo: (rows: CatalogMaster[], rename?: { from: string; to: string }) => DB;
+  }
+  const masterConfig = (scope: MasterScope, kind: CatalogMasterKind): MasterConfig => {
+    const d = dbRef.current;
+    const field = kind === "category" ? "category" : "unit";
+    const renamedEntities = <T extends { category: string; unit: string }>(rows: T[], rename?: { from: string; to: string }): T[] =>
+      rename ? rows.map((x) => x[field].trim().toLowerCase() === rename.from.trim().toLowerCase()
+        ? { ...x, [field]: rename.to } : x) : rows;
+    if (scope === "product") {
+      return {
+        scopeLabel: "Produk", entityLabel: "produk",
+        list: (kind === "category" ? d.productCategories : d.productUnits) || [],
+        table: kind === "category" ? "product_categories" : "product_units",
+        entityTable: "products", field, entities: d.products,
+        applyDemo: (rows, rename) => ({
+          ...d,
+          productCategories: kind === "category" ? rows as ProductCategory[] : d.productCategories,
+          productUnits: kind === "unit" ? rows as ProductUnit[] : d.productUnits,
+          products: renamedEntities(d.products, rename),
+        }),
+      };
+    }
+    return {
+      scopeLabel: "Jasa", entityLabel: "jasa",
+      list: (kind === "category" ? d.serviceCategories : d.serviceUnits) || [],
+      table: kind === "category" ? "service_categories" : "service_units",
+      entityTable: "services", field, entities: d.services,
+      applyDemo: (rows, rename) => ({
+        ...d,
+        serviceCategories: kind === "category" ? rows as ServiceCategory[] : d.serviceCategories,
+        serviceUnits: kind === "unit" ? rows as ServiceUnit[] : d.serviceUnits,
+        services: renamedEntities(d.services, rename),
+      }),
+    };
+  };
+  const masterLabel = (kind: CatalogMasterKind) => kind === "category" ? "Kategori" : "Satuan";
+  const masterUsage = (cfg: MasterConfig, name: string) =>
+    cfg.entities.filter((x) => x[cfg.field].trim().toLowerCase() === name.trim().toLowerCase()).length;
+  const masterSqlError = (scope: MasterScope, message: string) =>
+    /categories|units|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)
+      ? masterTableError(scope, message) : message;
 
-  const saveProductMaster: Store["saveProductMaster"] = async (kind, input) => {
+  const saveCatalogMaster = async (
+    scope: MasterScope, kind: CatalogMasterKind,
+    input: { id?: string; name: string; is_active?: boolean },
+  ): Promise<Result> => {
     const blocked = guardWrite(); if (blocked) return blocked;
-    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} Produk`); if (adminOnly) return adminOnly;
+    const cfg = masterConfig(scope, kind);
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} ${cfg.scopeLabel}`); if (adminOnly) return adminOnly;
     const name = input.name.trim().replace(/\s+/g, " ");
     if (!name) return { ok: false, error: `Nama ${masterLabel(kind).toLowerCase()} wajib diisi.` };
     if (name.length > 60) return { ok: false, error: `Nama ${masterLabel(kind).toLowerCase()} maksimal 60 karakter.` };
-    const list = masterList(kind);
+    const list = cfg.list;
     const existing = input.id ? list.find((x) => x.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: `${masterLabel(kind)} tidak ditemukan. Muat ulang halaman.` };
     const duplicate = list.find((x) => x.id !== input.id && x.name.trim().toLowerCase() === name.toLowerCase());
     if (duplicate) return { ok: false, error: `${masterLabel(kind)} "${duplicate.name}" sudah ada.` };
-    const row = {
+    const row: CatalogMaster = {
       id: existing?.id || uid(), name,
       sort_order: existing?.sort_order ?? (Math.max(0, ...list.map((x) => x.sort_order)) + 10),
       is_active: input.is_active ?? existing?.is_active ?? true,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
-    const renamed = existing && existing.name !== name;
+    const renamed = existing && existing.name !== name ? { from: existing.name, to: name } : undefined;
     if (isDemo) {
-      const applyList = <T extends ProductCategory | ProductUnit>(rows: T[]) =>
-        normalizeProductMaster(replaceById(rows, row as T));
-      persistDemo({
-        ...dbRef.current,
-        productCategories: kind === "category" ? applyList(dbRef.current.productCategories || []) : dbRef.current.productCategories,
-        productUnits: kind === "unit" ? applyList(dbRef.current.productUnits || []) : dbRef.current.productUnits,
-        products: renamed ? dbRef.current.products.map((x) =>
-          (kind === "category" ? x.category : x.unit).trim().toLowerCase() === existing.name.trim().toLowerCase()
-            ? { ...x, [masterProductField(kind)]: name } : x) : dbRef.current.products,
-      });
+      persistDemo(cfg.applyDemo(normalizeCatalogMaster(replaceById(list, row)), renamed));
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const { created_at: _c, ...payload } = row;
-    const { error } = await sb.from(masterTable(kind)).upsert(payload);
+    const { error } = await sb.from(cfg.table).upsert(payload);
     if (error) {
       if (/duplicate|unique/i.test(error.message)) return { ok: false, error: `${masterLabel(kind)} "${name}" sudah ada.` };
-      return { ok: false, error: masterSqlError(error.message) };
+      return { ok: false, error: masterSqlError(scope, error.message) };
     }
     if (renamed) {
-      // Perbarui semua produk pemakai nama lama (admin melihat semua
-      // produk; RLS admin mengizinkan update katalog siapa pun).
-      const pattern = existing.name.replace(/[%_\\]/g, "\\$&");
-      const { error: productError } = await sb.from("products")
-        .update({ [masterProductField(kind)]: name })
-        .ilike(masterProductField(kind), pattern);
-      if (productError) {
+      // Perbarui semua pemakai nama lama (admin melihat semua katalog;
+      // RLS admin mengizinkan update katalog siapa pun).
+      const pattern = renamed.from.replace(/[%_\\]/g, "\\$&");
+      const { error: entityError } = await sb.from(cfg.entityTable)
+        .update({ [cfg.field]: name })
+        .ilike(cfg.field, pattern);
+      if (entityError) {
         await reload();
-        return { ok: false, error: `${masterLabel(kind)} sudah diganti menjadi "${name}", tetapi produk lama gagal diperbarui: ${productError.message}. Edit produk tersebut manual.` };
+        return { ok: false, error: `${masterLabel(kind)} sudah diganti menjadi "${name}", tetapi ${cfg.entityLabel} lama gagal diperbarui: ${entityError.message}. Edit ${cfg.entityLabel} tersebut manual.` };
       }
     }
     await reload();
     return { ok: true };
   };
 
-  const deleteProductMaster: Store["deleteProductMaster"] = async (kind, id) => {
+  const deleteCatalogMaster = async (scope: MasterScope, kind: CatalogMasterKind, id: string): Promise<Result> => {
     const blocked = guardWrite(); if (blocked) return blocked;
-    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} Produk`); if (adminOnly) return adminOnly;
-    const existing = masterList(kind).find((x) => x.id === id);
+    const cfg = masterConfig(scope, kind);
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} ${cfg.scopeLabel}`); if (adminOnly) return adminOnly;
+    const existing = cfg.list.find((x) => x.id === id);
     if (!existing) return { ok: false, error: `${masterLabel(kind)} tidak ditemukan. Muat ulang halaman.` };
-    const used = masterUsage(kind, existing.name);
+    const used = masterUsage(cfg, existing.name);
     if (used > 0) {
-      return { ok: false, error: `${masterLabel(kind)} "${existing.name}" tidak bisa dihapus karena masih dipakai ${used} produk. Ubah kategori/satuan produk tersebut dulu, atau nonaktifkan ${masterLabel(kind).toLowerCase()} ini.` };
+      return { ok: false, error: `${masterLabel(kind)} "${existing.name}" tidak bisa dihapus karena masih dipakai ${used} ${cfg.entityLabel}. Ubah kategori/satuan ${cfg.entityLabel} tersebut dulu, atau nonaktifkan ${masterLabel(kind).toLowerCase()} ini.` };
     }
     if (isDemo) {
-      persistDemo({
-        ...dbRef.current,
-        productCategories: kind === "category" ? (dbRef.current.productCategories || []).filter((x) => x.id !== id) : dbRef.current.productCategories,
-        productUnits: kind === "unit" ? (dbRef.current.productUnits || []).filter((x) => x.id !== id) : dbRef.current.productUnits,
-      });
+      persistDemo(cfg.applyDemo(cfg.list.filter((x) => x.id !== id)));
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    const { data, error } = await sb.from(masterTable(kind)).delete().eq("id", id).select("id");
-    if (error) return { ok: false, error: masterSqlError(error.message) };
+    const { data, error } = await sb.from(cfg.table).delete().eq("id", id).select("id");
+    if (error) return { ok: false, error: masterSqlError(scope, error.message) };
     if (!data || data.length === 0) return { ok: false, error: `${masterLabel(kind)} tidak bisa dihapus. Muat ulang halaman lalu coba lagi.` };
     await reload();
     return { ok: true };
   };
 
-  const moveProductMaster: Store["moveProductMaster"] = async (kind, id, direction) => {
+  const moveCatalogMaster = async (
+    scope: MasterScope, kind: CatalogMasterKind, id: string, direction: -1 | 1,
+  ): Promise<Result> => {
     const blocked = guardWrite(); if (blocked) return blocked;
-    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} Produk`); if (adminOnly) return adminOnly;
-    const list = [...masterList(kind)].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
+    const cfg = masterConfig(scope, kind);
+    const adminOnly = guardAdmin(`Kelola ${masterLabel(kind)} ${cfg.scopeLabel}`); if (adminOnly) return adminOnly;
+    const list = [...cfg.list].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
     const index = list.findIndex((x) => x.id === id);
     const target = list[index + direction];
     if (index < 0 || !target) return { ok: true };
@@ -1149,22 +1210,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reordered[index] = target; reordered[index + direction] = current;
     const rows = reordered.map((x, i) => ({ ...x, sort_order: (i + 1) * 10 }));
     if (isDemo) {
-      persistDemo({
-        ...dbRef.current,
-        productCategories: kind === "category" ? rows as ProductCategory[] : dbRef.current.productCategories,
-        productUnits: kind === "unit" ? rows as ProductUnit[] : dbRef.current.productUnits,
-      });
+      persistDemo(cfg.applyDemo(rows));
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     for (const row of rows) {
-      const { error } = await sb.from(masterTable(kind)).update({ sort_order: row.sort_order }).eq("id", row.id);
-      if (error) return { ok: false, error: masterSqlError(error.message) };
+      const { error } = await sb.from(cfg.table).update({ sort_order: row.sort_order }).eq("id", row.id);
+      if (error) return { ok: false, error: masterSqlError(scope, error.message) };
     }
     await reload();
     return { ok: true };
   };
+
+  const saveProductMaster: Store["saveProductMaster"] = (kind, input) => saveCatalogMaster("product", kind, input);
+  const deleteProductMaster: Store["deleteProductMaster"] = (kind, id) => deleteCatalogMaster("product", kind, id);
+  const moveProductMaster: Store["moveProductMaster"] = (kind, id, direction) => moveCatalogMaster("product", kind, id, direction);
+  const saveServiceMaster: Store["saveServiceMaster"] = (kind, input) => saveCatalogMaster("service", kind, input);
+  const deleteServiceMaster: Store["deleteServiceMaster"] = (kind, id) => deleteCatalogMaster("service", kind, id);
+  const moveServiceMaster: Store["moveServiceMaster"] = (kind, id, direction) => moveCatalogMaster("service", kind, id, direction);
 
   const deleteService: Store["deleteService"] = async (id) => {
     const own = guardDocument("service", id); if (own) return own;
@@ -2167,13 +2231,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, rabsError, receiptsError, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, rabsError, receiptsError, login, register, logout, reload,
+    saveClient, deleteClient, bulkSetClientSharing, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, rabsError, receiptsError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, rabsError, receiptsError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

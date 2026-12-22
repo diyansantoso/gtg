@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Ban, FileText, Pencil, Plus, Search, Trash2, Wrench } from "lucide-react";
+import { Ban, FileText, Pencil, Plus, Search, Settings2, Trash2, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ServiceForm } from "../../components/ServiceForm";
+import { ServiceMasterManager } from "../../components/CatalogMasterManager";
 import { Btn, Card, CardBody, Empty, ErrorBox, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
@@ -12,21 +13,24 @@ import type { Service } from "../../lib/types";
 import { cx, formatRp } from "../../lib/utils";
 
 export default function JasaPage() {
-  const { db, saveService, deleteService } = useStore();
+  const { db, user, saveService, deleteService } = useStore();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Partial<Service> | null>(null);
+  const [managingMaster, setManagingMaster] = useState(false);
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useViewMode("jasa");
 
-  const categories = useMemo(
-    () => Array.from(new Set(db.services.map((s) => s.category).filter(Boolean))).sort(),
-    [db.services]
-  );
+  const categories = useMemo(() => {
+    const fromMaster = (db.serviceCategories || []).filter((c) => c.is_active).map((c) => c.name);
+    const fromServices = db.services.map((s) => s.category.trim()).filter(Boolean);
+    return Array.from(new Set([...fromMaster, ...fromServices]))
+      .sort((a, b) => a.localeCompare(b, "id"));
+  }, [db.services, db.serviceCategories]);
   const rows = useMemo(() => db.services
     .filter((s) => showInactive || s.is_active)
-    .filter((s) => !category || s.category === category)
+    .filter((s) => !category || s.category.trim() === category)
     .filter((s) => {
       const q = search.trim().toLowerCase();
       return !q || [s.name, s.category, s.description || ""].join(" ").toLowerCase().includes(q);
@@ -96,7 +100,16 @@ export default function JasaPage() {
   return (
     <Shell>
       <PageTitle title="Jasa" subtitle="Katalog jasa & daftar harga untuk dipilih saat membuat invoice."
-        action={<Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Jasa</Btn>} />
+        action={(
+          <div className="flex flex-wrap gap-2">
+            {user?.role === "admin" && (
+              <Btn variant="outline" onClick={() => setManagingMaster(true)}>
+                <Settings2 className="h-4 w-4" /> Kelola Kategori &amp; Satuan
+              </Btn>
+            )}
+            <Btn onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Tambah Jasa</Btn>
+          </div>
+        )} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -105,7 +118,7 @@ export default function JasaPage() {
         <div className="flex items-center gap-2">
           <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} min-w-0 flex-1 sm:w-44 sm:flex-none`} aria-label="Filter kategori">
             <option value="">Semua kategori</option>
-            {categories.map((c) => <option key={c}>{c}</option>)}
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <ViewModePicker mode={viewMode} onChange={setViewMode} label="Jasa" />
         </div>
@@ -163,6 +176,11 @@ export default function JasaPage() {
         )}
       </div>
       {rows.length === 0 && <Card><Empty text="Tidak ada jasa yang cocok. Klik Tambah Jasa untuk menambah jasa baru." /></Card>}
+      {managingMaster && user?.role === "admin" && (
+        <Modal title="Kelola Kategori & Satuan" onClose={() => setManagingMaster(false)}>
+          <ServiceMasterManager />
+        </Modal>
+      )}
       {editing && (
         <Modal title={editing.id ? "Edit Jasa" : "Tambah Jasa"} onClose={() => setEditing(null)}>
           <ServiceForm initial={editing} onClose={() => setEditing(null)}

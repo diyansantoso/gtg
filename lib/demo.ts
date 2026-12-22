@@ -1,9 +1,9 @@
-import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type Settings, type WorkRecord } from "./types";
+import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
-  profiles: Profile[]; clients: Client[]; products: Product[]; productCategories: ProductCategory[]; productUnits: ProductUnit[]; work: WorkRecord[];
+  profiles: Profile[]; clients: Client[]; products: Product[]; productCategories: ProductCategory[]; productUnits: ProductUnit[]; serviceCategories: ServiceCategory[]; serviceUnits: ServiceUnit[]; work: WorkRecord[];
   invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; settings: Settings;
 }
 
@@ -123,9 +123,15 @@ export function seedDB(): DB {
   const productUnits: ProductUnit[] = DEFAULT_PRODUCT_UNITS.map((name, i) => ({
     id: `pu-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
   }));
+  const serviceCategories: ServiceCategory[] = DEFAULT_SERVICE_CATEGORIES.map((name, i) => ({
+    id: `sc-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
+  }));
+  const serviceUnits: ServiceUnit[] = DEFAULT_SERVICE_UNITS.map((name, i) => ({
+    id: `su-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
+  }));
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, products, productCategories, productUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts,
+    clients, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts,
     settings: { ...DEFAULT_SETTINGS },
   };
 }

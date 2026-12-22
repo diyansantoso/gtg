@@ -320,6 +320,7 @@ bebas diarahkan ke WhatsApp.
 | `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
 | `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
 | `product_categories`, `product_units` | Master kategori & satuan produk: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `produk-kategori-satuan.sql`). |
+| `service_categories`, `service_units` | Master kategori & satuan jasa: struktur dan aturan sama dengan master produk. Baca akun aktif, kelola hanya admin (SQL `jasa-kategori-satuan.sql`). |
 | `services` | Jasa: name, price, description, warranty, category, unit, sort_order, `created_by`. |
 | `work_records` | Catatan pekerjaan: work_date, client_id, job_type, description, device, status, service_fee, parts_cost, total, payment_method, started_at, completed_at, `created_by`. |
 | `schedules` | Jadwal kunjungan/pekerjaan, status terjadwal/selesai/batal, `created_by`. |
@@ -414,6 +415,7 @@ konfirmasi berbahasa GTG COMPUTER.
 | Invoice, RAB, tanda terima (+item, pembayaran, bukti) | Semua | Buat bisa; hanya lihat/edit buatannya |
 | Produk, jasa | Semua | Hanya buatannya |
 | Master kategori & satuan produk | Tambah/edit/hapus/urutan/aktif-nonaktif | Hanya baca untuk form produk |
+| Master kategori & satuan jasa | Tambah/edit/hapus/urutan/aktif-nonaktif | Hanya baca untuk form jasa |
 | Pelanggan | Semua | Buatannya + yang dibagikan admin |
 | Laporan, Beranda | Penuh | Hanya dari data buatannya |
 | Menu Pengguna, Bot AI, Traffic | Ya | Tidak tampil |
@@ -530,9 +532,28 @@ produk yang master-nya nonaktif/terhapus tetap tampil bertanda
 dijalankan, form memakai daftar bawaan lama dan menu kelola
 menampilkan pesan SQL belum dijalankan; simpan produk tetap jalan.
 Teknisi hanya membaca master, tidak bisa mengelolanya. Jasa: nama, harga, deskripsi,
-garansi, kategori (Instalasi/Service/CCTV/Jaringan/Lainnya), satuan
-(paket/kunjungan/unit/titik/jam), urutan tampil. Edit/hapus tersedia di
-semua model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
+garansi, kategori, satuan, urutan tampil. Kategori & satuan jasa
+juga **master yang dikelola admin** lewat tombol **Kelola Kategori
+& Satuan** di halaman Jasa (tambah, edit nama, urutan naik/turun,
+aktif/nonaktif, hapus; tabel `service_categories`/`service_units`,
+SQL `supabase/jasa-kategori-satuan.sql`). Seed kategori jasa:
+Instalasi, Service, Perbaikan, CCTV, Jaringan, Komputer, Laptop,
+Printer, Software, Konsultasi, Lainnya. Seed satuan jasa: paket,
+kunjungan, unit, titik, jam, hari, perangkat, lokasi, lot.
+Kategori/satuan yang sudah dipakai jasa lama ikut masuk master saat
+SQL dijalankan. Ganti nama master ikut memperbarui jasa pemakai
+nama lama; hapus ditolak bila masih dipakai jasa (pesan menyebut
+jumlah jasa, sarankan nonaktifkan). Form jasa memakai dropdown
+master aktif; nilai lama jasa yang master-nya nonaktif/terhapus
+tetap tampil bertanda (lama/nonaktif). Sebelum SQL master jasa
+dijalankan, form jasa memakai daftar bawaan lama
+(Instalasi/Service/CCTV/Jaringan/Lainnya dan
+paket/kunjungan/unit/titik/jam) dan menu kelola menampilkan pesan
+SQL belum dijalankan; simpan jasa tetap jalan. Panel kelola produk
+dan jasa memakai komponen bersama `components/CatalogMasterManager.tsx`
+(`ProductMasterManager`/`ServiceMasterManager`), inti simpan/hapus/
+geser bersama di `lib/store.tsx`. Edit/hapus jasa tersedia di semua
+model tampilan. Produk nonaktif tidak muncul di pemilih invoice;
 invoice lama tetap utuh.
 
 ### 10.8 Pelanggan (`app/pelanggan`)
@@ -1010,7 +1031,15 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     22 Desember 2026** — Diyan menjalankan sekali di Supabase SQL
     Editor project gtg; sebelum itu form produk memakai daftar
     bawaan lama.
-20. `pelanggan-sapaan.sql` — kolom `clients.salutation`
+20. `jasa-kategori-satuan.sql` — master kategori & satuan jasa
+    yang dikelola admin (tambah/edit/hapus/urutan/aktif-nonaktif).
+    Idempoten, tidak menyentuh RPC dokumen, aman dijalankan sesudah
+    `pelanggan-perusahaan-tempat.sql`, boleh sebelum/sesudah
+    `produk-kategori-satuan.sql`. **Belum dijalankan per
+    22 Desember 2026** — Diyan menjalankan sekali di Supabase SQL
+    Editor project gtg; sebelum itu form jasa memakai daftar
+    bawaan lama.
+21. `pelanggan-sapaan.sql` — kolom `clients.salutation`
     (Bapak/Ibu/Kak/Bapak/Ibu, bawaan Bapak/Ibu) untuk sapaan
     WhatsApp. Idempoten, tidak menyentuh RPC dokumen, aman
     dijalankan sesudah `pelanggan-perusahaan-tempat.sql`.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Btn, ErrorBox, Field, FormActions, inputCls } from "./ui";
 import { useStore } from "../lib/store";
 import { SERVICE_CATEGORIES, SERVICE_UNITS, type Service } from "../lib/types";
@@ -16,12 +16,41 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
   onClose: () => void;
   onUseExisting?: (service: Service) => void;
 }) {
-  const { db, saveService } = useStore();
+  const { db, saveService, serviceMasterError } = useStore();
   const [form, setForm] = useState<Partial<Service>>({ category: "Service", unit: "paket", is_active: true, ...initial });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const duplicate = duplicateId ? db.services.find((s) => s.id === duplicateId) : undefined;
+  // Master kategori/satuan dari database (dikelola admin di halaman
+  // Jasa). Sebelum SQL master dijalankan, form memakai daftar
+  // bawaan lama agar simpan jasa tidak rusak.
+  const masterReady = !serviceMasterError;
+  const fallbackOptions = (defaults: string[], values: string[]) => {
+    const custom = Array.from(new Set(values.map((v) => v.trim()).filter(Boolean)))
+      .filter((v) => !defaults.some((d) => d.toLowerCase() === v.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b, "id"));
+    return [...defaults, ...custom];
+  };
+  const categorySuggestions = useMemo(
+    () => fallbackOptions(SERVICE_CATEGORIES, db.services.map((x) => x.category)),
+    [db.services]);
+  const unitSuggestions = useMemo(
+    () => fallbackOptions(SERVICE_UNITS, db.services.map((x) => x.unit)),
+    [db.services]);
+  const activeCategories = useMemo(
+    () => (db.serviceCategories || []).filter((c) => c.is_active).map((c) => c.name),
+    [db.serviceCategories]);
+  const activeUnits = useMemo(
+    () => (db.serviceUnits || []).filter((u) => u.is_active).map((u) => u.name),
+    [db.serviceUnits]);
+  // Nilai lama jasa tetap tampil walau master-nya sudah
+  // dinonaktifkan/dihapus, agar data lama tidak rusak saat diedit.
+  const withCurrent = (options: string[], current: string) =>
+    current && !options.some((o) => o.toLowerCase() === current.toLowerCase())
+      ? [...options, current] : options;
+  const categoryOptions = withCurrent(activeCategories, (form.category || "").trim());
+  const unitOptions = withCurrent(activeUnits, (form.unit || "paket").trim());
 
   async function save(force = false) {
     const cleanName = (form.name || "").trim();
@@ -32,7 +61,9 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
       if (existing) { setDuplicateId(existing.id); setError(""); return; }
     }
     setBusy(true); setError("");
-    const res = await saveService({ ...form, name: cleanName } as Partial<Service> & { name: string });
+    const category = (form.category || "").trim() || "Lainnya";
+    const unit = (form.unit || "paket").trim() || "paket";
+    const res = await saveService({ ...form, name: cleanName, category, unit } as Partial<Service> & { name: string });
     setBusy(false);
     if (res.ok) onClose();
     else setError(res.error || "Gagal menyimpan jasa.");
@@ -53,20 +84,44 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Kategori">
-          <input value={form.category || ""} list="jasa-kategori"
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className={inputCls} placeholder="cth. CCTV" />
-          <datalist id="jasa-kategori">
-            {SERVICE_CATEGORIES.map((c) => <option key={c} value={c} />)}
-          </datalist>
+          {masterReady ? (
+            <>
+              <select value={form.category || ""} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
+                {categoryOptions.map((c) => (
+                  <option key={c} value={c}>{c}{activeCategories.includes(c) ? "" : " (lama/nonaktif)"}</option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">Kategori dikelola admin lewat tombol Kelola Kategori &amp; Satuan.</span>
+            </>
+          ) : (
+            <>
+              <input value={form.category || ""} list="jasa-kategori"
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className={inputCls} placeholder="cth. CCTV" />
+              <datalist id="jasa-kategori">
+                {categorySuggestions.map((c) => <option key={c} value={c} />)}
+              </datalist>
+              <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">Pilih saran atau ketik kategori baru.</span>
+            </>
+          )}
         </Field>
         <Field label="Satuan">
-          <input value={form.unit || ""} list="jasa-satuan"
-            onChange={(e) => setForm({ ...form, unit: e.target.value })}
-            className={inputCls} placeholder="cth. kunjungan" />
-          <datalist id="jasa-satuan">
-            {SERVICE_UNITS.map((u) => <option key={u} value={u} />)}
-          </datalist>
+          {masterReady ? (
+            <select value={form.unit || "paket"} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls}>
+              {unitOptions.map((u) => (
+                <option key={u} value={u}>{u}{activeUnits.includes(u) ? "" : " (lama/nonaktif)"}</option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <input value={form.unit || ""} list="jasa-satuan"
+                onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                className={inputCls} placeholder="cth. kunjungan" />
+              <datalist id="jasa-satuan">
+                {unitSuggestions.map((u) => <option key={u} value={u} />)}
+              </datalist>
+            </>
+          )}
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
