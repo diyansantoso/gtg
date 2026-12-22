@@ -666,6 +666,17 @@ lanjut Buat Invoice.
   gabungan satuan invoice + catatan pelanggan. Invoice yang sempat
   disimpan sebelum SQL dengan satuan selain `unit` tetap perlu
   diedit dan disimpan ulang agar satuan itu tercatat permanen.
+- **Urutan item** (live 22 Desember 2026; SQL
+  `supabase/urutan-item-dokumen.sql` belum dijalankan): editor item
+  punya nomor otomatis, pegangan seret untuk drag and drop desktop,
+  dan panah naik/turun untuk HP. Urutan disimpan sebagai
+  `invoice_items.sort_order` 10,20,30,… saat invoice disimpan dan
+  tampil sama di pratinjau, detail, tautan publik, Print, dan Unduh.
+  Item lama tanpa `sort_order` tampil stabil mengikuti `created_at`
+  lalu urutan asal; SQL mengisi urutan lama per dokumen tanpa
+  mengubah tampilan dokumen lama. Sebelum SQL dijalankan simpan
+  tetap jalan dengan peringatan urutan belum tersimpan permanen;
+  sesudah SQL, edit dan simpan ulang dokumen agar urutannya tercatat.
 - Status dihitung dari pembayaran: Belum Lunas / DP / Lunas / Batal.
   Lunas: stempel **LUNAS** hijau diagonal di blok total (layar, publik,
   Print/PDF). Belum lunas: **tanpa** label "Belum Lunas" di dokumen.
@@ -703,6 +714,15 @@ Invoice**: item + garansi + satuan tersalin menjadi invoice baru
 bertanggal terbit hari konversi dan jatuh tempo +7 hari, sama seperti
 invoice manual. RAB disetujui tidak otomatis membuat invoice; Diyan
 tetap menekan tombol konversi sesudah pekerjaan selesai/siap ditagih.
+**Urutan item RAB** (live 22 Desember 2026; SQL yang
+sama `supabase/urutan-item-dokumen.sql` belum dijalankan): nomor
+editor mengikuti nomor dokumen berkelompok Perangkat → Jasa →
+Lain-lain, pegangan seret dan panah naik/turun menggeser item di
+dalam kelompok yang sama, urutan disimpan sebagai
+`rab_items.sort_order` 10,20,30,… dan tampil sama di pratinjau,
+detail, tautan publik, Print, dan Unduh. Konversi RAB → Invoice
+membawa urutan tampil RAB (kelompok Perangkat → Jasa → Lain-lain,
+lalu urutan di dalam kelompok).
 
 ### 10.6 Tanda Terima (`app/tanda-terima`)
 Barang pelanggan ditinggal/diambil: pelanggan, barang, kelengkapan,
@@ -1790,6 +1810,7 @@ jangan mengklaim selesai penuh.
 | Kirim dokumen via email | Live 22 Des 2026, commit `05aa4b0` | SQL email+riwayat sukses dalam gabungan email+logo | Env SMTP belum terkonfirmasi lengkap | Pengiriman produksi, pengirim, spam, riwayat belum terkonfirmasi |
 | Desain email + logo CID + PIN polos | Live 22 Des 2026, commit `a451aca` | Tidak ada SQL baru | Mengikuti SMTP | PIN belum terdeteksi Gmail pada uji Diyan; desain/logo email nyata mengikuti uji SMTP |
 | Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
+| Urutan item Invoice/RAB (seret desktop, panah HP, nomor otomatis) | **Live** | SQL `urutan-item-dokumen.sql` belum dijalankan; sebelum SQL simpan memberi peringatan urutan belum permanen | Tidak ada env baru | Typecheck/build lokal; uji drag/panah/simpan/publik/Print sesudah deploy + SQL |
 | Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
 | Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
 | Lebar konten desktop maksimal 1600px | Live 22 Des 2026, commit `23aeca8` | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |

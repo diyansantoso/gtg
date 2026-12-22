@@ -6,7 +6,7 @@ import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
 import type { CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, WorkRecord, WorkStatus } from "./types";
-import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, todayISO, uid } from "./utils";
+import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
@@ -250,9 +250,9 @@ function loadDemoDB(): DB {
       merged.schedules = Array.isArray(parsed.schedules) ? parsed.schedules.map(normalizeSchedule) : seed.schedules;
       merged.rabs = Array.isArray(parsed.rabs) ? parsed.rabs.map(normalizeRab) : seed.rabs;
       merged.invoices = (merged.invoices || []).map(normalizeInvoice);
-      merged.rabItems = Array.isArray(parsed.rabItems) ? parsed.rabItems.map(normalizeRabItem) : seed.rabItems;
+      merged.rabItems = Array.isArray(parsed.rabItems) ? sortDocumentItems(parsed.rabItems.map(normalizeRabItem)) : seed.rabItems;
       merged.receipts = Array.isArray(parsed.receipts) ? parsed.receipts.map(normalizeReceipt) : seed.receipts;
-      merged.items = (merged.items || []).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit" }));
+      merged.items = sortDocumentItems((merged.items || []).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit", sort_order: i.sort_order == null ? null : num(i.sort_order) })));
       merged.products = (merged.products || []).map((x) => ({ ...x, warranty: x.warranty ?? null }));
       merged.productCategories = Array.isArray(parsed.productCategories) ? parsed.productCategories : seed.productCategories;
       merged.productUnits = Array.isArray(parsed.productUnits) ? parsed.productUnits : seed.productUnits;
@@ -338,7 +338,7 @@ function normalizeInvoice(i: Invoice): Invoice {
 function normalizeRabItem(i: RabItem): RabItem {
   return {
     ...i, warranty: i.warranty ?? null, group_name: i.group_name === "jasa" || i.group_name === "lain" ? i.group_name : "perangkat",
-    volume: num(i.volume), unit: i.unit || "unit", unit_price: num(i.unit_price), subtotal: num(i.subtotal),
+    volume: num(i.volume), unit: i.unit || "unit", unit_price: num(i.unit_price), subtotal: num(i.subtotal), sort_order: i.sort_order == null ? null : num(i.sort_order),
   };
 }
 function normalizeReceipt(r: Receipt): Receipt {
@@ -536,12 +536,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       serviceUnits: serviceUnits.error ? [] : normalizeCatalogMaster((serviceUnits.data || []) as ServiceUnit[]),
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map(normalizeInvoice),
-      items: ((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit", qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal) })),
+      items: sortDocumentItems(((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit", qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal), sort_order: i.sort_order == null ? null : num(i.sort_order) }))),
       payments: ((payments.data || []) as Payment[]).map(normalizePayment),
       services: ((services.data || []) as Service[]).map(normalizeService),
       schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
       rabs: rabs.error ? [] : ((rabs.data || []) as RabDocument[]).map(normalizeRab),
-      rabItems: rabItems.error ? [] : ((rabItems.data || []) as RabItem[]).map(normalizeRabItem),
+      rabItems: rabItems.error ? [] : sortDocumentItems(((rabItems.data || []) as RabItem[]).map(normalizeRabItem)),
       receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
       settings: settingsObj,
     }, profile ?? userRef.current);
@@ -947,24 +947,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    *    garansi tidak hilang diam-diam.
    *  - unit (satuan item invoice): dibuang agar simpan tetap jalan
    *    sebelum SQL invoice-item-satuan; unitStripped=true bila ada
-   *    satuan selain "unit" yang belum tersimpan permanen. */
-  async function insertItems(table: string, rows: Array<Record<string, unknown>>): Promise<{ error: string | null; unitStripped: boolean }> {
+   *    satuan selain "unit" yang belum tersimpan permanen.
+   *  - sort_order (urutan item): dibuang agar simpan tetap jalan
+   *    sebelum SQL urutan-item-dokumen; orderStripped=true agar
+   *    pemanggil memberi peringatan urutan belum permanen. */
+  async function insertItems(table: string, rows: Array<Record<string, unknown>>): Promise<{ error: string | null; unitStripped: boolean; orderStripped: boolean }> {
     const sb = getSupabase();
-    if (!sb) return { error: "Supabase belum dikonfigurasi.", unitStripped: false };
-    if (rows.length === 0) return { error: null, unitStripped: false };
+    if (!sb) return { error: "Supabase belum dikonfigurasi.", unitStripped: false, orderStripped: false };
+    if (rows.length === 0) return { error: null, unitStripped: false, orderStripped: false };
     let current = rows;
     let unitStripped = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let orderStripped = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
       const { error } = await sb.from(table).insert(current);
-      if (!error) return { error: null, unitStripped };
-      if (!/warranty|unit|column|schema cache|PGRST204|42703/i.test(error.message)) {
-        return { error: error.message, unitStripped };
+      if (!error) return { error: null, unitStripped, orderStripped };
+      if (!/warranty|unit|sort_order|column|schema cache|PGRST204|42703/i.test(error.message)) {
+        return { error: error.message, unitStripped, orderStripped };
       }
       const hasWarranty = current.some((r) => "warranty" in r);
       const hasUnit = table === "invoice_items" && current.some((r) => "unit" in r);
+      const hasOrder = current.some((r) => "sort_order" in r);
+      if (/sort_order/i.test(error.message) && hasOrder) {
+        orderStripped = true;
+        current = current.map(({ sort_order: _o, ...rest }) => rest);
+        continue;
+      }
       if (/warranty/i.test(error.message) && hasWarranty) {
         if (current.some((r) => r.warranty)) {
-          return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped };
+          return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped, orderStripped };
         }
         current = current.map(({ warranty: _w, ...rest }) => rest);
         continue;
@@ -974,18 +984,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         current = current.map(({ unit: _u, ...rest }) => rest);
         continue;
       }
+      if (hasOrder) {
+        orderStripped = true;
+        current = current.map(({ sort_order: _o, ...rest }) => rest);
+        continue;
+      }
       if (hasWarranty) {
         if (current.some((r) => r.warranty)) {
-          return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped };
+          return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped, orderStripped };
         }
         current = current.map(({ warranty: _w, ...rest }) => rest);
         continue;
       }
-      return { error: error.message, unitStripped };
+      return { error: error.message, unitStripped, orderStripped };
     }
-    return { error: "Gagal menyimpan item. Muat ulang halaman lalu coba lagi.", unitStripped };
+    return { error: "Gagal menyimpan item. Muat ulang halaman lalu coba lagi.", unitStripped, orderStripped };
   }
   const UNIT_SQL_WARNING = "Invoice tersimpan, tetapi satuan item selain \"unit\" belum tersimpan permanen karena kolom satuan belum ada di database. Jalankan SQL supabase/invoice-item-satuan.sql di Supabase SQL Editor, lalu edit dan simpan ulang invoice ini agar satuannya tercatat.";
+  const ORDER_SQL_WARNING = "Dokumen tersimpan, tetapi urutan item belum tersimpan permanen karena kolom urutan belum ada di database. Jalankan SQL supabase/urutan-item-dokumen.sql di Supabase SQL Editor, lalu edit dan simpan ulang dokumen ini agar urutannya tercatat.";
+  const itemWarnings = (res: { unitStripped: boolean; orderStripped: boolean }) =>
+    [res.unitStripped ? UNIT_SQL_WARNING : "", res.orderStripped ? ORDER_SQL_WARNING : ""].filter(Boolean).join(" ");
   async function deleteRow(table: string, id: string, demoApply: (db: DB) => DB): Promise<Result> {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (isDemo) { persistDemo(demoApply(dbRef.current)); return { ok: true }; }
@@ -1483,7 +1501,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         status, share_token: randomToken(), share_enabled: true, sign_pin: randomPin(), notes: input.notes,
         created_by: user?.id || null, created_at: new Date().toISOString(),
       };
-      const items: InvoiceItem[] = input.items.map((i) => ({ id: uid(), invoice_id: inv.id, ...i, unit: (i.unit || "").trim() || "unit", subtotal: Math.round(i.qty * i.unit_price) }));
+      const items: InvoiceItem[] = input.items.map((i, idx) => ({ id: uid(), invoice_id: inv.id, ...i, unit: (i.unit || "").trim() || "unit", sort_order: (idx + 1) * 10, subtotal: Math.round(i.qty * i.unit_price) }));
       const payments: Payment[] = paid > 0 ? [{ id: uid(), invoice_id: inv.id, amount: paid, method: input.paymentMethod, paid_at: input.issue_date, note: paid >= total ? "Lunas" : "DP", proof_path: null, proof_name: null, created_by: user?.id || null, created_at: new Date().toISOString() }] : [];
       const products = d.products.map((p) => {
         if (!p.track_stock) return p;
@@ -1501,7 +1519,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }).select().single();
     if (error || !inv) return { ok: false, error: error?.message || "Gagal membuat invoice." };
     const itemRes = await insertItems("invoice_items",
-      input.items.map((i) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price }))
+      input.items.map((i, idx) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, sort_order: (idx + 1) * 10 }))
     );
     if (itemRes.error) {
       await sb.from("invoices").delete().eq("id", inv.id);
@@ -1515,7 +1533,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (payError) return { ok: false, error: `Invoice terbuat, tetapi pembayaran awal gagal: ${payError.message}` };
     }
     await reload();
-    return { ok: true, id: inv.id as string, ...(itemRes.unitStripped ? { warning: UNIT_SQL_WARNING } : {}) };
+    const warning = itemWarnings(itemRes); return { ok: true, id: inv.id as string, ...(warning ? { warning } : {}) };
   };
 
   const updateInvoice: Store["updateInvoice"] = async (invoiceId, input) => {
@@ -1556,8 +1574,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const delta = usedOf(oldItems, p.id) - usedOf(input.items, p.id);
         return delta ? { ...p, stock: p.stock + delta } : p;
       });
-      const items: InvoiceItem[] = input.items.map((i) => ({
-        id: uid(), invoice_id: invoiceId, ...i, unit: (i.unit || "").trim() || "unit", subtotal: Math.round(i.qty * i.unit_price),
+      const items: InvoiceItem[] = input.items.map((i, idx) => ({
+        id: uid(), invoice_id: invoiceId, ...i, unit: (i.unit || "").trim() || "unit", sort_order: (idx + 1) * 10, subtotal: Math.round(i.qty * i.unit_price),
       }));
       persistDemo({
         ...d0,
@@ -1578,6 +1596,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const oldPayload = oldItems.map((i) => ({
       id: i.id, invoice_id: invoiceId, product_id: i.product_id, description: i.description,
       detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
+      ...(i.sort_order != null ? { sort_order: i.sort_order } : {}),
       ...(i.created_at ? { created_at: i.created_at } : {}),
     }));
     const rollbackItems = async (): Promise<string | null> => {
@@ -1593,9 +1612,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error: deleteError } = await sb.from("invoice_items").delete().eq("invoice_id", invoiceId);
     if (deleteError) return { ok: false, error: deleteError.message };
     const insertRes = await insertItems("invoice_items",
-      input.items.map((i) => ({
+      input.items.map((i, idx) => ({
         invoice_id: invoiceId, product_id: i.product_id, description: i.description,
-        detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
+        detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, sort_order: (idx + 1) * 10,
       }))
     );
     const insertError = insertRes.error ? { message: insertRes.error } : null;
@@ -1621,7 +1640,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
     }
     await reload();
-    return { ok: true, id: invoiceId, ...(insertRes.unitStripped ? { warning: UNIT_SQL_WARNING } : {}) };
+    const warning = itemWarnings(insertRes); return { ok: true, id: invoiceId, ...(warning ? { warning } : {}) };
   };
 
   async function syncInvoiceStatus(invoiceId: string, d: DB): Promise<void> {
@@ -2024,8 +2043,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             share_token: randomToken(), share_enabled: true, sign_pin: randomPin(), invoice_id: null,
             created_by: user?.id || null, created_at: new Date().toISOString(),
           };
-      const rabItems: RabItem[] = items.map((i) => ({
-        id: uid(), rab_id: rab.id, ...i, subtotal: Math.round(i.volume * i.unit_price),
+      const rabItems: RabItem[] = items.map((i, idx) => ({
+        id: uid(), rab_id: rab.id, ...i, sort_order: (idx + 1) * 10, subtotal: Math.round(i.volume * i.unit_price),
       }));
       persistDemo({
         ...d,
@@ -2050,7 +2069,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error: delError } = await sb.from("rab_items").delete().eq("rab_id", rabId);
     if (delError) return { ok: false, error: rabTableError(delError.message) };
     const insRes = await insertItems("rab_items",
-      items.map((i) => ({ rab_id: rabId, ...i, warranty: i.warranty || null }))
+      items.map((i, idx) => ({ rab_id: rabId, ...i, warranty: i.warranty || null, sort_order: (idx + 1) * 10 }))
     );
     if (insRes.error) {
       // Pulihkan item lama agar RAB tidak kosong.
@@ -2058,7 +2077,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await insertItems("rab_items", oldItems.map((i) => ({
           id: i.id, rab_id: rabId, product_id: i.product_id, group_name: i.group_name,
           description: i.description, detail: i.detail, warranty: i.warranty || null, volume: i.volume, unit: i.unit,
-          unit_price: i.unit_price, ...(i.created_at ? { created_at: i.created_at } : {}),
+          unit_price: i.unit_price, ...(i.sort_order != null ? { sort_order: i.sort_order } : {}),
+          ...(i.created_at ? { created_at: i.created_at } : {}),
         })));
       }
       await reload();
@@ -2066,7 +2086,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     await reload();
     if (existing) notifyTelegram("rab", existing.share_token);
-    return { ok: true, id: rabId };
+    const warning = itemWarnings(insRes);
+    return { ok: true, id: rabId, ...(warning ? { warning } : {}) };
   };
 
   const deleteRab: Store["deleteRab"] = async (id) => {
@@ -2119,7 +2140,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const rab = d.rabs.find((r) => r.id === id);
     if (!rab) return { ok: false, error: "RAB tidak ditemukan." };
     if (rab.invoice_id) return { ok: false, error: "RAB ini sudah dijadikan invoice.", id: rab.invoice_id };
-    const items = d.rabItems.filter((i) => i.rab_id === id);
+    // Ikuti urutan tampil RAB: kelompok Perangkat -> Jasa -> Lain-lain,
+    // lalu urutan item di dalam kelompok.
+    const groupOrder = { perangkat: 0, jasa: 1, lain: 2 } as const;
+    const items = sortDocumentItems(d.rabItems.filter((i) => i.rab_id === id))
+      .sort((a, b) => groupOrder[a.group_name] - groupOrder[b.group_name]);
     if (items.length === 0) return { ok: false, error: "RAB belum punya item." };
     const issueDate = todayISO();
     const res = await createInvoice({
@@ -2151,7 +2176,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         notifyTelegram("rab", rab.share_token);
       }
     }
-    return { ok: true, id: res.id };
+    return { ok: true, id: res.id, ...(res.warning ? { warning: res.warning } : {}) };
   };
 
   // --- Tanda terima barang titipan ---
@@ -2446,7 +2471,7 @@ export function useStore(): Store {
 }
 
 export function invoiceSummary(db: DB, inv: Invoice) {
-  const items = db.items.filter((i) => i.invoice_id === inv.id);
+  const items = sortDocumentItems(db.items.filter((i) => i.invoice_id === inv.id));
   const payments = db.payments.filter((p) => p.invoice_id === inv.id);
   const total = invoiceTotal(inv, items);
   const paid = paidTotal(payments);
@@ -2454,7 +2479,7 @@ export function invoiceSummary(db: DB, inv: Invoice) {
 }
 
 export function rabSummary(db: DB, rab: RabDocument) {
-  const items = db.rabItems.filter((i) => i.rab_id === rab.id);
+  const items = sortDocumentItems(db.rabItems.filter((i) => i.rab_id === rab.id));
   const subtotal = items.reduce((sum, i) => sum + Math.round(i.volume * i.unit_price), 0);
   const afterDiscount = Math.max(subtotal - rab.discount, 0);
   const tax = Math.round((afterDiscount * rab.tax_percent) / 100);

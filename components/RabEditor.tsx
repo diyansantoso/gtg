@@ -5,6 +5,7 @@ import { Package, Plus, Trash2, Wrench } from "lucide-react";
 import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { RabPreview, rabViewTotals, type RabViewItem } from "./RabPreview";
+import { DocumentItemOrderControls, moveDocumentItem } from "./DocumentItemOrder";
 import { useStore } from "../lib/store";
 import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type DocumentSignature, type RabGroup, type RabStatus } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
@@ -69,6 +70,8 @@ export function RabEditor({
   const [notes, setNotes] = useState(initial.notes);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
   const client = db.clients.find((c) => c.id === clientId);
   const viewItems: RabViewItem[] = items.map((i) => ({ ...i, subtotal: Math.round(i.volume * i.unit_price) }));
@@ -80,6 +83,27 @@ export function RabEditor({
 
   const patchItem = (idx: number, patch: Partial<RabDraftItem>) =>
     setItems(items.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
+
+  // Dokumen RAB tampil berkelompok Perangkat -> Jasa -> Lain-lain,
+  // jadi urutan digeser di dalam kelompok yang sama. Nomor editor
+  // mengikuti nomor dokumen: kelompok sebelumnya + posisi kelompok.
+  const GROUP_ORDER: RabGroup[] = ["perangkat", "jasa", "lain"];
+  const documentNumber = (idx: number) => {
+    const group = items[idx]?.group_name;
+    const before = GROUP_ORDER.slice(0, GROUP_ORDER.indexOf(group))
+      .reduce((sum, g) => sum + items.filter((i) => i.group_name === g).length, 0);
+    return before + items.slice(0, idx + 1).filter((i) => i.group_name === group).length;
+  };
+  const sameGroupTarget = (idx: number, direction: -1 | 1) => {
+    for (let i = idx + direction; i >= 0 && i < items.length; i += direction) {
+      if (items[i].group_name === items[idx].group_name) return i;
+    }
+    return -1;
+  };
+  const moveWithinGroup = (idx: number, direction: -1 | 1) => {
+    const target = sameGroupTarget(idx, direction);
+    if (target !== -1) setItems(moveDocumentItem(items, idx, target));
+  };
 
   // Item yang belum diisi sama sekali (baris awal form / baris tambahan yang
   // dibiarkan kosong) bukan item sungguhan: abaikan saat simpan.
@@ -164,7 +188,7 @@ export function RabEditor({
         </Card>
 
         <Card>
-          <CardHeader title="Item RAB" subtitle="Kelompok Perangkat / Jasa / Lain-lain. Ambil dari katalog atau tambah manual." />
+          <CardHeader title="Item RAB" subtitle="Kelompok Perangkat / Jasa / Lain-lain. Seret pegangan item atau pakai panah untuk mengubah urutan di dalam kelompok." />
           <CardBody className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
@@ -186,7 +210,18 @@ export function RabEditor({
             </div>
 
             {items.map((item, idx) => (
-              <div key={idx} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-3">
+              <div key={idx}
+                onDragOver={(e) => { if (draggingIdx !== null && items[draggingIdx]?.group_name === item.group_name) { e.preventDefault(); setDragOverIdx(idx); } }}
+                onDrop={(e) => { e.preventDefault(); if (draggingIdx !== null && items[draggingIdx]?.group_name === item.group_name) setItems(moveDocumentItem(items, draggingIdx, idx)); setDraggingIdx(null); setDragOverIdx(null); }}
+                className={`rounded-2xl border p-3.5 transition sm:p-3 ${dragOverIdx === idx && draggingIdx !== idx ? "border-brand bg-brand/5 ring-2 ring-brand/30" : "border-slate-200 dark:border-slate-700"} ${draggingIdx === idx ? "opacity-60" : ""}`}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <DocumentItemOrderControls number={documentNumber(idx)} index={idx}
+                    canMoveUp={sameGroupTarget(idx, -1) !== -1} canMoveDown={sameGroupTarget(idx, 1) !== -1}
+                    onMove={(dir) => moveWithinGroup(idx, dir)}
+                    onDragStart={(e) => { setDraggingIdx(idx); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(idx)); }}
+                    onDragEnd={() => { setDraggingIdx(null); setDragOverIdx(null); }} />
+                  <span className="text-xs font-semibold text-slate-400">Urutan di kelompok {RAB_GROUP_OPTIONS.find((o) => o.value === item.group_name)?.label}</span>
+                </div>
                 <div className="flex items-end gap-2">
                   <label className="min-w-0 flex-1 text-xs font-semibold sm:w-40 sm:flex-none text-slate-500 dark:text-slate-400">Kelompok
                     <select value={item.group_name} aria-label="Kelompok item"

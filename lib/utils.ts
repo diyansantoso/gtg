@@ -80,6 +80,27 @@ export function parseNum(v: string): number {
   const n = Number(String(v).replace(/[^\d.-]/g, ""));
   return isNaN(n) ? 0 : n;
 }
+/**
+ * Urutkan item dokumen secara stabil: sort_order positif lebih dulu,
+ * item lama tanpa sort_order mengikuti created_at lalu urutan asal.
+ * Array asal tidak diubah.
+ */
+export function sortDocumentItems<T extends { sort_order?: number | null; created_at?: string }>(items: T[]): T[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const ao = Number(a.item.sort_order || 0);
+      const bo = Number(b.item.sort_order || 0);
+      if (ao > 0 && bo > 0 && ao !== bo) return ao - bo;
+      if (ao > 0 && bo <= 0) return -1;
+      if (ao <= 0 && bo > 0) return 1;
+      const at = a.item.created_at || "";
+      const bt = b.item.created_at || "";
+      if (at && bt && at !== bt) return at.localeCompare(bt);
+      return a.index - b.index;
+    })
+    .map(({ item }) => item);
+}
 export function invoiceNoLabel(no: number): string {
   return "INV/" + String(no).padStart(5, "0");
 }

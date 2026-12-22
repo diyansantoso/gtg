@@ -28,7 +28,7 @@ export default function RabBaruPage() {
         }}
         onSubmit={async (values) => {
           const res = await saveRab(values);
-          if (res.ok && res.id) router.push(`/rab/detail/${res.id}`);
+          if (res.ok && res.id) { if (res.warning) alert(res.warning); router.push(`/rab/detail/${res.id}`); }
           return res;
         }}
       />

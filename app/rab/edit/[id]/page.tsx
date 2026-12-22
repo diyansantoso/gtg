@@ -35,7 +35,7 @@ export default function RabEditPage() {
         }}
         onSubmit={async (values) => {
           const res = await saveRab({ ...values, id });
-          if (res.ok) router.push(`/rab/detail/${id}`);
+          if (res.ok) { if (res.warning) alert(res.warning); router.push(`/rab/detail/${id}`); }
           return res;
         }}
       />

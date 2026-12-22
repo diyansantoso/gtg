@@ -137,7 +137,7 @@ export default function RabDetailPage() {
                     if (confirm("Jadikan RAB ini invoice? Item RAB disalin menjadi invoice baru dan status RAB menjadi Disetujui.")) {
                       void act(async () => {
                         const r = await convertRabToInvoice(rab.id);
-                        if (r.ok && r.id) router.push(`/invoice/detail/${r.id}`);
+                        if (r.ok && r.id) { if (r.warning) alert(r.warning); router.push(`/invoice/detail/${r.id}`); }
                         return r;
                       });
                     }

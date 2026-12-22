@@ -5,6 +5,7 @@ import { Package, Plus, Trash2, Wrench } from "lucide-react";
 import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { InvoicePreview } from "./InvoicePreview";
+import { DocumentItemOrderControls, moveDocumentItem } from "./DocumentItemOrder";
 import { useStore } from "../lib/store";
 import { DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_UNITS, PAYMENT_METHODS, type DocumentSignature, type Service } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
@@ -81,6 +82,8 @@ export function InvoiceEditor({
   const [notes, setNotes] = useState(initial.notes);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const prefilledRef = useRef(false);
 
   useEffect(() => {
@@ -165,7 +168,7 @@ export function InvoiceEditor({
         </Card>
 
         <Card>
-          <CardHeader title="Item Invoice" subtitle="Pilih dari katalog produk / jasa, atau tambah manual." />
+          <CardHeader title="Item Invoice" subtitle="Pilih dari katalog produk / jasa, atau tambah manual. Seret pegangan item atau pakai panah untuk mengubah urutan." />
           <CardBody className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
@@ -187,7 +190,17 @@ export function InvoiceEditor({
             </div>
 
             {items.map((item, idx) => (
-              <div key={idx} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-3">
+              <div key={idx}
+                onDragOver={(e) => { if (draggingIdx !== null) { e.preventDefault(); setDragOverIdx(idx); } }}
+                onDrop={(e) => { e.preventDefault(); if (draggingIdx !== null) setItems(moveDocumentItem(items, draggingIdx, idx)); setDraggingIdx(null); setDragOverIdx(null); }}
+                className={`rounded-2xl border p-3.5 transition sm:p-3 ${dragOverIdx === idx && draggingIdx !== idx ? "border-brand bg-brand/5 ring-2 ring-brand/30" : "border-slate-200 dark:border-slate-700"} ${draggingIdx === idx ? "opacity-60" : ""}`}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <DocumentItemOrderControls number={idx + 1} index={idx} canMoveUp={idx > 0} canMoveDown={idx < items.length - 1}
+                    onMove={(dir) => setItems(moveDocumentItem(items, idx, idx + dir))}
+                    onDragStart={(e) => { setDraggingIdx(idx); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(idx)); }}
+                    onDragEnd={() => { setDraggingIdx(null); setDragOverIdx(null); }} />
+                  <span className="text-xs font-semibold text-slate-400">Item {idx + 1} dari {items.length}</span>
+                </div>
                 <div className="flex items-end gap-2">
                   <label className="min-w-0 flex-1 text-xs font-semibold text-slate-500 dark:text-slate-400">Uraian item
                     <input value={item.description} aria-label="Uraian item"

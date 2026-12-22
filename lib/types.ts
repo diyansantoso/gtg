@@ -103,7 +103,7 @@ export interface Invoice { id: string; no: number; client_id: string | null; wor
   sign_pin?: string | null; signed_name?: string | null; /** Perusahaan/tempat dibekukan saat tanda tangan. */ signed_company_name?: string | null; signed_at?: string | null;
   signature_data?: string | null; sign_ip?: string | null;
   sign_attempts?: number; sign_locked_until?: string | null; }
-export interface InvoiceItem { id: string; invoice_id: string; product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; /** Satuan item (pcs/paket/titik/dll) mengikuti katalog Produk/Jasa. undefined/null/kosong = data lama sebelum SQL invoice-item-satuan -> tampil "unit". */ unit?: string | null; unit_price: number; subtotal: number; created_at?: string; }
+export interface InvoiceItem { id: string; invoice_id: string; product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; /** Satuan item (pcs/paket/titik/dll) mengikuti katalog Produk/Jasa. undefined/null/kosong = data lama sebelum SQL invoice-item-satuan -> tampil "unit". */ unit?: string | null; unit_price: number; subtotal: number; /** Urutan item dokumen (10,20,30,...). undefined/null = data lama sebelum SQL urutan item. */ sort_order?: number | null; created_at?: string; }
 export interface Payment {
   id: string; invoice_id: string; amount: number; method: string; paid_at: string; note: string | null;
   /** Path berkas bukti di bucket privat "payment-proofs" (mode demo: data URL). Opsional. */
@@ -159,6 +159,8 @@ export interface RabItem {
   group_name: RabGroup;
   description: string; detail: string | null; warranty?: string | null;
   volume: number; unit: string; unit_price: number; subtotal: number;
+  /** Urutan item dokumen (10,20,30,...). undefined/null = data lama sebelum SQL urutan item. */
+  sort_order?: number | null;
   created_at?: string;
 }
 export const RAB_UNITS = ["paket", "unit", "pcs", "titik", "meter", "set", "hari", "jam", "kunjungan", "lot"];
