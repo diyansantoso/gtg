@@ -8,6 +8,7 @@ import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
 import { RabPreview } from "../../../../components/RabPreview";
 import { SignInfo } from "../../../../components/SignInfo";
+import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
 import { formatRp, invoiceNoLabel, rabNoLabel } from "../../../../lib/utils";
@@ -32,7 +33,7 @@ export default function RabDetailPage() {
   const client = db.clients.find((c) => c.id === rab.client_id) || null;
   const invoice = rab.invoice_id ? db.invoices.find((i) => i.id === rab.invoice_id) : null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/rab/${rab.share_token}` : `/rab/${rab.share_token}`;
-  const waHref = buildWaHref(client?.whatsapp, rabWaText({
+  const waText = rabWaText({
     clientName: client?.name,
     clientCompanyName: documentClientCompanyName(rab, client),
     clientSalutation: client?.salutation,
@@ -43,7 +44,8 @@ export default function RabDetailPage() {
     shareUrl,
     signPin: rab.sign_pin && !rab.signed_at ? rab.sign_pin : null,
     telegramSentence: telegramWaSentence("rab", rab.share_token),
-  }));
+  });
+  const waHref = buildWaHref(client?.whatsapp, waText);
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setBusy(true); setError("");
@@ -95,6 +97,8 @@ export default function RabDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!rab.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+              <SendDocumentEmail kind="rab" documentId={rab.id} documentLabel={`RAB ${rabNoLabel(rab.no)}`} clientEmail={client?.email} disabled={!rab.share_enabled}
+                onSent={() => { if (rab.status === "draft") void setRabStatus(rab.id, "terkirim"); }} />
               <SignInfo kind="rab" id={rab.id} pin={rab.sign_pin}
                 signedName={rab.signed_name} signedCompanyName={rab.signed_company_name} signedAt={rab.signed_at}
                 signIp={rab.sign_ip} lockedUntil={rab.sign_locked_until} />

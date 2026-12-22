@@ -11,6 +11,7 @@ import { ReceiptStatusFlow } from "../../../../components/ReceiptStatusFlow";
 import { ReceiptEstimateUpdate } from "../../../../components/ReceiptEstimateUpdate";
 import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
+import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { useStore } from "../../../../lib/store";
 import { RECEIPT_STATUS_OPTIONS } from "../../../../lib/types";
 import { receiptNoLabel } from "../../../../lib/utils";
@@ -34,7 +35,8 @@ export default function TandaTerimaDetailPage() {
     ? `${window.location.origin}/tanda-terima/${receipt.share_token}`
     : `/tanda-terima/${receipt.share_token}`;
   // Satu tautan yang sama dikirim ulang tiap tahap; pesan menyesuaikan status.
-  const waHref = receiptWaHref({ receipt, clientName: client?.name, clientCompanyName: documentClientCompanyName(receipt, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl });
+  const waArgs = { receipt, clientName: client?.name, clientCompanyName: documentClientCompanyName(receipt, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl };
+  const waHref = receiptWaHref(waArgs);
   const statusLabel = RECEIPT_STATUS_OPTIONS.find((o) => o.value === receipt.status)?.label || receipt.status;
   const nextStatus = nextReceiptStatus(receipt.status);
   const nextLabel = nextStatus ? RECEIPT_STATUS_OPTIONS.find((o) => o.value === nextStatus)?.label : null;
@@ -92,6 +94,7 @@ export default function TandaTerimaDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!receipt.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim WA: {statusLabel}
               </a>
+              <SendDocumentEmail kind="receipt" documentId={receipt.id} documentLabel={`Tanda Terima ${receiptNoLabel(receipt.no)}`} clientEmail={client?.email} disabled={!receipt.share_enabled} />
               <SignInfo kind="receipt" id={receipt.id} pin={receipt.sign_pin}
                 signedName={receipt.signed_name} signedCompanyName={receipt.signed_company_name} signedAt={receipt.signed_at}
                 signIp={receipt.sign_ip} lockedUntil={receipt.sign_locked_until} />

@@ -302,6 +302,12 @@ env var di Vercel wajib **Redeploy** agar terbaca.
 | `BOT_AI_MODEL` | server | Nama model persis. Nilai yang terbukti: `openrouter/free` (tanpa titik dua; `openrouter:/free` pernah menyebabkan bot diam). |
 | `BOT_ALLOWED_ORIGINS` | server | Origin yang boleh memanggil API bot chat (gtg.my.id). |
 | `TRAFFIC_HASH_SALT` | **RAHASIA** | Garam hash id pengunjung dashboard traffic. |
+| `CLIENT_SECRET_NOTES_KEY` | **RAHASIA server** | Kunci enkripsi Catatan Rahasia + Catatan Umum pelanggan. |
+| `SMTP_HOST` | server | Host SMTP kirim email dokumen, mis. `smtp.gmail.com` atau SMTP penyedia email domain. |
+| `SMTP_PORT` | server | Port SMTP, bawaan 465 (SSL); 587 untuk STARTTLS. |
+| `SMTP_USER` | server | Username SMTP (akun Gmail pemilik / mailbox domain). |
+| `SMTP_PASSWORD` | **RAHASIA server** | App Password Gmail atau password SMTP domain. Diisi pemilik sendiri di Vercel, jangan lewat chat. |
+| `EMAIL_FROM` | server | Pengirim yang tampil, `it@gtg.my.id`. |
 
 Tanpa `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 aplikasi masuk **mode demo**. Tanpa env Telegram bot nonaktif rapi.
@@ -319,7 +325,8 @@ bebas diarahkan ke WhatsApp.
 | `profiles` | Pengguna aplikasi: email, nama, `role` admin/teknisi, `approval_status` menunggu/aktif/nonaktif, `is_active`. |
 | `client_secret_notes` | Catatan Rahasia per pelanggan (username/password): hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server admin. |
 | `client_general_notes` | Catatan Umum per pelanggan: hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server sesudah verifikasi sesi + hak akses pelanggan. |
-| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
+| `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, `email` (opsional, tujuan kirim dokumen, SQL `pelanggan-email.sql`), address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
+| `document_email_sends` | Riwayat kirim email dokumen: kind invoice/rab/receipt, document_id, to_email, subject, status terkirim/gagal, error, sent_by. RLS tanpa policy, hanya API server (SQL `pelanggan-email.sql`). |
 | `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
 | `product_categories`, `product_units` | Master kategori & satuan produk: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `produk-kategori-satuan.sql`). |
 | `service_categories`, `service_units` | Master kategori & satuan jasa: struktur dan aturan sama dengan master produk. Baca akun aktif, kelola hanya admin (SQL `jasa-kategori-satuan.sql`). |
@@ -615,6 +622,47 @@ invoice lama tetap utuh.
   pekerjaan/invoice, total transaksi, sisa tagihan. Tambah pelanggan baru juga bisa dari form dokumen
   ("+ Pelanggan Baru", nama wajib, peringatan duplikat).
 
+- **Email pelanggan (opsional)** di form Pelanggan, edit/detail
+  pelanggan, dan tambah cepat `ClientPicker` (kolom
+  `clients.email`, SQL `supabase/pelanggan-email.sql`). Dipakai
+  sebagai tujuan awal tombol Kirim via Email dokumen. Sebelum SQL
+  dijalankan, simpan pelanggan tanpa email tetap jalan; email yang
+  diisi meminta SQL dijalankan agar tidak hilang diam-diam.
+
+#### Kirim dokumen via email (`lib/email-template.ts`)
+
+Detail RAB, Invoice, dan Tanda Terima punya tombol **Kirim via
+Email** di kartu Bagikan (`components/SendDocumentEmail.tsx`):
+modal email tujuan terisi email pelanggan (bisa diubah), sukses/
+error jelas, riwayat kirim sederhana (3 terbaru) di bawah tombol.
+RAB draft yang terkirim via email statusnya menjadi Terkirim,
+sama seperti kirim WhatsApp.
+
+Pengiriman di server `POST /api/admin/send-document-email`
+(`GET` untuk riwayat): hanya pengguna login aktif yang berhak
+dokumen (admin semua, teknisi hanya buatannya), isi email disusun
+server dari database (salam waktu WITA, sapaan + nama + tempat,
+nomor dokumen, total/jatuh tempo/masa berlaku/status, tautan
+publik, PIN terpisah baris sendiri, penutup GTG COMPUTER),
+subjek `Invoice INV/… dari GTG COMPUTER` dan setara untuk RAB/
+Tanda Terima. Tahap awal **tanpa lampiran PDF**, tautan saja.
+Rate limit 20 email/10 menit per pengguna + jeda 20 detik per
+dokumen+tujuan. Riwayat dicatat di `document_email_sends`;
+sebelum SQL riwayat belum aktif tetapi email tetap terkirim.
+
+Aktivasi SMTP (sekali, oleh Diyan sendiri di Vercel lalu
+redeploy): isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASSWORD`, `EMAIL_FROM=it@gtg.my.id`. Jalur Gmail: aktifkan
+verifikasi 2 langkah, buat **App Password** (Google Account →
+Security → App passwords), `SMTP_HOST=smtp.gmail.com`,
+`SMTP_PORT=465`, `SMTP_USER` akun Gmail pemilik,
+`SMTP_PASSWORD` App Password itu, dan pastikan alias
+it@gtg.my.id aktif di Gmail Settings → Accounts → **Send mail
+as** agar pengirim tampil it@gtg.my.id (uji kirim ke email
+sendiri dulu, cek pengirim + folder spam). Jalur SMTP penyedia
+email domain juga didukung dengan host/port/user/password dari
+penyedia. Nilai rahasia tidak pernah lewat chat/log.
+
 #### Template WhatsApp ke pelanggan (`lib/whatsapp-template.ts`)
 
 Semua pesan kirim WhatsApp (invoice, RAB, tanda terima, update
@@ -676,7 +724,11 @@ Jatuh tempo: 25 Desember 2026
 Lihat invoice:
 https://it.gtg.my.id/invoice/<token>
 
-Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: 123456
+Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN berikut.
+PIN tanda tangan:
+```
+123456
+```
 
 Terima kasih.
 GTG COMPUTER
@@ -1140,6 +1192,13 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     API server cek hak akses pelanggan). Idempoten, tidak
     menyentuh RPC dokumen, kunci env yang sama dengan nomor 23.
     **Belum dijalankan per 22 Desember 2026**.
+25. `pelanggan-email.sql` — kolom `clients.email` (opsional,
+    tujuan kirim dokumen) + tabel `document_email_sends`
+    riwayat kirim email (RLS tanpa policy, hanya API server).
+    Idempoten, tidak menyentuh RPC dokumen. Aktivasi kirim email
+    juga wajib isi env `SMTP_*` + `EMAIL_FROM` di Vercel +
+    redeploy (Bab 10.8). **Belum dijalankan per 22 Desember
+    2026**.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah

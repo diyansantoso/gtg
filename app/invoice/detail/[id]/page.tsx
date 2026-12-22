@@ -9,6 +9,7 @@ import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, inputCls, Page
 import { InvoicePreview, toViewData } from "../../../../components/InvoicePreview";
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
 import { SignInfo } from "../../../../components/SignInfo";
+import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
 import { invoiceWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-template";
@@ -49,7 +50,7 @@ export default function NotaDetailPage() {
   const work = inv.work_record_id ? db.work.find((w) => w.id === inv.work_record_id) : null;
   // Template bersama lib/whatsapp-template.ts: nama pelanggan +
   // perusahaan/tempat, tanpa status pembayaran.
-  const waHref = buildWaHref(client?.whatsapp, invoiceWaText({
+  const waText = invoiceWaText({
     clientName: client?.name,
     clientCompanyName: documentClientCompanyName(inv, client),
     clientSalutation: client?.salutation,
@@ -60,7 +61,8 @@ export default function NotaDetailPage() {
     shareUrl,
     signPin: inv.sign_pin && !inv.signed_at ? inv.sign_pin : null,
     telegramSentence: telegramWaSentence("invoice", inv.share_token),
-  }));
+  });
+  const waHref = buildWaHref(client?.whatsapp, waText);
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setBusy(true); setError("");
@@ -106,6 +108,7 @@ export default function NotaDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!inv.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+              <SendDocumentEmail kind="invoice" documentId={inv.id} documentLabel={`Invoice ${invoiceNoLabel(inv.no)}`} clientEmail={client?.email} disabled={!inv.share_enabled} />
               <SignInfo kind="invoice" id={inv.id} pin={inv.sign_pin}
                 signedName={inv.signed_name} signedCompanyName={inv.signed_company_name} signedAt={inv.signed_at}
                 signIp={inv.sign_ip} lockedUntil={inv.sign_locked_until} />

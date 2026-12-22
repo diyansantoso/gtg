@@ -22,6 +22,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const [companyName, setCompanyName] = useState("");
   const [salutation, setSalutation] = useState<ClientSalutation>("Bapak/Ibu");
   const [whatsapp, setWhatsapp] = useState("");
+  const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [shared, setShared] = useState(true);
   const [error, setError] = useState("");
@@ -38,7 +39,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const duplicate = duplicateId ? ownClients.find((c) => c.id === duplicateId) : undefined;
 
   function openForm() {
-    setName(""); setCompanyName(""); setSalutation("Bapak/Ibu"); setWhatsapp(""); setAddress(""); setShared(true);
+    setName(""); setCompanyName(""); setSalutation("Bapak/Ibu"); setWhatsapp(""); setEmail(""); setAddress(""); setShared(true);
     setError(""); setDuplicateId(null);
     setOpen(true);
   }
@@ -63,6 +64,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
       company_name: companyName.trim() || null,
       salutation,
       whatsapp: whatsapp.trim() || null,
+      email: email.trim() || null,
       address: address.trim() || null,
     });
     setBusy(false);
@@ -104,6 +106,9 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
             </Field>
             <Field label="WhatsApp" optional>
               <input inputMode="tel" value={whatsapp} onChange={(e) => { setWhatsapp(e.target.value); setDuplicateId(null); }} className={inputCls} placeholder="cth. 081234567890" />
+            </Field>
+            <Field label="Email" optional>
+              <input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="cth. owner@villa.com" />
             </Field>
             <Field label="Alamat" optional>
               <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} placeholder="Alamat pelanggan" />

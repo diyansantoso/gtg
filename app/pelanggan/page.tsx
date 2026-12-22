@@ -257,6 +257,7 @@ export default function PelangganPage() {
             <ClientSalutationField value={editing.salutation} onChange={(salutation) => setEditing({ ...editing, salutation })} />
             <Field label="Nama perusahaan / tempat (opsional)"><input value={editing.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value || null })} className={inputCls} placeholder="cth. Villa K Berawa" /></Field>
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
+            <Field label="Email" optional><input type="email" inputMode="email" value={editing.email || ""} onChange={(e) => setEditing({ ...editing, email: e.target.value || null })} className={inputCls} placeholder="cth. owner@villa.com" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Catatan Umum diisi dari detail pelanggan sesudah tersimpan (tersimpan terenkripsi).</p>
             <ClientSharingField shared={editing.shared_with_technicians !== false}

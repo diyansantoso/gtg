@@ -841,14 +841,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Kolom garansi per item/katalog mungkin belum ditambah (SQL belum
       // dijalankan): simpan tanpa garansi bila memang kosong; bila garansi
       // diisi, jangan diam-diam membuangnya — minta SQL dijalankan.
-      if (/company_name|created_by|shared_with_technicians|salutation/i.test(error.message)) {
+      if (/company_name|created_by|shared_with_technicians|salutation|email/i.test(error.message)) {
         // Kolom opsional pelanggan mungkin belum ada (SQL belum
         // dijalankan): simpan tanpa kolom yang disebut error saja.
         // Nama perusahaan/tempat yang DIISI tidak boleh hilang
         // diam-diam; minta SQL dijalankan dulu.
         let rest = { ...(row as Record<string, unknown>) };
         let lastError = error.message;
-        for (let attempt = 0; attempt < 4; attempt++) {
+        for (let attempt = 0; attempt < 6; attempt++) {
           if (/company_name/i.test(lastError)) {
             const companyName = (row as { company_name?: string | null }).company_name;
             if (companyName?.trim()) {
@@ -869,12 +869,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }
             delete rest.salutation;
           }
+          if (/email/i.test(lastError) && table === "clients") {
+            // Email yang DIISI tidak boleh hilang diam-diam sebelum
+            // SQL pelanggan-email dijalankan; kosong aman dibuang.
+            const email = (row as { email?: string | null }).email;
+            if (email?.trim()) {
+              return { ok: false, error: "Kolom Email pelanggan (email) belum ada di database. Jalankan SQL supabase/pelanggan-email.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar email tidak hilang diam-diam." };
+            }
+            delete rest.email;
+          }
           if (/shared_with_technicians/i.test(lastError)) delete rest.shared_with_technicians;
           if (/created_by/i.test(lastError)) delete rest.created_by;
           const retry = await sb.from(table).upsert(rest);
           if (!retry.error) { await reload(); return { ok: true }; }
           lastError = retry.error.message;
-          if (!/company_name|created_by|shared_with_technicians|salutation/i.test(lastError)) break;
+          if (!/company_name|created_by|shared_with_technicians|salutation|email/i.test(lastError)) break;
         }
         return { ok: false, error: lastError };
       }
@@ -975,6 +984,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       name: c.name.trim(), company_name: c.company_name !== undefined ? (c.company_name?.trim() || null) : existing?.company_name ?? null,
       salutation: normalizeClientSalutation(c.salutation !== undefined ? c.salutation : existing?.salutation),
       whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
+      email: c.email !== undefined ? (c.email?.trim().toLowerCase() || null) : existing?.email ?? null,
       address: c.address ?? existing?.address ?? null,
       // Catatan Umum tersimpan terenkripsi lewat API server, bukan
       // kolom plaintext clients.notes. Nilai lama hanya dipertahankan
