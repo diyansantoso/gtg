@@ -5,6 +5,7 @@ import { Package, Plus, Trash2, Wrench } from "lucide-react";
 import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { InvoicePreview } from "./InvoicePreview";
+import { DocumentPreviewPane } from "./DocumentPreviewPane";
 import { DocumentItemOrderControls, moveDocumentItem } from "./DocumentItemOrder";
 import { useStore } from "../lib/store";
 import { DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_UNITS, PAYMENT_METHODS, type DocumentSignature, type Service } from "../lib/types";
@@ -298,10 +299,14 @@ export function InvoiceEditor({
         </Card>
       </div>
 
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau Invoice</h2>
-        </div>
+      <DocumentPreviewPane
+        header={(
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau Invoice</h2>
+          </div>
+        )}
+        footer={previewNote ? <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">{previewNote}</p> : undefined}
+      >
         <InvoicePreview paper="A4" settings={db.settings} data={{
           no: previewNo, issueDate, dueDate: dueDate || null, discount,
           status: previewStatus,
@@ -309,8 +314,7 @@ export function InvoiceEditor({
           items: items.map((i) => ({ ...i, subtotal: Math.round(i.qty * i.unit_price) })),
           total, paid: previewPaid, remaining: Math.max(total - previewPaid, 0),
         }} />
-        {previewNote && <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">{previewNote}</p>}
-      </div>
+      </DocumentPreviewPane>
     </div>
   );
 }

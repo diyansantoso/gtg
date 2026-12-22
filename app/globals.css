@@ -333,7 +333,11 @@ body {
   *:has(.print-area) {
     margin: 0 !important; padding: 0 !important;
     max-width: none !important; width: auto !important;
-    min-height: 0 !important; display: block !important;
+    /* max-height dinolkan juga: kolom pratinjau sticky di layar
+       lebar memakai batas tinggi + scroll internal, saat cetak
+       lembar harus mengalir penuh ukuran A4 tanpa terpotong. */
+    min-height: 0 !important; max-height: none !important;
+    display: block !important;
     position: static !important; transform: none !important;
     animation: none !important; overflow: visible !important;
   }

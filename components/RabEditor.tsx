@@ -5,6 +5,7 @@ import { Package, Plus, Trash2, Wrench } from "lucide-react";
 import { Btn, Card, CardBody, CardHeader, ErrorBox, Field, inputCls } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { RabPreview, rabViewTotals, type RabViewItem } from "./RabPreview";
+import { DocumentPreviewPane } from "./DocumentPreviewPane";
 import { DocumentItemOrderControls, moveDocumentItem } from "./DocumentItemOrder";
 import { useStore } from "../lib/store";
 import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type DocumentSignature, type RabGroup, type RabStatus } from "../lib/types";
@@ -316,18 +317,21 @@ export function RabEditor({
         </Card>
       </div>
 
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau RAB A4</h2>
-          <span className="text-xs font-semibold text-slate-400">210 × 297 mm</span>
-        </div>
+      <DocumentPreviewPane
+        header={(
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-extrabold text-navy-700 dark:text-slate-50">Pratinjau RAB A4</h2>
+            <span className="text-xs font-semibold text-slate-400">210 × 297 mm</span>
+          </div>
+        )}
+      >
         <RabPreview settings={db.settings} data={{
           no: previewNo, title: title || "Penawaran", issueDate, validUntil: validUntil || null,
           discount, taxPercent, dpAmount, notes: notes || null,
           clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: initial.signature ? initial.signature.companyName ?? null : clientCompanyName(client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
           signature: initial.signature ?? null, items: viewItems,
         }} />
-      </div>
+      </DocumentPreviewPane>
     </div>
   );
 }

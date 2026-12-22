@@ -290,6 +290,9 @@ components/
   RabEditor.tsx / RabPreview.tsx
   ReceiptEditor.tsx / ReceiptPreview.tsx / ReceiptStatusFlow.tsx /
   ReceiptEstimateUpdate.tsx
+  DocumentPreviewPane.tsx  Kolom pratinjau dokumen sticky desktop
+                      (scroll internal; HP mengalir di bawah form)
+  DocumentItemOrder.tsx    Pegangan seret + panah urutan item dokumen
   ClientPicker.tsx    Pemilih pelanggan + tambah cepat di form dokumen
   ClientSharingField.tsx  Pilihan berbagi pelanggan ke teknisi
   ProductForm.tsx ServiceForm.tsx ScheduleForm.tsx
@@ -1350,6 +1353,21 @@ Print browser, Unduh = simpan PDF lewat dialog yang sama). CSS-nya di
   Headers and footers mati.
 - Layar ≠ print: selalu verifikasi Print Preview/Unduh untuk tiap jenis
   dokumen sesudah mengubah template/CSS dokumen.
+- Pratinjau sticky (**Live**, 22 Desember 2026):
+  editor dan detail Invoice/RAB/Tanda Terima memakai
+  `components/DocumentPreviewPane.tsx`. Di desktop layar lebar
+  (`xl` ke atas, dua kolom) kolom pratinjau lengket di bawah header
+  aplikasi dan lembar yang lebih tinggi dari layar di-scroll di
+  dalam kolomnya sendiri (batas tinggi layar, kepala pratinjau/
+  tombol Print-Unduh tetap terlihat), jadi dokumen tetap terlihat
+  saat formulir/panel di sebelahnya di-scroll. Di HP pratinjau
+  mengalir normal di bawah formulir, tidak lengket, tanpa scroll
+  sendiri. Skala pratinjau hanya urusan layar: lembar diskalakan
+  mengikuti lebar kolom oleh `SheetStack`. Print/Unduh tidak
+  berubah — tetap A4 persis dari CSS print (ukuran mm); pembungkus
+  sticky direset statis tanpa batas tinggi saat cetak, termasuk
+  reset `max-height` leluhur `.print-area` di `globals.css`.
+  Tautan publik pelanggan tidak memakai pembungkus ini.
 
 ---
 
@@ -1811,6 +1829,7 @@ jangan mengklaim selesai penuh.
 | Desain email + logo CID + PIN polos | Live 22 Des 2026, commit `a451aca` | Tidak ada SQL baru | Mengikuti SMTP | PIN belum terdeteksi Gmail pada uji Diyan; desain/logo email nyata mengikuti uji SMTP |
 | Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
 | Urutan item Invoice/RAB (seret desktop, panah HP, nomor otomatis) | **Live** | SQL `urutan-item-dokumen.sql` belum dijalankan; sebelum SQL simpan memberi peringatan urutan belum permanen | Tidak ada env baru | Typecheck/build lokal; uji drag/panah/simpan/publik/Print sesudah deploy + SQL |
+| Pratinjau dokumen sticky desktop (editor + detail Invoice/RAB/Tanda Terima) | **Live** | Tidak ada SQL | Tidak ada env baru | Typecheck/build lokal; cek visual desktop/HP + Print/Unduh A4 sesudah deploy |
 | Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
 | Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
 | Lebar konten desktop maksimal 1600px | Live 22 Des 2026, commit `23aeca8` | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |

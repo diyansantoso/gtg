@@ -7,6 +7,7 @@ import { Check, Copy, Download, FilePlus2, Link2, Link2Off, MessageCircle, Penci
 import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
 import { RabPreview } from "../../../../components/RabPreview";
+import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { SignInfo } from "../../../../components/SignInfo";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { rabSummary, useStore } from "../../../../lib/store";
@@ -60,14 +61,16 @@ export default function RabDetailPage() {
       <PageTitle title={`RAB ${rabNoLabel(rab.no)}`} subtitle={`${rab.title} · ${clientDisplayName(client)}`}
         action={<StatusBadge status={rab.status} />} />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
-            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Dokumen A4 · 210 × 297 mm</span>
-            <div className="flex flex-1 gap-2 sm:flex-none">
-              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Print</Btn>
-              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh</Btn>
+        <DocumentPreviewPane
+          header={(
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+              <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Dokumen A4 · 210 × 297 mm</span>
+              <div className="flex flex-1 gap-2 sm:flex-none">
+                <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Print</Btn>
+                <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh</Btn>
+              </div>
             </div>
-          </div>
+          )}>
           <RabPreview settings={db.settings} data={{
             no: rab.no, title: rab.title, issueDate: rab.issue_date, validUntil: rab.valid_until,
             discount: rab.discount, taxPercent: rab.tax_percent, dpAmount: rab.dp_amount, notes: rab.notes,
@@ -80,7 +83,7 @@ export default function RabDetailPage() {
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">
             Unduh: pada dialog cetak pilih tujuan "Simpan sebagai PDF", kertas A4, skala 100%, matikan "Headers and footers", nyalakan "Background graphics".
           </p>
-        </div>
+        </DocumentPreviewPane>
 
         <div className="grid min-w-0 items-start gap-5 print:hidden md:grid-cols-2 xl:grid-cols-1">
           <Card>

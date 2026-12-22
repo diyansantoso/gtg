@@ -5,6 +5,7 @@ import { Camera, Trash2 } from "lucide-react";
 import { Btn, Card, CardBody, ErrorBox, Field, FormActions, inputCls } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { ReceiptPreview } from "./ReceiptPreview";
+import { DocumentPreviewPane } from "./DocumentPreviewPane";
 import { useStore } from "../lib/store";
 import { RECEIPT_STATUS_OPTIONS, type DocumentSignature, type ReceiptEstimateEvent, type ReceiptStatus } from "../lib/types";
 import { IMAGE_PRESETS, compressImageToDataUrl } from "../lib/imageCompression";
@@ -177,8 +178,9 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
         </CardBody>
       </Card>
 
-      <div className="min-w-0">
-        <p className="mb-3 text-sm font-bold text-slate-500 dark:text-slate-400">Pratinjau dokumen A4</p>
+      <DocumentPreviewPane
+        header={<p className="mb-3 text-sm font-bold text-slate-500 dark:text-slate-400">Pratinjau dokumen A4</p>}
+      >
         <ReceiptPreview settings={db.settings} data={{
           no: previewNo,
           itemName: itemName.trim() || "Nama barang",
@@ -198,7 +200,7 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
           clientAddress: client?.address,
           clientWhatsapp: client?.whatsapp,
         }} />
-      </div>
+      </DocumentPreviewPane>
     </div>
   );
 }

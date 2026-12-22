@@ -7,9 +7,10 @@ import { Check, Copy, Download, Link2, Link2Off, MessageCircle, Pencil, Printer,
 import { Shell } from "../../../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadge, inputCls } from "../../../../components/ui";
 import { ReceiptPreview } from "../../../../components/ReceiptPreview";
+import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { ReceiptStatusFlow } from "../../../../components/ReceiptStatusFlow";
 import { ReceiptEstimateUpdate } from "../../../../components/ReceiptEstimateUpdate";
-import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref } from "../../../../lib/receipt-flow";
+import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref, receiptWaMessage } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { useStore } from "../../../../lib/store";
@@ -36,6 +37,7 @@ export default function TandaTerimaDetailPage() {
     : `/tanda-terima/${receipt.share_token}`;
   // Satu tautan yang sama dikirim ulang tiap tahap; pesan menyesuaikan status.
   const waArgs = { receipt, clientName: client?.name, clientCompanyName: documentClientCompanyName(receipt, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl };
+  const waText = receiptWaMessage(waArgs);
   const waHref = receiptWaHref(waArgs);
   const statusLabel = RECEIPT_STATUS_OPTIONS.find((o) => o.value === receipt.status)?.label || receipt.status;
   const nextStatus = nextReceiptStatus(receipt.status);
@@ -55,14 +57,16 @@ export default function TandaTerimaDetailPage() {
         subtitle={`${receipt.item_name} · ${clientDisplayName(client)}`}
         action={<StatusBadge status={receipt.status} />} />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
-            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Dokumen A4 · 210 × 297 mm</span>
-            <div className="flex flex-1 gap-2 sm:flex-none">
-              <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Print</Btn>
-              <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh</Btn>
+        <DocumentPreviewPane
+          header={(
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+              <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Dokumen A4 · 210 × 297 mm</span>
+              <div className="flex flex-1 gap-2 sm:flex-none">
+                <Btn variant="navy" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Printer className="h-4 w-4 shrink-0" /> Print</Btn>
+                <Btn variant="outline" onClick={() => window.print()} className="flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4"><Download className="h-4 w-4 shrink-0" /> Unduh</Btn>
+              </div>
             </div>
-          </div>
+          )}>
           <ReceiptPreview settings={db.settings} data={{
             no: receipt.no, itemName: receipt.item_name, accessories: receipt.accessories,
             condition: receipt.condition, complaint: receipt.complaint, purpose: receipt.purpose,
@@ -78,7 +82,7 @@ export default function TandaTerimaDetailPage() {
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500 print:hidden">
             Unduh: pada dialog cetak pilih tujuan &quot;Simpan sebagai PDF&quot;, kertas A4, skala 100%, matikan &quot;Headers and footers&quot;, nyalakan &quot;Background graphics&quot;.
           </p>
-        </div>
+        </DocumentPreviewPane>
 
         <div className="grid min-w-0 items-start gap-5 print:hidden md:grid-cols-2 xl:grid-cols-1">
           <Card>
