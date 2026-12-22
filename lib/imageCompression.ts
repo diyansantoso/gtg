@@ -1,5 +1,7 @@
 "use client";
 
+import { LOGO_MAX_STORED_BYTES, LOGO_MAX_UPLOAD_BYTES, parseCustomLogo } from "./logo";
+
 /**
  * Kompresi gambar di browser sebelum disimpan/diunggah, supaya storage
  * Supabase paket gratis awet. Semua jalur upload foto memakai helper ini:
@@ -181,3 +183,42 @@ export const IMAGE_PRESETS = {
   /** Cap stempel: tampil maks ±96px, target ±150 KB. */
   stamp: { maxDimension: 384, targetBytes: 150 * 1024, kind: "alpha", minDimension: 192 },
 } satisfies Record<string, CompressOptions>;
+
+
+const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
+
+/**
+ * Siapkan logo unggahan admin untuk disimpan di app_settings.
+ *
+ * PNG/JPG/WebP/SVG maks 1 MB. Semua format dirasterkan/dikompres
+ * menjadi PNG maks 512px (transparansi dipertahankan) agar aman di
+ * aplikasi, kop dokumen, dan email CID. SVG tidak disimpan sebagai
+ * markup; SVG berisi script, event handler, foreignObject, atau
+ * referensi eksternal ditolak sebelum dirasterkan.
+ */
+export async function prepareLogoDataUrl(file: File): Promise<string> {
+  const isSvg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+  if (!LOGO_TYPES.has(file.type) && !isSvg) {
+    throw new Error("Logo harus gambar PNG, JPG, WebP, atau SVG.");
+  }
+  if (file.size <= 0) throw new Error("Berkas logo kosong.");
+  if (file.size > LOGO_MAX_UPLOAD_BYTES) {
+    throw new Error("Ukuran logo maksimal 1 MB. Perkecil berkasnya lalu unggah lagi.");
+  }
+  if (isSvg) {
+    const svg = await file.text();
+    if (!/<svg[\s>]/i.test(svg)) throw new Error("Berkas SVG tidak valid.");
+    if (/<\s*(script|foreignObject|iframe|object|embed)\b/i.test(svg)
+      || /\son[a-z]+\s*=/i.test(svg)
+      || /(?:href|xlink:href|src)\s*=\s*["']\s*(?:https?:|\/\/|data:|javascript:)/i.test(svg)
+      || /url\(\s*["']?\s*(?:https?:|\/\/|data:)/i.test(svg)) {
+      throw new Error("SVG berisi script atau referensi eksternal, jadi tidak aman dipakai sebagai logo. Ekspor ulang SVG-nya atau unggah PNG transparan.");
+    }
+  }
+  const dataUrl = await compressImageToDataUrl(file, IMAGE_PRESETS.logo);
+  const parsed = parseCustomLogo(dataUrl);
+  if (!parsed || parsed.mime !== "image/png" || parsed.byteLength > LOGO_MAX_STORED_BYTES) {
+    throw new Error("Logo terlalu besar setelah diproses. Pakai gambar yang lebih sederhana, maksimal 1 MB.");
+  }
+  return dataUrl;
+}

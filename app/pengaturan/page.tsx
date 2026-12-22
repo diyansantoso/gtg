@@ -9,7 +9,8 @@ import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, FormActions, i
 import { useStore } from "../../lib/store";
 import { clearAllCaches } from "../../lib/cache";
 import { invoiceNoLabel, parseLegacyBankInfo } from "../../lib/utils";
-import { IMAGE_PRESETS, compressImageToDataUrl } from "../../lib/imageCompression";
+import { IMAGE_PRESETS, compressImageToDataUrl, prepareLogoDataUrl } from "../../lib/imageCompression";
+import { LOGO_ACCEPT, hasCustomLogo as isCustomLogo } from "../../lib/logo";
 import { isRegistrationOpen } from "../../lib/registration";
 import { OwnAccountSettings } from "../../components/OwnAccountSettings";
 
@@ -33,6 +34,7 @@ export default function PengaturanPage() {
   const [error, setError] = useState("");
   const [sectionError, setSectionError] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
+  const [pendingLogo, setPendingLogo] = useState<{ dataUrl: string; name: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null);
   // Kunci yang sedang diedit pengguna: data yang dimuat ulang dari
@@ -77,7 +79,7 @@ export default function PengaturanPage() {
   const markClean = (keys: string[]) => keys.forEach((k) => dirtyRef.current.delete(k));
   const stamp = stampFromSettings(form);
   const hasCustomStamp = Boolean(stamp.image);
-  const hasCustomLogo = /^data:image\/(png|webp|jpeg);base64,/.test(form.logo_image || "");
+  const hasCustomLogo = isCustomLogo(form.logo_image);
 
   async function save(keys: string[], label: string) {
     setError("");
@@ -114,44 +116,79 @@ export default function PengaturanPage() {
     }
   }
 
-  /** Upload logo/cap: dikompres otomatis (transparansi dipertahankan) sebelum disimpan. */
-  async function onBrandFile(kind: "logo" | "cap", file: File | undefined) {
+  /** Upload cap: dikompres otomatis (transparansi dipertahankan) sebelum disimpan. */
+  async function onBrandFile(kind: "cap", file: File | undefined) {
     if (!file) return;
-    const label = kind === "logo" ? "Logo" : "Cap";
     if (!/^image\/(png|webp)$/.test(file.type)) {
-      setError(`${label} harus gambar PNG transparan (atau WebP).`);
+      setError("Cap harus gambar PNG transparan (atau WebP).");
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      setError(`Ukuran gambar ${label.toLowerCase()} maksimal 20 MB (akan dikompres otomatis).`);
+      setError("Ukuran gambar cap maksimal 20 MB (akan dikompres otomatis).");
       return;
     }
     setBusy(kind); setError("");
     try {
-      const dataUrl = await compressImageToDataUrl(
-        file,
-        kind === "logo" ? IMAGE_PRESETS.logo : IMAGE_PRESETS.stamp,
-      );
-      if (dataUrl.length > 600_000) throw new Error(`Gambar ${label.toLowerCase()} terlalu besar setelah dikompres. Pakai PNG yang lebih sederhana.`);
-      const res = await saveSettings(kind === "logo" ? { logo_image: dataUrl } : { stamp_image: dataUrl });
-      if (!res.ok) throw new Error(res.error || `Gagal menyimpan ${label.toLowerCase()}.`);
-      markClean([kind === "logo" ? "logo_image" : "stamp_image"]);
+      const dataUrl = await compressImageToDataUrl(file, IMAGE_PRESETS.stamp);
+      if (dataUrl.length > 600_000) throw new Error("Gambar cap terlalu besar setelah dikompres. Pakai PNG yang lebih sederhana.");
+      const res = await saveSettings({ stamp_image: dataUrl });
+      if (!res.ok) throw new Error(res.error || "Gagal menyimpan cap.");
+      markClean(["stamp_image"]);
       setSaved(kind); setTimeout(() => setSaved(""), 3000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : `Gagal mengunggah ${label.toLowerCase()}.`);
+      setError(e instanceof Error ? e.message : "Gagal mengunggah cap.");
     } finally {
       setBusy("");
-      const ref = kind === "logo" ? logoRef : fileRef;
-      if (ref.current) ref.current.value = "";
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  /**
+   * Logo usaha: PNG/JPG/WebP/SVG maks 1 MB, dirasterkan menjadi PNG
+   * aman, lalu ditampilkan sebagai pratinjau dulu. Logo baru hanya
+   * dipakai aplikasi/kop/email sesudah admin menekan Simpan Logo.
+   */
+  async function onLogoFile(file: File | undefined) {
+    if (!file) return;
+    setBusy("logo"); setError(""); setSaved("");
+    try {
+      const dataUrl = await prepareLogoDataUrl(file);
+      setPendingLogo({ dataUrl, name: file.name });
+    } catch (e) {
+      setPendingLogo(null);
+      setError(e instanceof Error ? e.message : "Gagal mengunggah logo.");
+    } finally {
+      setBusy("");
+      if (logoRef.current) logoRef.current.value = "";
+    }
+  }
+
+  async function saveLogo() {
+    if (!pendingLogo) return;
+    setBusy("logo"); setError("");
+    const res = await saveSettings({ logo_image: pendingLogo.dataUrl });
+    setBusy("");
+    if (res.ok) {
+      markClean(["logo_image"]);
+      setForm((f) => ({ ...f, logo_image: pendingLogo.dataUrl }));
+      setPendingLogo(null);
+      setSaved("logo"); setTimeout(() => setSaved(""), 3000);
+    } else {
+      setError(res.error || "Gagal menyimpan logo. Pratinjau tetap ada, coba simpan lagi.");
     }
   }
 
   async function removeLogo() {
+    if (!confirm("Hapus logo unggahan dan kembali ke logo GTG bawaan? Logo aplikasi, kop dokumen, dan email berikutnya akan memakai logo bawaan.")) return;
     setBusy("logo"); setError("");
     const res = await saveSettings({ logo_image: "" });
     setBusy("");
-    if (res.ok) { markClean(["logo_image"]); setSaved("logo"); setTimeout(() => setSaved(""), 3000); }
-    else setError(res.error || "Gagal menghapus logo unggahan.");
+    if (res.ok) {
+      markClean(["logo_image"]);
+      setForm((f) => ({ ...f, logo_image: "" }));
+      setPendingLogo(null);
+      setSaved("logo"); setTimeout(() => setSaved(""), 3000);
+    } else setError(res.error || "Gagal menghapus logo unggahan.");
   }
 
   async function removeStamp() {
@@ -277,37 +314,45 @@ export default function PengaturanPage() {
 
         <div className="space-y-5">
           <Card>
-            <CardHeader title="Logo Kop Surat" subtitle="Bawaan logo GTG COMPUTER sekarang. Upload logo sendiri untuk menggantikannya di kop desain A & C." />
+            <CardHeader title="Logo Usaha" subtitle="Satu logo untuk aplikasi, kop Invoice/RAB/Tanda Terima, dan email dokumen. Bawaan logo GTG COMPUTER sekarang." />
             <CardBody className="space-y-4">
               <div className="flex items-center gap-4">
                 <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white dark:border-slate-700">
-                  <KopLogo settings={form} size={72} />
+                  <KopLogo settings={pendingLogo ? { ...form, logo_image: pendingLogo.dataUrl } : form} size={72} />
                 </div>
                 <div className="min-w-0 text-sm text-slate-600 dark:text-slate-300">
-                  <p className="font-bold text-navy-700 dark:text-slate-50">{hasCustomLogo ? "Logo unggahan sendiri" : "Logo bawaan"}</p>
-                  <p className="mt-1">{hasCustomLogo
-                    ? "Logo ini tampil di kop Invoice, RAB, dan Tanda Terima (desain A & C), termasuk tautan publik dan PDF. Gambar dikompres otomatis sebelum disimpan."
-                    : "Belum ada logo unggahan. Upload PNG transparan bila punya logo sendiri; gambar dikompres otomatis sebelum disimpan."}</p>
+                  <p className="font-bold text-navy-700 dark:text-slate-50">{pendingLogo ? "Pratinjau logo baru" : hasCustomLogo ? "Logo unggahan sendiri" : "Logo bawaan"}</p>
+                  <p className="mt-1">{pendingLogo
+                    ? `${pendingLogo.name} sudah diproses menjadi PNG aman. Periksa pratinjau ini, lalu tekan Simpan Logo untuk memakainya di aplikasi, kop dokumen desain A & C, tautan publik, Print/Unduh, dan email berikutnya.`
+                    : hasCustomLogo
+                      ? "Logo ini tampil di aplikasi, kop Invoice/RAB/Tanda Terima (desain A & C), tautan publik, Print/Unduh, dan email dokumen."
+                      : "Belum ada logo unggahan. Unggah PNG, JPG, WebP, atau SVG maksimal 1 MB; PNG transparan paling rapi. SVG dirasterkan menjadi PNG aman sebelum disimpan."}</p>
                 </div>
               </div>
-              <input ref={logoRef} type="file" accept="image/png,image/webp" className="hidden"
-                onChange={(e) => void onBrandFile("logo", e.target.files?.[0])} />
+              <input ref={logoRef} type="file" accept={LOGO_ACCEPT} className="hidden"
+                onChange={(e) => void onLogoFile(e.target.files?.[0])} />
               <div className="flex flex-wrap gap-2">
                 <Btn type="button" variant="navy" disabled={busy === "logo"} onClick={() => logoRef.current?.click()}>
-                  <Upload className="h-4 w-4" /> {busy === "logo" ? "Mengunggah…" : "Upload logo sendiri (PNG transparan)"}
+                  <Upload className="h-4 w-4" /> {busy === "logo" ? "Memproses…" : pendingLogo ? "Ganti berkas logo" : "Unggah logo (PNG/JPG/WebP/SVG)"}
                 </Btn>
-                {hasCustomLogo && (
-                  <Btn type="button" variant="outline" disabled={busy === "logo"} onClick={() => void removeLogo()}>
-                    <Trash2 className="h-4 w-4" /> Hapus
+                {pendingLogo && (
+                  <Btn type="button" variant="navy" disabled={busy === "logo"} onClick={() => void saveLogo()}>
+                    {busy === "logo" ? "Menyimpan…" : "Simpan Logo"}
                   </Btn>
                 )}
-                {hasCustomLogo && (
+                {pendingLogo && (
+                  <Btn type="button" variant="outline" disabled={busy === "logo"} onClick={() => setPendingLogo(null)}>
+                    Batal
+                  </Btn>
+                )}
+                {!pendingLogo && hasCustomLogo && (
                   <Btn type="button" variant="outline" disabled={busy === "logo"} onClick={() => void removeLogo()}>
-                    <RotateCcw className="h-4 w-4" /> Kembali ke bawaan
+                    <RotateCcw className="h-4 w-4" /> Hapus, kembali ke bawaan
                   </Btn>
                 )}
               </div>
-              {saved === "logo" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Logo kop tersimpan.</p>}
+              <p className="text-xs text-slate-400 dark:text-slate-500">Maksimal 1 MB. Logo persegi atau mendekati persegi tampil paling rapi; gambar tidak dipotong, hanya diperkecil maks 512px dan disimpan sebagai PNG.</p>
+              {saved === "logo" && <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Logo usaha tersimpan.</p>}
             </CardBody>
           </Card>
 

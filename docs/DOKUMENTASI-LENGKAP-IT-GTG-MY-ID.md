@@ -649,7 +649,8 @@ Tanda Terima. Tahap awal **tanpa lampiran PDF**, tautan saja.
 
 Desain HTML email (mockup disetujui Diyan 22 Des 2026,
 `~/workspace/proactivity/desain-email-dokumen-gtg/`): kop
-navy-teal, logo GTG existing yang sama dengan
+navy-teal, logo usaha dari Pengaturan
+(`app_settings.logo_image`) atau logo GTG bawaan yang sama dengan
 `components/Brand.tsx` (simbol G geometris putih + palang teal
 di kotak navy gradasi biru), kartu ringkasan (nomor, pekerjaan/
 barang, tanggal, jatuh tempo/masa berlaku oranye atau lencana
@@ -661,10 +662,13 @@ di versi teks) lalu PIN monospace besar terpisah, ketentuan/
 catatan ringkas, footer kontak `WA: 08561630990 · it@gtg.my.id ·
 gtg.my.id`. Struktur tabel + inline style email-safe, lebar maks
 600px responsif. Logo SVG tidak aman di email (Gmail membuang,
-Outlook tidak mendukung), jadi logo dikirim sebagai PNG 192x192
-lampiran inline CID `cid:gtg-logo` dari `lib/email-logo.ts`
-(hanya diimpor route server, base64 tidak masuk bundle browser),
-tanpa gambar eksternal/hosting. Versi teks polos tetap dikirim
+Outlook tidak mendukung), jadi logo dikirim sebagai lampiran
+inline CID `cid:gtg-logo`: logo unggahan admin dibaca server dari
+`app_settings.logo_image`, divalidasi data URL raster
+PNG/JPEG/WebP maks 1 MB + magic bytes (`lib/logo.ts`); kosong,
+rusak, atau gagal dibaca jatuh ke PNG bawaan 192x192 dari
+`lib/email-logo.ts` (hanya diimpor route server, base64 tidak
+masuk bundle browser), tanpa gambar eksternal/hosting. Versi teks polos tetap dikirim
 bersamaan dengan isi yang sama.
 Rate limit 20 email/10 menit per pengguna + jeda 20 detik per
 dokumen+tujuan. Riwayat dicatat di `document_email_sends`;
@@ -727,7 +731,6 @@ Aturan:
   keterangan bila ada, permintaan konfirmasi.
 - Nomor tujuan, tautan, dan PIN diteruskan apa adanya; helper
   hanya menyusun teks dan tautan `wa.me`.
-
 Contoh final (nama dan tempat fiktif):
 
 ````text
@@ -815,8 +818,20 @@ ke browser.
   alamat, WhatsApp, telepon, email, nomor invoice berikutnya, catatan
   kaki); Kop Surat desain A (berlogo) / B (aksen teal) / C (logo besar)
   / **D (tanpa logo, tagline simetris — bawaan dan yang dipakai)** +
-  switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email; Logo kop upload
-  PNG (dikompres maks 512px, bisa kembali bawaan); Cap stempel upload
+  switch Logo/Tagline/Alamat/WhatsApp/Telepon/Email; **Logo Usaha**
+  (admin saja): unggah PNG/JPG/WebP/SVG maks 1 MB, pratinjau dulu,
+  lalu **Simpan Logo** atau Batal; semua format dirasterkan menjadi
+  PNG maks 512px transparansi dipertahankan dan disimpan sebagai
+  data URL di `app_settings.logo_image` (SVG berisi script/event
+  handler/foreignObject/referensi eksternal ditolak, markup SVG
+  tidak pernah disimpan). Logo tersimpan dipakai sidebar/header
+  aplikasi, layar masuk/sambutan bila pengaturan termuat, kop
+  Invoice/RAB/Tanda Terima desain A & C termasuk tautan publik dan
+  Print/Unduh, serta kop email sebagai lampiran inline CID.
+  **Hapus, kembali ke bawaan** mengosongkan `logo_image` sesudah
+  konfirmasi. SQL `supabase/logo-pengaturan.sql` idempoten hanya
+  memastikan kunci ada dan tidak menimpa RPC publik; aplikasi
+  tetap memakai logo bawaan sebelum SQL/nilai logo ada. Cap stempel upload
   PNG + gaya/warna/posisi/ukuran/opacity/layer; Pembayaran (bank,
   nomor rekening, atas nama — kolom baru yang kosong di-prefill
   otomatis dari `bank_info` lama lewat `parseLegacyBankInfo` agar
@@ -1219,6 +1234,11 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     juga wajib isi env `SMTP_*` + `EMAIL_FROM` di Vercel +
     redeploy (Bab 10.8). **Belum dijalankan per 22 Desember
     2026**.
+26. `logo-pengaturan.sql` — memastikan kunci
+    `app_settings.logo_image` untuk Logo Usaha di Pengaturan.
+    Idempoten, tidak menimpa RPC publik. Aplikasi memakai logo
+    bawaan sebelum SQL/nilai logo ada; jangan jalankan ulang
+    `logo-upload.sql` lama sesudah SQL dokumen terbaru.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah

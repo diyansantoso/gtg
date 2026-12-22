@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { CalendarDays, FileText, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
-import { GtgLogo } from "./Brand";
+import { AppLogo } from "./Brand";
+import { useStore } from "../lib/store";
 
 const HIGHLIGHTS = [
   { icon: FileText, title: "Invoice digital", text: "Buat, cetak A4, dan bagikan tautan invoice ke pelanggan." },
@@ -13,6 +14,7 @@ const HIGHLIGHTS = [
 
 /** Kerangka halaman masuk/daftar: panel aurora di desktop, ringkas di HP. */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  const { db } = useStore();
   return (
     <div className="relative min-h-dvh overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -31,7 +33,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
             <div className="absolute inset-0 bg-gradient-to-b from-navy-800/30 via-transparent to-navy-950/70" />
           </div>
           <div className="relative">
-            <GtgLogo size={56} />
+            <AppLogo settings={db.settings} size={56} />
             <h2 className="mt-6 text-3xl font-extrabold leading-tight tracking-tight lg:text-4xl">
               GTG COMPUTER
             </h2>
@@ -56,7 +58,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 
         {/* Kartu formulir */}
         <section className="glass mx-auto w-full max-w-md animate-fade-up rounded-[32px] border border-white/60 p-6 shadow-lift dark:border-slate-800 sm:p-8">
-          <span className="md:hidden"><GtgLogo size={56} /></span>
+          <span className="md:hidden"><AppLogo settings={db.settings} size={56} /></span>
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 md:mt-0">{title}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{subtitle}</p>
           {children}

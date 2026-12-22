@@ -12,6 +12,7 @@ import {
 } from "../../../../lib/email-template";
 import { receiptStatusSentence } from "../../../../lib/receipt-flow";
 import { GTG_LOGO_CID, GTG_LOGO_PNG_BASE64 } from "../../../../lib/email-logo";
+import { customLogoExtension, parseCustomLogo } from "../../../../lib/logo";
 import type { ReceiptStatus } from "../../../../lib/types";
 
 /**
@@ -209,6 +210,43 @@ async function composeEmail(
   });
 }
 
+/**
+ * Logo email: logo usaha unggahan admin di Pengaturan
+ * (app_settings.logo_image) bila valid, selain itu logo GTG bawaan.
+ * Hanya data URL raster PNG/JPEG/WebP maks 1 MB dengan magic bytes
+ * yang cocok yang diterima; SVG tidak pernah dilampirkan/disisipkan
+ * ke email. Gagal baca pengaturan tidak menggagalkan email.
+ */
+async function loadEmailLogo(admin: SupabaseClient) {
+  const fallback = {
+    filename: "logo-gtg.png",
+    content: Buffer.from(GTG_LOGO_PNG_BASE64, "base64"),
+    cid: GTG_LOGO_CID,
+    contentType: "image/png",
+  };
+  try {
+    const { data, error } = await admin.from("app_settings")
+      .select("value").eq("key", "logo_image").maybeSingle();
+    if (error) return fallback;
+    const custom = parseCustomLogo((data?.value as string | undefined) || "");
+    if (!custom) return fallback;
+    const content = Buffer.from(custom.base64, "base64");
+    const magicOk =
+      (custom.mime === "image/png" && content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+      || (custom.mime === "image/jpeg" && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff)
+      || (custom.mime === "image/webp" && content.subarray(0, 4).toString("ascii") === "RIFF" && content.subarray(8, 12).toString("ascii") === "WEBP");
+    if (!magicOk || content.length !== custom.byteLength) return fallback;
+    return {
+      filename: `logo-usaha.${customLogoExtension(custom.mime)}`,
+      content,
+      cid: GTG_LOGO_CID,
+      contentType: custom.mime,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 function smtpConfig() {
   const host = (process.env.SMTP_HOST || "").trim();
   const user = (process.env.SMTP_USER || "").trim();
@@ -269,6 +307,7 @@ export async function POST(req: Request) {
   if (!smtp) return json({ error: SETUP_ERROR, setup: true }, 503);
 
   const email = await composeEmail(admin, kind, doc, client, originOf(req));
+  const logoAttachment = await loadEmailLogo(admin);
   const transporter = nodemailer.createTransport({
     host: smtp.host,
     port: smtp.port,
@@ -283,14 +322,9 @@ export async function POST(req: Request) {
       subject: email.subject,
       text: email.text,
       html: email.html,
-      // Logo GTG existing sebagai lampiran inline CID (SVG tidak
-      // aman di email); HTML merujuk cid:gtg-logo di kop.
-      attachments: [{
-        filename: "logo-gtg.png",
-        content: Buffer.from(GTG_LOGO_PNG_BASE64, "base64"),
-        cid: GTG_LOGO_CID,
-        contentType: "image/png",
-      }],
+      // Logo usaha Pengaturan (atau bawaan) sebagai lampiran inline
+      // CID; HTML merujuk cid:gtg-logo di kop.
+      attachments: [logoAttachment],
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "SMTP menolak pengiriman.";

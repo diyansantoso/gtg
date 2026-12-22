@@ -3,6 +3,7 @@
 import { useId } from "react";
 import type { Settings } from "../lib/types";
 import { formatPhoneId } from "../lib/utils";
+import { parseCustomLogo } from "../lib/logo";
 
 /**
  * Identitas visual GTG COMPUTER yang seragam untuk semua dokumen
@@ -50,17 +51,26 @@ export function GtgLogo({ size = 44 }: { size?: number }) {
   );
 }
 
-/** Logo kop: unggahan sendiri di Pengaturan (logo_image) bila ada, selain itu bawaan. */
-export function KopLogo({ settings, size = 46 }: { settings?: Settings; size?: number }) {
-  const custom = settings?.logo_image || "";
-  if (/^data:image\/(png|webp|jpeg);base64,/.test(custom)) {
+/**
+ * Logo usaha dari Pengaturan (app_settings.logo_image) bila admin
+ * mengunggah logo sendiri; kosong/rusak = logo GTG bawaan. Satu
+ * komponen untuk aplikasi dan kop dokumen agar logo selalu sama.
+ */
+export function AppLogo({ settings, size = 46 }: { settings?: Settings; size?: number }) {
+  const custom = parseCustomLogo(settings?.logo_image);
+  if (custom) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={custom} alt="Logo usaha" width={size} height={size}
+      <img src={custom.dataUrl} alt="Logo usaha" width={size} height={size}
         style={{ width: size, height: size, objectFit: "contain", flexShrink: 0, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }} />
     );
   }
   return <GtgLogo size={size} />;
+}
+
+/** Logo kop dokumen: logo usaha Pengaturan yang sama dengan aplikasi. */
+export function KopLogo({ settings, size = 46 }: { settings?: Settings; size?: number }) {
+  return <AppLogo settings={settings} size={size} />;
 }
 
 /**

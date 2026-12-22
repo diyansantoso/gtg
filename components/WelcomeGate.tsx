@@ -12,10 +12,12 @@
  */
 
 import { Check, Clock, LogOut, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
-import { GtgLogo } from "./Brand";
+import { AppLogo } from "./Brand";
+import type { Settings } from "../lib/types";
 import { ThemeToggle } from "./ThemeToggle";
 
 export interface WelcomeGateProps {
+  settings?: Settings;
   /** Nama pengguna yang sedang menunggu/nonaktif. */
   name: string;
   email: string;
@@ -111,7 +113,7 @@ function WelcomeSteps({ menunggu }: { menunggu: boolean }) {
   );
 }
 
-export function WelcomeGate({ name, email, menunggu, rechecking, recheckMsg, onRecheck, onLogout }: WelcomeGateProps) {
+export function WelcomeGate({ settings, name, email, menunggu, rechecking, recheckMsg, onRecheck, onLogout }: WelcomeGateProps) {
   return (
     <div className="welcome-scene relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6">
       <WelcomeBackground />
@@ -125,7 +127,7 @@ export function WelcomeGate({ name, email, menunggu, rechecking, recheckMsg, onR
         {/* Logo melayang 3D + bayangan lantai */}
         <div className="relative mx-auto w-fit">
           <div className="welcome-logo-float">
-            <GtgLogo size={84} />
+            <AppLogo settings={settings} size={84} />
           </div>
           <div aria-hidden className="welcome-logo-shadow mx-auto mt-3 h-3 w-16 rounded-full bg-navy-900/25 blur-md dark:bg-black/60" />
         </div>

@@ -11,7 +11,7 @@ import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
 import { cx } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
-import { GtgLogo } from "./Brand";
+import { AppLogo } from "./Brand";
 import { WelcomeGate } from "./WelcomeGate";
 
 type MenuItem = { href: string; label: string; icon: typeof Home; admin?: boolean };
@@ -87,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, pendingUser, recheckApproval, isDemo, logout } = useStore();
+  const { ready, user, pendingUser, recheckApproval, isDemo, logout, db } = useStore();
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -122,6 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (ready && !user && pendingUser) {
     return (
       <WelcomeGate
+        settings={db.settings}
         name={pendingUser.name}
         email={pendingUser.email}
         menunggu={profileApprovalStatus(pendingUser) === "menunggu"}
@@ -186,7 +187,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="absolute inset-0 bg-gradient-to-b from-navy-800/40 via-transparent to-navy-950/70" />
         </div>
         <div className={cx("relative flex items-center gap-3 px-5 pb-4 pt-6", collapsed && "justify-center px-2")}>
-          <GtgLogo size={44} />
+          <AppLogo settings={db.settings} size={44} />
           {!collapsed && (
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-lg font-extrabold tracking-tight">GTG COMPUTER</span>
@@ -257,7 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="glass sticky top-0 z-40 border-b border-slate-200/70 dark:border-slate-800 print:hidden">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6 md:px-8">
             <span className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
-              <GtgLogo size={38} />
+              <AppLogo settings={db.settings} size={38} />
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-[13px] font-extrabold tracking-tight text-navy-700 dark:text-slate-50 min-[400px]:text-[15px]">GTG COMPUTER</span>
                 <span className="block truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">{pageTitle}</span>
