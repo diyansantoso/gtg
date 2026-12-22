@@ -492,7 +492,16 @@ lanjut Buat Invoice.
 - Pembayaran: catat DP/pelunasan + lampiran bukti foto/PDF maks 5 MB
   (login saja, foto dikompres otomatis; foto sumber sampai 20 MB
   diterima lalu dikompres).
-- Ketentuan pembayaran 3 poin; info bank tampil bila diisi Pengaturan.
+- Ketentuan pembayaran 3 poin persis: (1) pembayaran setelah
+  pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara
+  tertulis; (2) pembayaran melalui transfer ke rekening dari
+  Pengaturan > Pembayaran (bank/nomor/atas nama, cadangan `bank_info`
+  lama dibersihkan dari label "Transfer :" dan pemisah "·" agar tidak
+  dobel), mohon konfirmasi bukti transfer melalui WhatsApp;
+  (3) garansi sesuai ketentuan masing-masing barang dan jasa, barang
+  mengikuti garansi distributor/resmi, jasa mengikuti ketentuan yang
+  disepakati sebelum pengerjaan. Format sama di pratinjau, tautan
+  publik, Print/Unduh, dan info pembayaran bot Telegram.
 - Kirim WhatsApp: tautan publik + PIN + baris tautan Telegram;
   **pesan WA invoice tanpa status pembayaran** (keputusan Diyan).
 - Stok produk terlacak berkurang saat invoice disimpan/terbit,
@@ -644,6 +653,17 @@ Aturan:
   keterangan bila ada, permintaan konfirmasi.
 - Nomor tujuan, tautan, dan PIN diteruskan apa adanya; helper
   hanya menyusun teks dan tautan `wa.me`.
+- PIN tanda tangan tampil terpisah baris sendiri dalam format
+  monospace WhatsApp (tiga backtick) sesudah label
+  `PIN tanda tangan:` agar pelanggan mudah menekan lama dan
+  menyalin PIN-nya saja; kalimat instruksi tanda tangan tetap
+  di atasnya. PIN tidak pernah ditampilkan di halaman publik.
+- Di kartu **Bagikan ke Pelanggan** halaman detail Invoice, RAB,
+  dan Tanda Terima ada tombol **Salin Pesan WhatsApp** (menyalin
+  pesan final yang sama persis dengan tombol Kirim via WhatsApp)
+  dan tombol **Salin PIN** menonjol di dekatnya bila PIN ada dan
+  belum ditandatangani (`components/WaCopyButtons.tsx`), dengan
+  umpan balik **Pesan Tersalin** / **PIN Tersalin**.
 
 Contoh final (nama dan tempat fiktif):
 
@@ -661,7 +681,11 @@ Jatuh tempo: 25 Desember 2026
 Lihat invoice:
 https://it.gtg.my.id/invoice/<token>
 
-Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: 123456
+Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN berikut.
+PIN tanda tangan:
+```
+123456
+```
 
 Terima kasih.
 GTG COMPUTER

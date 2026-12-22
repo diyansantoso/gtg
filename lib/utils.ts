@@ -143,7 +143,41 @@ export function terbilang(n: number): string {
 /** Redaksi garansi bersyarat: tidak ada janji garansi global.
  * Garansi hanya berlaku bila tertulis per item. */
 export const WARRANTY_TERMS =
-  "Garansi berlaku sesuai ketentuan pada masing-masing barang dan jasa yang tercantum. Barang mengikuti garansi distributor/resmi, jasa mengikuti ketentuan yang disepakati sebelum pengerjaan.";
+  "Garansi berlaku sesuai ketentuan masing-masing barang dan jasa. Barang mengikuti garansi distributor/resmi, sedangkan jasa mengikuti ketentuan yang disepakati sebelum pengerjaan.";
+
+/**
+ * Kalimat ketentuan transfer invoice dari Pengaturan > Pembayaran.
+ * Rekening tetap dari pengaturan (bank_name/bank_account/bank_holder,
+ * cadangan bank_info lama); label lama seperti "Transfer :" dan
+ * pemisah "·" dibersihkan agar tidak tampil dobel di dokumen.
+ */
+export function paymentTransferTerm(info: {
+  bankName?: string | null; bankAccount?: string | null;
+  bankHolder?: string | null; legacy?: string | null;
+}): string | null {
+  const clean = (v?: string | null) => (v || "")
+    .replace(/\s+/g, " ")
+    .replace(/^(pembayaran\s+)?(melalui\s+)?transfer(\s+ke)?\s*[:·\-–—]?\s*/i, "")
+    .replace(/^[·\-–—:]\s*/, "")
+    .trim();
+  let bank = clean(info.bankName);
+  const account = clean(info.bankAccount);
+  const holder = clean(info.bankHolder).replace(/^a\.?\s?n\.?\s*/i, "");
+  let detail = "";
+  if (bank || account) {
+    if (/^cimb$/i.test(bank)) bank = "CIMB Niaga";
+    if (bank && !/^bank\b/i.test(bank)) bank = `Bank ${bank}`;
+    detail = [bank, account, holder ? `a.n. ${holder}` : ""].filter(Boolean).join(" ");
+  } else {
+    detail = clean((info.legacy || "").replace(/\s*\n\s*/g, " "))
+      .replace(/\s*·\s*/g, " ")
+      .replace(/^cimb\b/i, "Bank CIMB Niaga")
+      .replace(/^(?!bank\b)([A-Za-z][A-Za-z ]*?)\s+(\d{6,})/, "Bank $1 $2")
+      .trim();
+  }
+  if (!detail) return null;
+  return `Pembayaran melalui transfer ke ${detail.replace(/\.$/, "")}. Mohon konfirmasi bukti transfer melalui WhatsApp.`;
+}
 
 /** Pisahkan kalimat garansi dari detail katalog lama, mis.
  * "SSD SATA 256GB. Garansi distributor 1 tahun." ->

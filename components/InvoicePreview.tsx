@@ -6,7 +6,7 @@ import {
   DOCUMENT_TITLE_DEFAULT,
   type DocumentSignature, type Invoice, type InvoiceItem, type Paper, type Settings,
 } from "../lib/types";
-import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
+import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, paymentTransferTerm, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { Stamp, stampFromSettings } from "./Stamp";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
@@ -52,14 +52,6 @@ function statusBadgeClass(status: string): string {
  * kepala tabel berulang, dan blok penutup selalu utuh di lembar
  * terakhir. Satu desain seragam untuk semua invoice.
  */
-/** Info rekening dari Pengaturan > Pembayaran; cadangan bank_info lama. */
-function paymentInfo(settings: Settings): string {
-  const parts = [settings.bank_name, settings.bank_account, settings.bank_holder ? `a.n. ${settings.bank_holder}` : ""]
-    .map((v) => (v || "").trim()).filter(Boolean);
-  if (parts.length) return parts.join(" ");
-  return (settings.bank_info || "").replace(/\s*\n\s*/g, " · ").trim();
-}
-
 export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewData; settings: Settings; paper: Paper }) {
   const stamp = stampFromSettings(settings);
   const docTitle = (settings.document_title || DOCUMENT_TITLE_DEFAULT).trim().toUpperCase().slice(0, 20) || DOCUMENT_TITLE_DEFAULT;
@@ -76,12 +68,11 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   const pages = paginateItems(data.items, (i) => 1 + (i.detail ? Math.ceil(i.detail.length / 58) * 0.38 : 0) + (i.warranty ? Math.ceil(i.warranty.length / 58) * 0.38 : 0), 14, 18, 10, fitFailed ? undefined : 18);
 
   const terms: string[] = [
-    data.dueDate
-      ? `Pembayaran dilakukan paling lambat ${formatDateId(data.dueDate)}.`
-      : "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
-    paymentInfo(settings)
-      ? `Pembayaran transfer ke: ${paymentInfo(settings)}. Konfirmasi bukti transfer melalui WhatsApp.`
-      : "Konfirmasi pembayaran melalui WhatsApp setelah transfer dilakukan.",
+    "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
+    paymentTransferTerm({
+      bankName: settings.bank_name, bankAccount: settings.bank_account,
+      bankHolder: settings.bank_holder, legacy: settings.bank_info,
+    }) || "Pembayaran melalui transfer. Mohon konfirmasi bukti transfer melalui WhatsApp.",
     WARRANTY_TERMS,
   ];
 

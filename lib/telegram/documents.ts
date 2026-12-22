@@ -21,6 +21,7 @@ import {
   formatDateId,
   formatRp,
   invoiceNoLabel,
+  paymentTransferTerm,
   rabNoLabel,
   receiptNoLabel,
   waNumber,
@@ -154,13 +155,10 @@ async function businessSettings(
   for (const row of (data || []) as Array<{ key: string; value: string }>) {
     if (row.value) map.set(row.key, row.value);
   }
-  const bank = [map.get("bank_name"), map.get("bank_account")]
-    .filter(Boolean)
-    .join(" ");
-  const holder = map.get("bank_holder");
-  const paymentInfo = bank
-    ? `Pembayaran transfer ke: ${bank}${holder ? ` a.n. ${holder}` : ""}. Konfirmasi bukti transfer melalui WhatsApp.`
-    : map.get("bank_info") || null;
+  const paymentInfo = paymentTransferTerm({
+    bankName: map.get("bank_name"), bankAccount: map.get("bank_account"),
+    bankHolder: map.get("bank_holder"), legacy: map.get("bank_info"),
+  });
   return { whatsapp: map.get("whatsapp") || null, paymentInfo };
 }
 
