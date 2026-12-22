@@ -317,6 +317,8 @@ bebas diarahkan ke WhatsApp.
 | Tabel | Isi |
 |---|---|
 | `profiles` | Pengguna aplikasi: email, nama, `role` admin/teknisi, `approval_status` menunggu/aktif/nonaktif, `is_active`. |
+| `client_secret_notes` | Catatan Rahasia per pelanggan (username/password): hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server admin. |
+| `client_general_notes` | Catatan Umum per pelanggan: hanya ciphertext AES-256-GCM + iv + auth_tag, RLS tanpa policy, hanya API server sesudah verifikasi sesi + hak akses pelanggan. |
 | `clients` | Pelanggan: `name` (nama orang), `company_name` (perusahaan/tempat, opsional), whatsapp, address, notes, `is_active`, `created_by`, `shared_with_technicians`. |
 | `products` | Produk: sku, category, sell_price, cost_price, unit, track_stock, stock, min_stock, description, warranty, `created_by`. |
 | `product_categories`, `product_units` | Master kategori & satuan produk: name unik case-insensitive, sort_order, is_active, created_by. Baca akun aktif, kelola hanya admin (SQL `produk-kategori-satuan.sql`). |
@@ -594,8 +596,8 @@ invoice lama tetap utuh.
   perusahaan/tempat. Tidak ada migrasi otomatis.
 - Pelanggan berriwayat dokumen tidak bisa dihapus → diarahkan
   **Nonaktifkan** agar nama di dokumen lama utuh.
-- Detail pelanggan: riwayat pekerjaan/invoice, total transaksi, sisa
-  tagihan. Tambah pelanggan baru juga bisa dari form dokumen
+- Detail pelanggan: kartu **Catatan Umum** (di bawah), riwayat
+  pekerjaan/invoice, total transaksi, sisa tagihan. Tambah pelanggan baru juga bisa dari form dokumen
   ("+ Pelanggan Baru", nama wajib, peringatan duplikat).
 
 #### Template WhatsApp ke pelanggan (`lib/whatsapp-template.ts`)
@@ -645,7 +647,7 @@ Aturan:
 
 Contoh final (nama dan tempat fiktif):
 
-```text
+````text
 Selamat siang, Bapak Budi Contoh,
 Villa Contoh Canggu
 
@@ -659,10 +661,58 @@ Jatuh tempo: 25 Desember 2026
 Lihat invoice:
 https://it.gtg.my.id/invoice/<token>
 
+Untuk tanda tangan penerimaan, buka tautan di atas lalu masukkan PIN: 123456
+
 Terima kasih.
 GTG COMPUTER
-```
+````
 
+
+- **Catatan Umum per pelanggan** (22 Des 2026): kartu terpisah di
+  detail Pelanggan, di atas Catatan Rahasia. Boleh terlihat di
+  aplikasi oleh admin dan teknisi yang berhak melihat pelanggan
+  itu (buatan sendiri, dibagikan admin, atau terikat dokumen
+  sendiri), tetapi di database hanya ciphertext AES-256-GCM
+  (`client_general_notes`, IV acak, AAD `client-general-note:<id>`,
+  kunci env server yang sama `CLIENT_SECRET_NOTES_KEY`). RLS aktif
+  tanpa policy; hanya `GET/POST /api/client-general-note`
+  (service_role) sesudah verifikasi sesi aktif + hak akses
+  pelanggan. Edit/simpan hanya admin/pembuat pelanggan mengikuti
+  aturan ubah pelanggan; teknisi penerima berbagi hanya membaca.
+  Tidak tampil ke pelanggan, dokumen publik, Print/Unduh, atau
+  WhatsApp. Catatan lama plaintext `clients.notes` ditampilkan
+  sebagai Catatan Umum agar tidak hilang, lalu dimigrasikan
+  otomatis (bila yang membuka berhak edit) ke penyimpanan
+  terenkripsi dan kolom lama dikosongkan server-side; form
+  Pelanggan/tambah cepat tidak lagi menulis `clients.notes`.
+  Aktivasi: jalankan `supabase/pelanggan-catatan-umum.sql` sekali +
+  isi env + redeploy; sebelum itu kartu menampilkan catatan lama
+  dan langkah setup, aplikasi lain tidak rusak. Jangan tulis
+  password di Catatan Umum — itu tempatnya Catatan Rahasia.
+- **Catatan Rahasia per pelanggan** (22 Des 2026, khusus admin): kartu di
+  detail Pelanggan, berbeda tiap pelanggan, terstruktur sebagai daftar
+  akses {judul, username, password, catatan} plus **Catatan Lain** umum.
+  Tiap akses ada **Salin Username** dan **Salin Password** terpisah serta
+  Lihat/Sembunyikan password per akses; **Tambah Akses** untuk akses baru.
+  Sesudah tersimpan mode **terkunci** secara bawaan: **Edit** wajib
+  konfirmasi password akun admin yang sedang login (reauth server-side,
+  password tidak disimpan, maks 5 percobaan salah lalu tunggu 15 menit),
+  **Hapus** wajib password admin + ketik `HAPUS`; API menolak edit/hapus
+  tanpa reauth valid. Sesudah **Simpan** otomatis terkunci lagi.
+  Lihat/Salin tetap khusus admin login. Database (`client_secret_notes`)
+  hanya menyimpan ciphertext AES-256-GCM (IV acak, AAD client_id) berisi
+  JSON terstruktur; catatan lama teks bebas dibaca sebagai Catatan Lain.
+  RLS aktif tanpa policy sehingga anon/authenticated tidak bisa membaca
+  langsung, hanya `POST/GET /api/admin/client-secret` (service_role
+  sesudah verifikasi admin aktif) — teknisi tidak melihat kartu dan API
+  menolaknya. Kunci enkripsi dari env server `CLIENT_SECRET_NOTES_KEY`
+  yang diisi Diyan sendiri di Vercel (kunci acak, mis.
+  `openssl rand -base64 32`); bila kunci diganti catatan lama tidak bisa
+  dibuka lagi, simpan salinan kunci di password manager. Plaintext tidak
+  pernah ke log/dokumen/WA; backup database hanya membawa ciphertext.
+  Aktivasi: jalankan `supabase/pelanggan-catatan-rahasia.sql` sekali +
+  isi env + redeploy; sebelum itu kartu menampilkan langkah setup dan
+  aplikasi lain tidak rusak. Jangan tulis password di catatan biasa.
 
 ### 10.9 Pengguna (`app/pengguna`, admin)
 Daftar akun (menunggu paling atas + badge), Aktifkan/Nonaktifkan, edit
@@ -1060,6 +1110,16 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     dijalankan per 22 Desember 2026** — Diyan menjalankan sekali
     di Supabase SQL Editor project gtg; sebelum itu simpan invoice
     tetap jalan dengan peringatan satuan belum tersimpan permanen.
+23. `pelanggan-catatan-rahasia.sql` — tabel `client_secret_notes`
+    Catatan Rahasia khusus admin (ciphertext saja, RLS tanpa
+    policy). Idempoten, tidak menyentuh RPC dokumen. **Belum
+    dijalankan per 22 Desember 2026**; aktivasi juga wajib isi
+    env `CLIENT_SECRET_NOTES_KEY` di Vercel + redeploy.
+24. `pelanggan-catatan-umum.sql` — tabel `client_general_notes`
+    Catatan Umum terenkripsi (ciphertext saja, RLS tanpa policy,
+    API server cek hak akses pelanggan). Idempoten, tidak
+    menyentuh RPC dokumen, kunci env yang sama dengan nomor 23.
+    **Belum dijalankan per 22 Desember 2026**.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah

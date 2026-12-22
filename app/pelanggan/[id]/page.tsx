@@ -10,6 +10,8 @@ import type { Client } from "../../../lib/types";
 import { invoiceSummary, useStore } from "../../../lib/store";
 import { ClientSharingBadge, ClientSharingField } from "../../../components/ClientSharingField";
 import { ClientSalutationField } from "../../../components/ClientSalutationField";
+import { ClientSecretNoteCard } from "../../../components/ClientSecretNoteCard";
+import { ClientGeneralNoteCard } from "../../../components/ClientGeneralNoteCard";
 import { formatDateId, formatRp, invoiceNoLabel, waNumber } from "../../../lib/utils";
 import { clientCompanyName, clientDisplayName, clientSalutation, findClientDuplicate } from "../../../lib/client";
 
@@ -81,7 +83,6 @@ export default function PelangganDetailPage() {
         <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Sapaan: {clientSalutation(client)}</span>
         {!canManage && <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pelanggan ini dibagikan admin — bisa dipakai pada dokumenmu, tetapi hanya admin yang bisa mengubahnya.</span>}
       </p>
-      {client.notes && <p className="mb-4 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm text-sky-800 dark:text-sky-200">{client.notes}</p>}
       <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
         {[
           { label: "Pekerjaan", value: String(work.length) },
@@ -94,6 +95,8 @@ export default function PelangganDetailPage() {
           </CardBody></Card>
         ))}
       </div>
+      <div className="mb-5"><ClientGeneralNoteCard clientId={client.id} legacyNote={client.notes} canEditHint={canManage} /></div>
+      {user?.role === "admin" && <div className="mb-5"><ClientSecretNoteCard clientId={client.id} /></div>}
       <div className="grid gap-5 md:grid-cols-2">
         <Card>
           <CardHeader title="Riwayat Pekerjaan" />
@@ -140,7 +143,7 @@ export default function PelangganDetailPage() {
             <Field label="Nama perusahaan / tempat (opsional)"><input value={editing.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value || null })} className={inputCls} placeholder="cth. Villa K Berawa" /></Field>
             <Field label="WhatsApp" optional><input value={editing.whatsapp || ""} onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value || null })} className={inputCls} placeholder="08…" /></Field>
             <Field label="Alamat" optional><textarea rows={2} value={editing.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value || null })} className={inputCls} /></Field>
-            <Field label="Catatan" optional><textarea rows={2} value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} /></Field>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Catatan Umum diisi dari kartu Catatan Umum di halaman ini (tersimpan terenkripsi).</p>
             <ClientSharingField shared={editing.shared_with_technicians !== false}
               onChange={(shared) => setEditing({ ...editing, shared_with_technicians: shared })}
               privateLabel={user?.role === "admin" ? "Hanya Admin" : "Hanya Saya"} />

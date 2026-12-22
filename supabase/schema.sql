@@ -3666,3 +3666,44 @@ $$ language plpgsql security definer set search_path = public;
 
 revoke all on function public.get_public_invoice(text) from public;
 grant execute on function public.get_public_invoice(text) to anon, authenticated;
+
+-- Catatan Rahasia per pelanggan (username/password), khusus admin.
+-- Isi HANYA ciphertext AES-256-GCM dari server; plaintext tidak pernah
+-- masuk database. RLS aktif tanpa policy: anon/authenticated tidak bisa
+-- membaca/menulis langsung, hanya API server (service_role) sesudah
+-- verifikasi admin aktif. Idempoten, aman dijalankan ulang.
+create table if not exists public.client_secret_notes (
+  client_id uuid primary key references public.clients(id) on delete cascade,
+  ciphertext text not null,
+  iv text not null,
+  auth_tag text not null,
+  updated_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.client_secret_notes enable row level security;
+revoke all on table public.client_secret_notes from public, anon, authenticated;
+grant all on table public.client_secret_notes to service_role;
+
+-- Catatan Umum per pelanggan: terlihat di aplikasi oleh admin dan
+-- teknisi yang berhak melihat pelanggan itu, tetapi isi HANYA
+-- ciphertext AES-256-GCM dari server; plaintext tidak pernah masuk
+-- tabel ini. RLS aktif tanpa policy: anon/authenticated tidak bisa
+-- membaca/menulis langsung, hanya API server (service_role)
+-- sesudah verifikasi sesi + hak akses pelanggan. Kunci enkripsi
+-- env server CLIENT_SECRET_NOTES_KEY (sama dengan Catatan Rahasia).
+-- Catatan lama clients.notes dimigrasikan aplikasi ke tabel ini
+-- lalu kolom lama dikosongkan. Idempoten, aman dijalankan ulang,
+-- tidak menyentuh RPC dokumen.
+create table if not exists public.client_general_notes (
+  client_id uuid primary key references public.clients(id) on delete cascade,
+  ciphertext text not null,
+  iv text not null,
+  auth_tag text not null,
+  updated_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.client_general_notes enable row level security;
+revoke all on table public.client_general_notes from public, anon, authenticated;
+grant all on table public.client_general_notes to service_role;

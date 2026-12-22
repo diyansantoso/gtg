@@ -23,7 +23,6 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const [salutation, setSalutation] = useState<ClientSalutation>("Bapak/Ibu");
   const [whatsapp, setWhatsapp] = useState("");
   const [address, setAddress] = useState("");
-  const [notes, setNotes] = useState("");
   const [shared, setShared] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +38,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
   const duplicate = duplicateId ? ownClients.find((c) => c.id === duplicateId) : undefined;
 
   function openForm() {
-    setName(""); setCompanyName(""); setSalutation("Bapak/Ibu"); setWhatsapp(""); setAddress(""); setNotes(""); setShared(true);
+    setName(""); setCompanyName(""); setSalutation("Bapak/Ibu"); setWhatsapp(""); setAddress(""); setShared(true);
     setError(""); setDuplicateId(null);
     setOpen(true);
   }
@@ -65,7 +64,6 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
       salutation,
       whatsapp: whatsapp.trim() || null,
       address: address.trim() || null,
-      notes: notes.trim() || null,
     });
     setBusy(false);
     if (!res.ok || !res.id) { setError(res.error || "Gagal menyimpan pelanggan."); return; }
@@ -110,9 +108,7 @@ export function ClientPicker({ value, onChange }: { value: string; onChange: (cl
             <Field label="Alamat" optional>
               <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} placeholder="Alamat pelanggan" />
             </Field>
-            <Field label="Catatan" optional>
-              <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Catatan tentang pelanggan ini" />
-            </Field>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Catatan Umum diisi dari detail pelanggan sesudah tersimpan (tersimpan terenkripsi).</p>
             <ClientSharingField shared={shared} onChange={setShared}
               privateLabel={user?.role === "admin" ? "Hanya Admin" : "Hanya Saya"} />
 

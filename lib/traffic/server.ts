@@ -45,7 +45,7 @@ export function trafficServiceClient(): SupabaseClient | null {
  */
 export async function requireTrafficAdmin(
   req: Request,
-): Promise<{ admin: SupabaseClient } | { error: NextResponse }> {
+): Promise<{ admin: SupabaseClient; user: { id: string; email: string } } | { error: NextResponse }> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
@@ -85,9 +85,9 @@ export async function requireTrafficAdmin(
   }
   const approved = profile?.approval_status ? profile.approval_status === "aktif" : true;
   if (!profile || profile.role !== "admin" || !profile.is_active || !approved) {
-    return { error: NextResponse.json({ error: "Hanya admin aktif yang bisa melihat traffic." }, { status: 403 }) };
+    return { error: NextResponse.json({ error: "Hanya admin aktif yang bisa mengakses data ini." }, { status: 403 }) };
   }
-  return { admin };
+  return { admin, user: { id: callerData.user.id, email: callerData.user.email || "" } };
 }
 
 /** Hash id acak browser dengan garam server; hasil hex 64 karakter. */

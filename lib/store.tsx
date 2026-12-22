@@ -975,11 +975,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       name: c.name.trim(), company_name: c.company_name !== undefined ? (c.company_name?.trim() || null) : existing?.company_name ?? null,
       salutation: normalizeClientSalutation(c.salutation !== undefined ? c.salutation : existing?.salutation),
       whatsapp: c.whatsapp ?? existing?.whatsapp ?? null,
-      address: c.address ?? existing?.address ?? null, notes: c.notes ?? existing?.notes ?? null,
+      address: c.address ?? existing?.address ?? null,
+      // Catatan Umum tersimpan terenkripsi lewat API server, bukan
+      // kolom plaintext clients.notes. Nilai lama hanya dipertahankan
+      // di memori/demo agar bisa ditampilkan + dimigrasikan kartu;
+      // payload Supabase tidak pernah mengirim notes lagi.
+      notes: existing?.notes ?? null,
       is_active: c.is_active ?? existing?.is_active ?? true, created_at: existing?.created_at || new Date().toISOString(),
     };
     if (!row.name) return { ok: false, error: "Nama pelanggan wajib diisi." };
-    const { created_at: _c, ...payload } = row;
+    const { created_at: _c, notes: _n, ...payload } = row;
     const res = await upsertRow("clients", isDemo ? row : (payload as Client), (d) => ({ ...d, clients: replaceById(d.clients, row) }));
     return { ...res, id: row.id };
   };
