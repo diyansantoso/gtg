@@ -9,10 +9,10 @@
  * data-lang: "id" untuk halaman Indonesia, "en" untuk Inggris.
  * Widget hanya menampilkan chat; bot dan database berjalan di server.
  *
- * Desain: panel modern navy-teal, tombol menu berbentuk kartu pilihan,
- * tombol Menu Utama selalu tampil, indikator mengetik, progres langkah
- * booking/cek status, nyaman di desktop dan HP (safe-area, target
- * sentuh 48px, input 16px agar iOS tidak zoom otomatis).
+ * Desain: panel modern navy-teal, tombol menu berbentuk chip ringkas
+ * mengikuti lebar label, tombol Menu Utama selalu tampil, indikator
+ * mengetik, progres langkah booking/cek status, nyaman di desktop dan
+ * HP (safe-area, target sentuh 44px, input 16px agar iOS tidak zoom).
  */
 (function () {
   var script = document.currentScript;
@@ -198,7 +198,7 @@
   style.textContent =
     "#gtg-bot-btn{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));z-index:99998;min-height:54px;padding:0 22px;border:0;border-radius:999px;background:linear-gradient(135deg,#0b2a4a,#0e7490);color:#fff;font:600 15px system-ui,-apple-system,sans-serif;box-shadow:0 12px 32px rgba(11,42,74,.35);cursor:pointer;display:inline-flex;align-items:center;gap:9px;transition:transform .18s ease,box-shadow .18s ease}" +
     "#gtg-bot-btn:hover{transform:translateY(-2px);box-shadow:0 16px 38px rgba(11,42,74,.4)}" +
-    "#gtg-bot-btn:focus-visible,#gtg-bot-close:focus-visible,#gtg-bot-quick button:focus-visible,#gtg-bot-send:focus-visible{outline:3px solid #2dd4bf;outline-offset:2px}" +
+    "#gtg-bot-btn:focus-visible,#gtg-bot-close:focus-visible,#gtg-bot-quick button:focus-visible,#gtg-bot-actions button:focus-visible,#gtg-bot-send:focus-visible{outline:3px solid #2dd4bf;outline-offset:2px}" +
     "#gtg-bot-panel{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));z-index:99999;width:min(392px,calc(100vw - 24px));height:min(600px,calc(100dvh - 108px));display:none;flex-direction:column;background:#f8fafc;color:#0f172a;border:1px solid rgba(15,23,42,.08);border-radius:24px;overflow:hidden;box-shadow:0 28px 70px rgba(2,20,40,.35);font-family:system-ui,-apple-system,sans-serif}" +
     "#gtg-bot-panel.open{display:flex;animation:gtg-bot-in .22s ease}" +
     "@keyframes gtg-bot-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}" +
@@ -226,21 +226,24 @@
     ".gtg-typing i{width:7px;height:7px;border-radius:50%;background:#0e7490;opacity:.35;animation:gtg-blink 1s infinite}" +
     ".gtg-typing i:nth-child(2){animation-delay:.18s}.gtg-typing i:nth-child(3){animation-delay:.36s}" +
     "@keyframes gtg-blink{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}" +
-    "#gtg-bot-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;background:#fff;border-top:1px solid #e2e8f0;max-height:196px;overflow-y:auto}" +
-    "#gtg-bot-actions{display:flex;gap:8px;padding:0 12px 12px;background:#fff}" +
+    "#gtg-bot-quick{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 2px;background:#fff;border-top:1px solid #e2e8f0;max-height:176px;overflow-y:auto;scrollbar-width:thin}" +
+    "#gtg-bot-actions{display:flex;gap:6px;padding:8px 12px 10px;background:#fff}" +
     "#gtg-bot-actions:empty{display:none}" +
-    "#gtg-bot-actions button{flex:1;min-height:48px;padding:9px 12px;border-radius:14px;font:700 14px system-ui,sans-serif;cursor:pointer;border:1.5px solid transparent}" +
+    "#gtg-bot-actions button{flex:1;min-height:44px;padding:7px 14px;border-radius:999px;font:700 13.5px/1.3 system-ui,sans-serif;cursor:pointer;border:1.5px solid transparent;transition:background .15s ease,transform .1s ease}" +
+    "#gtg-bot-actions button:active{transform:scale(.98)}" +
     "#gtg-bot-actions button.gtg-utama{background:#0b2a4a;color:#fff}" +
+    "#gtg-bot-actions button.gtg-utama:hover{background:#123a63}" +
     "#gtg-bot-actions button.gtg-wa{background:#22c55e;color:#fff}" +
     "#gtg-bot-actions button.gtg-wa:hover{background:#16a34a}" +
-    "#gtg-bot-actions button:disabled{opacity:.55;cursor:default}" +
+    "#gtg-bot-actions button:disabled{opacity:.55;cursor:default;transform:none}" +
     "#gtg-bot-quick:empty{display:none}" +
-    "#gtg-bot-quick button{min-height:48px;padding:9px 12px;border:1.5px solid #99d5e0;border-radius:14px;background:#ecfeff;color:#0b4a5e;font:600 14px system-ui,sans-serif;cursor:pointer;transition:background .15s ease,transform .15s ease}" +
-    "#gtg-bot-quick button:hover{background:#cffafe;transform:translateY(-1px)}" +
+    "#gtg-bot-quick button{min-height:44px;max-width:100%;padding:7px 14px;border:1.5px solid #99d5e0;border-radius:999px;background:#ecfeff;color:#0b4a5e;font:600 13.5px/1.3 system-ui,sans-serif;text-align:center;overflow-wrap:break-word;cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .1s ease}" +
+    "#gtg-bot-quick button:hover{background:#cffafe;border-color:#5fb8c9}" +
+    "#gtg-bot-quick button:active{transform:scale(.98)}" +
     "#gtg-bot-quick button:disabled{opacity:.55;cursor:default;transform:none}" +
-    "#gtg-bot-quick button.gtg-utama{grid-column:1/-1;background:#0b2a4a;border-color:#0b2a4a;color:#fff}" +
+    "#gtg-bot-quick button.gtg-utama{flex:1 1 100%;background:#0b2a4a;border-color:#0b2a4a;color:#fff}" +
     "#gtg-bot-quick button.gtg-utama:hover{background:#123a63}" +
-    "#gtg-bot-quick button.gtg-wa{grid-column:1/-1;background:#22c55e;border-color:#22c55e;color:#fff}" +
+    "#gtg-bot-quick button.gtg-wa{flex:1 1 100%;background:#22c55e;border-color:#22c55e;color:#fff}" +
     "#gtg-bot-quick button.gtg-wa:hover{background:#16a34a}" +
     "#gtg-bot-form{display:flex;gap:9px;align-items:center;padding:11px 12px calc(11px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e2e8f0}" +
     "#gtg-bot-input{flex:1;min-width:0;min-height:48px;padding:11px 16px;border:1.5px solid #cbd5e1;border-radius:999px;font-size:16px;font-family:inherit;background:#f8fafc;color:inherit}" +
@@ -249,7 +252,7 @@
     "#gtg-bot-send:disabled{opacity:.55;cursor:default}" +
     "@media (max-width:640px){#gtg-bot-panel{right:12px;left:12px;width:auto;bottom:calc(12px + env(safe-area-inset-bottom));height:min(680px,calc(100dvh - 24px));border-radius:22px}#gtg-bot-btn{right:calc(14px + env(safe-area-inset-right))}.gtg-msg{max-width:88%}}" +
     "@media (prefers-color-scheme:dark){#gtg-bot-panel{background:#0f172a;color:#e2e8f0;border-color:rgba(148,163,184,.2)}#gtg-bot-msgs{background:radial-gradient(420px 220px at 110% -40px,rgba(45,212,191,.12),transparent 65%),#020617}.gtg-msg.bot{background:#1e293b}#gtg-bot-quick,#gtg-bot-actions,#gtg-bot-form{background:#0f172a;border-top-color:#1e293b}#gtg-bot-quick button{background:#083344;border-color:#155e75;color:#a5f3fc}#gtg-bot-quick button:hover{background:#0b4356}#gtg-bot-quick button.gtg-utama{background:#0e7490;border-color:#0e7490;color:#fff}#gtg-bot-input{background:#1e293b;color:#e2e8f0;border-color:#334155}#gtg-bot-input:focus{background:#1e293b}}" +
-    "@media (prefers-reduced-motion:reduce){#gtg-bot-panel.open,.gtg-msg{animation:none}#gtg-bot-msgs{scroll-behavior:auto}#gtg-bot-btn,#gtg-bot-quick button,#gtg-bot-progress-bar{transition:none}.gtg-typing i{animation:none;opacity:.7}}";
+    "@media (prefers-reduced-motion:reduce){#gtg-bot-panel.open,.gtg-msg{animation:none}#gtg-bot-msgs{scroll-behavior:auto}#gtg-bot-btn,#gtg-bot-quick button,#gtg-bot-actions button,#gtg-bot-progress-bar{transition:none}.gtg-typing i{animation:none;opacity:.7}}";
   document.head.appendChild(style);
 
   var btn = document.createElement("button");
