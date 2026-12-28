@@ -166,3 +166,15 @@ lebih panjang tidak lebih kecil dari rentang pendek, dan
 "data sejak" menunjukkan tanggal event pertama. Buka
 gtg.my.id dari HP: angka hari ini dan rentang 7 hari bertambah
 dan jam "Terakhir diperbarui" bergerak.
+
+## Grafik report dan bacaan cepat (29 Desember 2026)
+
+Kartu Ringkasan rentang menampilkan kotak **Bacaan cepat report
+ini**: rasio klik WhatsApp per pengunjung, rata-rata halaman
+dibuka per hari/minggu/bulan, periode tersibuk, dan halaman,
+sumber, serta perangkat paling menonjol. Grafik tren berjudul
+**Grafik tren kunjungan & klik WhatsApp**: batang halaman
+dibuka dengan tanda hijau `WA n` di bawah tiap tanggal,
+terlihat di HP tanpa tooltip. Halaman teratas, sumber,
+perujuk, perangkat, browser, dan negara tampil sebagai grafik
+batang persentase dengan angka asli dalam kurung.

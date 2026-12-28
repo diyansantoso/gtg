@@ -244,6 +244,65 @@ function PercentList({ rows, emptyText }: {
   );
 }
 
+function RangeInsights({ data }: { data: RangeData }) {
+  const peak = data.trend.reduce<TrendRow | null>(
+    (best, t) => (!best || t.pageviews > best.pageviews ? t : best), null);
+  const bucketLabel = data.bucket === "day" ? "hari" : data.bucket === "week" ? "minggu" : "bulan";
+  const conversion = data.visitors > 0
+    ? (data.whatsapp_clicks / data.visitors) * 100 : 0;
+  const perBucket = data.trend.length > 0
+    ? data.pageviews / data.trend.length : 0;
+  const topPage = data.top_pages[0];
+  const topSource = data.sources[0];
+  const topDevice = data.devices[0];
+  const items = [
+    {
+      label: "Rasio klik WhatsApp",
+      value: `${conversion.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`,
+      hint: `${data.whatsapp_clicks} klik dari ${data.visitors} pengunjung. Ini angka konversi utama.`,
+    },
+    {
+      label: `Rata-rata per ${bucketLabel}`,
+      value: perBucket.toLocaleString("id-ID", { maximumFractionDigits: 1 }),
+      hint: "Halaman dibuka rata-rata pada grafik tren.",
+    },
+    {
+      label: `${bucketLabel[0].toUpperCase()}${bucketLabel.slice(1)} tersibuk`,
+      value: peak ? formatBucket(peak.bucket_start, data.bucket) : "—",
+      hint: peak ? `${peak.pageviews} halaman, ${peak.visitors} pengunjung, ${peak.whatsapp_clicks} klik WA.` : "Belum ada data.",
+    },
+    {
+      label: "Paling menonjol",
+      value: topPage?.label ?? "—",
+      hint: [
+        topSource ? `Sumber: ${SOURCE_LABEL[topSource.label] || topSource.label}` : null,
+        topDevice ? `Perangkat: ${DEVICE_LABEL[topDevice.label] || topDevice.label}` : null,
+      ].filter(Boolean).join(" · ") || "Belum ada data.",
+    },
+  ];
+  return (
+    <div className="mt-4 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/30">
+      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+        Bacaan cepat report ini
+      </h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {items.map((item) => (
+          <div key={item.label} className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-teal-700 dark:text-teal-300">{item.label}</p>
+            <p className="mt-1 truncate text-lg font-extrabold text-navy-700 dark:text-slate-50" title={item.value}>{item.value}</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{item.hint}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+        Cara membaca: lihat klik WhatsApp dulu, lalu halaman dan sumber
+        yang membawanya. Batang biru adalah halaman dibuka; tanda hijau
+        WA di bawah tanggal adalah klik WhatsApp pada periode itu.
+      </p>
+    </div>
+  );
+}
+
 export default function TrafficPage() {
   const { user } = useStore();
   const [data, setData] = useState<TrafficData | null>(null);
@@ -533,8 +592,10 @@ export default function TrafficPage() {
                     ))}
                   </div>
 
+                  <RangeInsights data={rangeData} />
+
                   <h3 className="mt-6 text-sm font-extrabold text-navy-700 dark:text-slate-50">
-                    Tren halaman dibuka
+                    Grafik tren kunjungan &amp; klik WhatsApp
                     {rangeData.bucket === "day" ? " per hari"
                       : rangeData.bucket === "week" ? " per minggu"
                       : " per bulan"}
@@ -566,6 +627,11 @@ export default function TrafficPage() {
                             />
                             <span className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">
                               {formatBucket(t.bucket_start, rangeData.bucket)}
+                            </span>
+                            <span className={t.whatsapp_clicks > 0
+                              ? "whitespace-nowrap rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                              : "whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-400 dark:bg-slate-800 dark:text-slate-500"}>
+                              WA {t.whatsapp_clicks}
                             </span>
                           </div>
                         );
