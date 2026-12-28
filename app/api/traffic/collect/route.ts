@@ -26,7 +26,7 @@ import {
  *   diabaikan. Query string tidak disimpan.
  * - visitor/session id acak di-hash di server, tanpa cookie pihak
  *   ketiga. IP pengunjung disimpan hanya untuk ringkasan admin
- *   (tidak ke publik/teknisi, tidak di-log, retensi 90 hari).
+ *   (tidak ke publik/teknisi, tidak di-log, IP dikosongkan sesudah 90 hari, detail tanpa IP disimpan sepanjang masa).
  * - Browser/OS diparse server dari User-Agent (UA mentah tidak
  *   disimpan); ukuran layar dari tracker divalidasi rentangnya.
  * - Tulis memakai service_role; tabel tertutup untuk publik (RLS).
@@ -74,15 +74,29 @@ function rateLimited(key: string): boolean {
 // server. Gagal diam-diam bila SQL rentang belum dijalankan;
 // dashboard admin juga menyegarkan rollup saat dibuka.
 let lastRollupAt = 0;
+let lastRetentionAt = 0;
 function maybeRollup(admin: ReturnType<typeof trafficServiceClient>) {
   if (!admin) return;
   const now = Date.now();
-  if (now - lastRollupAt < 3_600_000) return;
-  lastRollupAt = now;
-  void admin.rpc("traffic_rollup_recent").then(
-    () => undefined,
-    () => undefined,
-  );
+  if (now - lastRollupAt >= 3_600_000) {
+    lastRollupAt = now;
+    void admin.rpc("traffic_rollup_recent").then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+  // Retensi baru (29 Des 2026) sekali sehari: IP dikosongkan
+  // sesudah 90 hari, heartbeat lama dihapus, detail pageview/
+  // whatsapp_click disimpan sepanjang masa. RPC baru ini belum
+  // ada sebelum SQL dijalankan, jadi gagal diam-diam dan tidak
+  // ada data yang terhapus oleh aturan lama.
+  if (now - lastRetentionAt >= 86_400_000) {
+    lastRetentionAt = now;
+    void admin.rpc("traffic_retention_apply").then(
+      () => undefined,
+      () => undefined,
+    );
+  }
 }
 
 export async function OPTIONS(req: Request) {

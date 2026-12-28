@@ -644,3 +644,367 @@ grant execute on function public.traffic_range(integer) to service_role;
 -- ini dijalankan; aman diulang, hari lama tidak ditimpa).
 select public.traffic_backfill_daily();
 select public.traffic_rollup_recent();
+
+-- ============================================================
+-- Detail lama + kesehatan penyimpanan (29 Des 2026)
+-- Keputusan Diyan: detail per pengunjung disimpan lebih lama
+-- karena data traffic GTG kecil.
+-- - Detail pageview/whatsapp_click (halaman, sumber, perangkat,
+--   browser, OS, negara/kota, layar, hash sesi) disimpan
+--   SEPANJANG MASA.
+-- - IP tetap khusus admin dan dikosongkan sesudah 90 hari.
+-- - Heartbeat lebih dari 90 hari dihapus (hanya penanda online,
+--   bukan detail kunjungan) supaya tabel tidak membengkak.
+-- ============================================================
+
+grant update on table public.traffic_events to service_role;
+
+create or replace function public.traffic_retention_apply()
+returns bigint as $$
+declare
+  v_ip_cleared bigint;
+  v_heartbeat_deleted bigint;
+begin
+  update public.traffic_events
+     set ip_address = null
+   where ip_address is not null
+     and created_at < now() - interval '90 days';
+  get diagnostics v_ip_cleared = row_count;
+
+  delete from public.traffic_events
+   where event_type = 'heartbeat'
+     and created_at < now() - interval '90 days';
+  get diagnostics v_heartbeat_deleted = row_count;
+
+  return v_ip_cleared + v_heartbeat_deleted;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_retention_apply() from public;
+revoke all on function public.traffic_retention_apply() from anon;
+revoke all on function public.traffic_retention_apply() from authenticated;
+grant execute on function public.traffic_retention_apply() to service_role;
+
+-- Fungsi lama diarahkan ke aturan baru supaya tidak ada lagi
+-- penghapusan detail pageview/whatsapp_click di atas 90 hari.
+create or replace function public.traffic_cleanup_old()
+returns bigint as $$
+begin
+  return public.traffic_retention_apply();
+end;
+$$ language plpgsql security definer set search_path = public;
+
+-- Detail sesi lama untuk dashboard admin. p_days null =
+-- sepanjang masa. IP hanya dikembalikan bila sesi terakhir
+-- aktif dalam 90 hari, walau baris lama belum dibersihkan.
+create or replace function public.traffic_detail_sessions(
+  p_days integer default 30,
+  p_limit integer default 200
+)
+returns jsonb as $$
+declare
+  v_from timestamptz;
+  v_limit integer := least(greatest(coalesce(p_limit, 200), 1), 500);
+  v_result jsonb;
+begin
+  if p_days is null or p_days <= 0 then
+    v_from := '-infinity'::timestamptz;
+  else
+    v_from := now() - make_interval(days => p_days);
+  end if;
+
+  select coalesce(jsonb_agg(row_to_json(v) order by v.last_seen desc), '[]'::jsonb)
+    into v_result
+    from (
+      with sesi as (
+        select session_hash,
+               min(created_at) as first_seen,
+               max(created_at) as last_seen,
+               count(*) filter (where event_type = 'pageview')::int as pageviews,
+               coalesce(bool_or(event_type = 'whatsapp_click'), false)
+                 as whatsapp_clicked
+          from public.traffic_events
+         where created_at >= v_from
+           and event_type in ('pageview', 'whatsapp_click')
+         group by session_hash
+         order by max(created_at) desc
+         limit v_limit
+      ),
+      terakhir as (
+        select distinct on (e.session_hash)
+               e.session_hash, e.path, e.source, e.device,
+               e.browser, e.os, e.country, e.city, e.ip_address,
+               e.screen_width, e.screen_height
+          from public.traffic_events e
+          join sesi on sesi.session_hash = e.session_hash
+         where e.created_at >= v_from
+           and e.event_type in ('pageview', 'whatsapp_click')
+         order by e.session_hash, e.created_at desc, e.id desc
+      )
+      select upper(left(sesi.session_hash, 6)) as code,
+             sesi.last_seen >= now() - interval '60 seconds' as online,
+             terakhir.device,
+             coalesce(terakhir.browser, 'tidak diketahui') as browser,
+             coalesce(terakhir.os, 'tidak diketahui') as os,
+             case
+               when terakhir.screen_width is not null
+                and terakhir.screen_height is not null
+                 then terakhir.screen_width || ' × ' || terakhir.screen_height
+               else 'tidak diketahui'
+             end as screen,
+             terakhir.path as last_page,
+             terakhir.source,
+             coalesce(terakhir.country, 'tidak diketahui') as country,
+             terakhir.city,
+             case
+               when sesi.last_seen >= now() - interval '90 days'
+                 then terakhir.ip_address
+               else null
+             end as ip_address,
+             sesi.first_seen,
+             sesi.last_seen,
+             greatest(0, extract(epoch from
+               (sesi.last_seen - sesi.first_seen))::int) as duration_seconds,
+             sesi.pageviews,
+             sesi.whatsapp_clicked
+        from sesi
+        join terakhir on terakhir.session_hash = sesi.session_hash
+       order by sesi.last_seen desc
+    ) v;
+
+  return v_result;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_detail_sessions(integer, integer) from public;
+revoke all on function public.traffic_detail_sessions(integer, integer) from anon;
+revoke all on function public.traffic_detail_sessions(integer, integer) from authenticated;
+grant execute on function public.traffic_detail_sessions(integer, integer)
+  to service_role;
+
+-- Kesehatan penyimpanan + lonjakan, dihitung dari data nyata.
+-- Anggaran tabel traffic ditetapkan 250 MB (data GTG kecil;
+-- jauh di bawah batas database Supabase). Peringatan mulai
+-- 70% anggaran, kritis 90%. Perkiraan hari menuju penuh dari
+-- rata-rata event 30 hari terakhir x ukuran rata-rata per event.
+-- Lonjakan: pageview hari ini >= 20 dan >= 3x rata-rata harian
+-- 7 hari sebelumnya (minimal 3 hari data pembanding).
+create or replace function public.traffic_storage_health()
+returns jsonb as $$
+declare
+  v_today date := (now() at time zone 'Asia/Makassar')::date;
+  v_size bigint := pg_total_relation_size('public.traffic_events');
+  v_capacity bigint := 250 * 1024 * 1024;
+  v_events bigint;
+  v_detail_events bigint;
+  v_sessions bigint;
+  v_first timestamptz;
+  v_events_30d bigint;
+  v_today_pv bigint;
+  v_avg7 numeric;
+  v_avg30 numeric;
+  v_days7 integer;
+  v_growth numeric;
+  v_result jsonb;
+begin
+  select count(*),
+         count(*) filter (where event_type in ('pageview', 'whatsapp_click')),
+         count(distinct session_hash),
+         min(created_at),
+         count(*) filter (where created_at >= now() - interval '30 days')
+    into v_events, v_detail_events, v_sessions, v_first, v_events_30d
+    from public.traffic_events;
+
+  select coalesce(sum(pageviews), 0) into v_today_pv
+    from public.traffic_daily_agg where day = v_today;
+
+  select avg(pageviews), count(*) into v_avg7, v_days7
+    from public.traffic_daily_agg
+   where day between v_today - 7 and v_today - 1;
+  select avg(pageviews) into v_avg30
+    from public.traffic_daily_agg
+   where day between v_today - 30 and v_today - 1;
+
+  v_growth := case
+    when v_events > 0
+      then (v_events_30d::numeric / 30) * (v_size::numeric / v_events)
+    else 0
+  end;
+
+  select jsonb_build_object(
+    'size_bytes', v_size,
+    'capacity_bytes', v_capacity,
+    'used_percent', round((v_size::numeric / v_capacity) * 100, 2),
+    'events_total', v_events,
+    'detail_events_total', v_detail_events,
+    'sessions_total', v_sessions,
+    'first_event_at', v_first,
+    'events_last_30d', v_events_30d,
+    'growth_bytes_per_day', round(v_growth),
+    'days_until_full', case
+      when v_growth > 0 and v_size < v_capacity
+        then floor((v_capacity - v_size) / v_growth)::bigint
+      when v_size >= v_capacity then 0
+      else null
+    end,
+    'storage_level', case
+      when v_size >= v_capacity * 0.9 then 'kritis'
+      when v_size >= v_capacity * 0.7 then 'peringatan'
+      else 'aman'
+    end,
+    'today_pageviews', v_today_pv,
+    'avg_pageviews_prev_7d', round(coalesce(v_avg7, 0), 1),
+    'avg_pageviews_prev_30d', round(coalesce(v_avg30, 0), 1),
+    'spike', (
+      v_days7 >= 3 and coalesce(v_avg7, 0) > 0
+      and v_today_pv >= 20
+      and v_today_pv >= 3 * v_avg7
+    ),
+    'spike_ratio', case
+      when coalesce(v_avg7, 0) > 0
+        then round(v_today_pv::numeric / v_avg7, 1)
+      else null
+    end,
+    'generated_at', now()
+  ) into v_result;
+
+  return v_result;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_storage_health() from public;
+revoke all on function public.traffic_storage_health() from anon;
+revoke all on function public.traffic_storage_health() from authenticated;
+grant execute on function public.traffic_storage_health() to service_role;
+
+-- Terapkan aturan retensi baru sekali saat SQL dijalankan.
+select public.traffic_retention_apply();
+
+-- ============================================================
+-- Cek hari tertentu (29 Des 2026): ringkasan + detail sesi
+-- satu tanggal WITA pilihan admin.
+-- ============================================================
+create or replace function public.traffic_day(p_day date)
+returns jsonb as $$
+declare
+  v_from timestamptz := (p_day::timestamp at time zone 'Asia/Makassar');
+  v_to timestamptz := ((p_day + 1)::timestamp at time zone 'Asia/Makassar');
+  v_result jsonb;
+begin
+  select jsonb_build_object(
+    'day', p_day,
+    'visitors', (
+      select count(distinct visitor_hash)::int from public.traffic_events
+       where created_at >= v_from and created_at < v_to
+         and event_type in ('pageview', 'whatsapp_click')),
+    'pageviews', (
+      select count(*)::int from public.traffic_events
+       where created_at >= v_from and created_at < v_to
+         and event_type = 'pageview'),
+    'sessions', (
+      select count(distinct session_hash)::int from public.traffic_events
+       where created_at >= v_from and created_at < v_to
+         and event_type in ('pageview', 'whatsapp_click')),
+    'whatsapp_clicks', (
+      select count(*)::int from public.traffic_events
+       where created_at >= v_from and created_at < v_to
+         and event_type = 'whatsapp_click'),
+    'top_pages', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select path as label, count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_from and created_at < v_to
+             and event_type = 'pageview'
+           group by path order by pageviews desc, label limit 10
+        ) x), '[]'::jsonb),
+    'sources', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select source as label, count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_from and created_at < v_to
+             and event_type = 'pageview'
+           group by source order by pageviews desc, label limit 8
+        ) x), '[]'::jsonb),
+    'devices', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select device as label, count(*)::int as pageviews
+            from public.traffic_events
+           where created_at >= v_from and created_at < v_to
+             and event_type = 'pageview'
+           group by device order by pageviews desc, label limit 8
+        ) x), '[]'::jsonb),
+    'sessions_list', coalesce((
+      select jsonb_agg(row_to_json(v) order by v.last_seen desc)
+        from (
+          with sesi as (
+            select session_hash,
+                   min(created_at) as first_seen,
+                   max(created_at) as last_seen,
+                   count(*) filter (where event_type = 'pageview')::int
+                     as pageviews,
+                   coalesce(bool_or(event_type = 'whatsapp_click'), false)
+                     as whatsapp_clicked
+              from public.traffic_events
+             where created_at >= v_from and created_at < v_to
+               and event_type in ('pageview', 'whatsapp_click')
+             group by session_hash
+             order by max(created_at) desc
+             limit 200
+          ),
+          terakhir as (
+            select distinct on (e.session_hash)
+                   e.session_hash, e.path, e.source, e.device,
+                   e.browser, e.os, e.country, e.city, e.ip_address,
+                   e.screen_width, e.screen_height
+              from public.traffic_events e
+              join sesi on sesi.session_hash = e.session_hash
+             where e.created_at >= v_from and e.created_at < v_to
+               and e.event_type in ('pageview', 'whatsapp_click')
+             order by e.session_hash, e.created_at desc, e.id desc
+          )
+          select upper(left(sesi.session_hash, 6)) as code,
+                 false as online,
+                 terakhir.device,
+                 coalesce(terakhir.browser, 'tidak diketahui') as browser,
+                 coalesce(terakhir.os, 'tidak diketahui') as os,
+                 case
+                   when terakhir.screen_width is not null
+                    and terakhir.screen_height is not null
+                     then terakhir.screen_width || ' × '
+                          || terakhir.screen_height
+                   else 'tidak diketahui'
+                 end as screen,
+                 terakhir.path as last_page,
+                 terakhir.source,
+                 coalesce(terakhir.country, 'tidak diketahui') as country,
+                 terakhir.city,
+                 case
+                   when sesi.last_seen >= now() - interval '90 days'
+                     then terakhir.ip_address
+                   else null
+                 end as ip_address,
+                 sesi.first_seen,
+                 sesi.last_seen,
+                 greatest(0, extract(epoch from
+                   (sesi.last_seen - sesi.first_seen))::int)
+                   as duration_seconds,
+                 sesi.pageviews,
+                 sesi.whatsapp_clicked
+            from sesi
+            join terakhir on terakhir.session_hash = sesi.session_hash
+           order by sesi.last_seen desc
+        ) v), '[]'::jsonb),
+    'generated_at', now()
+  ) into v_result;
+
+  return v_result;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_day(date) from public;
+revoke all on function public.traffic_day(date) from anon;
+revoke all on function public.traffic_day(date) from authenticated;
+grant execute on function public.traffic_day(date) to service_role;

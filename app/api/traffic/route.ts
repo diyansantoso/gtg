@@ -40,8 +40,14 @@ export async function GET(req: Request) {
     return auth.error;
   }
 
-  const rangeParam = new URL(req.url).searchParams.get("range") || "7";
+  const params = new URL(req.url).searchParams;
+  const rangeParam = params.get("range") || "7";
   const rangeDays = rangeParam in RANGE_DAYS ? RANGE_DAYS[rangeParam] : 7;
+  const detailParam = params.get("detail") || "30";
+  const detailDays = detailParam in RANGE_DAYS ? RANGE_DAYS[detailParam] : 30;
+  const dayParam = params.get("day") || "";
+  const dayValid = /^\d{4}-\d{2}-\d{2}$/.test(dayParam)
+    && !Number.isNaN(Date.parse(`${dayParam}T00:00:00+08:00`));
 
   const { data, error } = await auth.admin.rpc("traffic_dashboard");
   if (error) {
@@ -58,14 +64,36 @@ export async function GET(req: Request) {
 
   const { data: rangeData, error: rangeError } = await auth.admin
     .rpc("traffic_range", { p_days: rangeDays });
-  if (rangeError) {
-    return NextResponse.json(
-      { ok: true, traffic: data, range: null, range_unavailable: true },
-      { headers: NO_STORE },
-    );
+
+  // Kesehatan penyimpanan + detail lama (29 Des 2026). Fail-safe:
+  // sebelum SQL versi ini dijalankan, keduanya null dan halaman
+  // menampilkan pemberitahuan, dashboard lain tetap tampil.
+  const { data: healthData, error: healthError } = await auth.admin
+    .rpc("traffic_storage_health");
+  const { data: detailData, error: detailError } = await auth.admin
+    .rpc("traffic_detail_sessions", { p_days: detailDays, p_limit: 200 });
+
+  let dayData = null;
+  let dayUnavailable = false;
+  if (dayValid) {
+    const dayRes = await auth.admin.rpc("traffic_day", { p_day: dayParam });
+    dayData = dayRes.error ? null : dayRes.data;
+    dayUnavailable = Boolean(dayRes.error);
   }
+
   return NextResponse.json(
-    { ok: true, traffic: data, range: rangeData, range_unavailable: false },
+    {
+      ok: true,
+      traffic: data,
+      range: rangeError ? null : rangeData,
+      range_unavailable: Boolean(rangeError),
+      health: healthError ? null : healthData,
+      health_unavailable: Boolean(healthError),
+      detail: detailError ? null : detailData,
+      detail_unavailable: Boolean(detailError),
+      day: dayData,
+      day_unavailable: dayUnavailable,
+    },
     { headers: NO_STORE },
   );
 }

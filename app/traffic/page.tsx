@@ -99,6 +99,38 @@ interface RangeData {
   generated_at: string;
 }
 
+interface HealthData {
+  size_bytes: number;
+  capacity_bytes: number;
+  used_percent: number;
+  events_total: number;
+  detail_events_total: number;
+  sessions_total: number;
+  first_event_at: string | null;
+  events_last_30d: number;
+  growth_bytes_per_day: number;
+  days_until_full: number | null;
+  storage_level: "aman" | "peringatan" | "kritis";
+  today_pageviews: number;
+  avg_pageviews_prev_7d: number;
+  avg_pageviews_prev_30d: number;
+  spike: boolean;
+  spike_ratio: number | null;
+  generated_at: string;
+}
+interface DayData {
+  day: string;
+  visitors: number;
+  pageviews: number;
+  sessions: number;
+  whatsapp_clicks: number;
+  top_pages: DimRow[];
+  sources: DimRow[];
+  devices: DimRow[];
+  sessions_list: VisitorRow[];
+  generated_at: string;
+}
+
 const RANGE_OPTIONS: { value: string; label: string }[] = [
   { value: "7", label: "7 hari" },
   { value: "30", label: "30 hari" },
@@ -106,6 +138,21 @@ const RANGE_OPTIONS: { value: string; label: string }[] = [
   { value: "365", label: "1 tahun" },
   { value: "all", label: "Sepanjang masa" },
 ];
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString("id-ID", { maximumFractionDigits: 0 })} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
+}
+function formatDateTimeWita(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("id-ID", {
+    timeZone: "Asia/Makassar", day: "numeric", month: "short",
+    year: "numeric", hour: "2-digit", minute: "2-digit",
+  }) + " WITA";
+}
 
 function formatDay(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -244,6 +291,14 @@ function PercentList({ rows, emptyText }: {
   );
 }
 
+function ChartNote({ children }: { children: string }) {
+  return (
+    <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+      {children}
+    </p>
+  );
+}
+
 function RangeInsights({ data }: { data: RangeData }) {
   const peak = data.trend.reduce<TrendRow | null>(
     (best, t) => (!best || t.pageviews > best.pageviews ? t : best), null);
@@ -311,6 +366,19 @@ export default function TrafficPage() {
   const [range, setRange] = useState("7");
   const rangeRef = useRef(range);
   rangeRef.current = range;
+  const [health, setHealth] = useState<HealthData | null>(null);
+  const [healthUnavailable, setHealthUnavailable] = useState(false);
+  const [detailList, setDetailList] = useState<VisitorRow[] | null>(null);
+  const [detailUnavailable, setDetailUnavailable] = useState(false);
+  const [detailRange, setDetailRange] = useState("30");
+  const detailRef = useRef(detailRange);
+  detailRef.current = detailRange;
+  const [dayDate, setDayDate] = useState("");
+  const dayRef = useRef(dayDate);
+  dayRef.current = dayDate;
+  const [dayData, setDayData] = useState<DayData | null>(null);
+  const [dayUnavailable, setDayUnavailable] = useState(false);
+  const [dayLoading, setDayLoading] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -335,7 +403,7 @@ export default function TrafficPage() {
         : { data: { session: null } };
       const token = sessionData.session?.access_token;
       const res = await fetch(
-        `/api/traffic?range=${rangeRef.current}&t=${Date.now()}`, {
+        `/api/traffic?range=${rangeRef.current}&detail=${detailRef.current}${dayRef.current ? `&day=${dayRef.current}` : ""}&t=${Date.now()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store",
       });
@@ -346,8 +414,18 @@ export default function TrafficPage() {
       setData(body.traffic as TrafficData);
       setRangeData((body.range as RangeData | null) ?? null);
       setRangeUnavailable(Boolean(body.range_unavailable));
+      setHealth((body.health as HealthData | null) ?? null);
+      setHealthUnavailable(Boolean(body.health_unavailable));
+      setDetailList((body.detail as VisitorRow[] | null) ?? null);
+      setDetailUnavailable(Boolean(body.detail_unavailable));
+      if (dayRef.current) {
+        setDayData((body.day as DayData | null) ?? null);
+        setDayUnavailable(Boolean(body.day_unavailable));
+      }
+      setDayLoading(false);
       setError("");
     } catch (e) {
+      setDayLoading(false);
       setError(e instanceof Error ? e.message : "Gagal memuat data traffic.");
     } finally {
       firstLoad.current = false;
@@ -533,6 +611,83 @@ export default function TrafficPage() {
 
           <Card className="mt-4">
             <CardHeader
+              title="Penyimpanan detail & peringatan"
+              subtitle="Detail tanpa IP disimpan sepanjang masa; IP dikosongkan sesudah 90 hari"
+            />
+            <CardBody>
+              {healthUnavailable ? (
+                <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                  Info penyimpanan belum aktif. Jalankan SQL traffic versi
+                  terbaru (<span className="font-mono">supabase/traffic-gtg.sql</span>)
+                  sekali di Supabase SQL Editor project gtg, lalu muat ulang.
+                </p>
+              ) : health ? (
+                <>
+                  {health.spike && (
+                    <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40" role="alert">
+                      <p className="font-extrabold text-amber-800 dark:text-amber-200">
+                        Kunjungan hari ini melonjak
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed text-amber-700 dark:text-amber-300">
+                        {health.today_pageviews} halaman dibuka hari ini,
+                        sekitar {health.spike_ratio ?? "—"}x rata-rata 7 hari
+                        sebelumnya ({health.avg_pageviews_prev_7d} per hari).
+                        Cek sumber trafik dan halaman teratas di bawah untuk
+                        melihat penyebabnya.
+                      </p>
+                    </div>
+                  )}
+                  {health.storage_level !== "aman" && (
+                    <div className="mb-4 rounded-2xl border border-red-300 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/40" role="alert">
+                      <p className="font-extrabold text-red-800 dark:text-red-200">
+                        Data traffic {health.storage_level === "kritis" ? "hampir penuh" : "mulai besar"}
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed text-red-700 dark:text-red-300">
+                        Ukuran {formatBytes(health.size_bytes)} dari anggaran
+                        {" "}{formatBytes(health.capacity_bytes)}
+                        {" "}({health.used_percent}%).
+                        {health.days_until_full !== null
+                          ? ` Perkiraan penuh dalam ${health.days_until_full.toLocaleString("id-ID")} hari dengan pertumbuhan sekarang.`
+                          : ""}
+                        {" "}Langkah berikutnya: kabari Muse untuk
+                        mengarsipkan detail lama atau menaikkan anggaran,
+                        jangan hapus data sendiri.
+                      </p>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {[
+                      { label: "Ukuran data detail", value: formatBytes(health.size_bytes), hint: `${health.used_percent}% dari anggaran ${formatBytes(health.capacity_bytes)}` },
+                      { label: "Detail tersimpan", value: health.detail_events_total.toLocaleString("id-ID"), hint: `${health.sessions_total.toLocaleString("id-ID")} sesi sejak ${formatDateTimeWita(health.first_event_at)}` },
+                      { label: "Pertumbuhan", value: `${formatBytes(health.growth_bytes_per_day)}/hari`, hint: `${health.events_last_30d.toLocaleString("id-ID")} event 30 hari terakhir` },
+                      { label: "Perkiraan penuh", value: health.days_until_full === null ? "Tidak terhitung" : `${health.days_until_full.toLocaleString("id-ID")} hari`, hint: health.storage_level === "aman" ? "Status aman" : `Status ${health.storage_level}` },
+                    ].map((c) => (
+                      <div key={c.label} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{c.label}</p>
+                        <p className="mt-1 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{c.value}</p>
+                        <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{c.hint}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-label={`Penyimpanan terpakai ${health.used_percent}%`}>
+                    <div className={health.storage_level === "aman" ? "h-full rounded-full bg-aurora" : "h-full rounded-full bg-red-500"} style={{ width: `${Math.min(Math.max(health.used_percent, 1), 100)}%` }} />
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                    Rata-rata halaman dibuka: {health.avg_pageviews_prev_7d}/hari
+                    (7 hari sebelumnya), {health.avg_pageviews_prev_30d}/hari
+                    (30 hari sebelumnya). Hari ini {health.today_pageviews}.
+                    Peringatan lonjakan muncul bila hari ini minimal 20 halaman
+                    dan 3x rata-rata 7 hari sebelumnya.
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-slate-500 dark:text-slate-400">Memuat info penyimpanan…</p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card className="mt-4">
+            <CardHeader
               title="Ringkasan rentang"
               subtitle={rangeData
                 ? `${formatDay(rangeData.from_day)} – ${formatDay(rangeData.to_day)} · data sejak ${formatDay(rangeData.first_data_day)}`
@@ -639,6 +794,13 @@ export default function TrafficPage() {
                     </div>
                   )}
 
+                  <ChartNote>
+                    Artinya: batang biru adalah jumlah halaman dibuka tiap
+                    periode, angka di atas batang adalah jumlah aslinya.
+                    Tanda hijau WA adalah klik WhatsApp. Batang makin tinggi
+                    berarti makin ramai; klik WA yang ikut naik berarti
+                    keramaian itu menghasilkan calon pelanggan.
+                  </ChartNote>
                   <div className="mt-6 grid gap-6 md:grid-cols-2">
                     <div>
                       <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
@@ -723,11 +885,18 @@ export default function TrafficPage() {
                       </div>
                     </div>
                   </div>
+                  <ChartNote>
+                    Cara membaca grafik persentase di atas: persen adalah
+                    bagian dari total halaman dibuka pada rentang ini, angka
+                    asli ada di dalam kurung. Halaman teratas menunjukkan
+                    layanan paling dicari, sumber menunjukkan dari mana
+                    pengunjung datang, perangkat menunjukkan alat terbanyak.
+                  </ChartNote>
                   <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
-                    Rentang panjang memakai agregat angka harian tanpa IP
-                    dan tanpa identitas pengunjung. IP hanya tampil pada
-                    ringkasan hari ini di bawah dan dibersihkan sesudah
-                    90 hari. Sepanjang masa dihitung sejak tracker mulai
+                    Rentang panjang memakai agregat angka harian tanpa IP.
+                    Detail per pengunjung tanpa IP tersimpan sepanjang masa
+                    di kartu Detail Pengunjung Lama di bawah; IP hanya tampil
+                    untuk 90 hari terakhir. Sepanjang masa dihitung sejak tracker mulai
                     mencatat ({formatDay(rangeData.first_data_day)}).
                   </p>
                 </>
@@ -1076,13 +1245,195 @@ export default function TrafficPage() {
             </CardBody>
           </Card>
 
+          <Card className="mt-4">
+            <CardHeader
+              title="Cek Hari Tertentu"
+              subtitle="Pilih tanggal untuk melihat pengunjung hari itu"
+            />
+            <CardBody>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block min-w-[220px]">
+                  <span className={labelCls}>Tanggal</span>
+                  <input
+                    className={inputCls}
+                    type="date"
+                    value={dayDate}
+                    onChange={(e) => setDayDate(e.target.value)}
+                  />
+                </label>
+                <Btn
+                  onClick={() => {
+                    if (!dayDate) return;
+                    dayRef.current = dayDate;
+                    setDayLoading(true);
+                    setDayData(null);
+                    void load();
+                  }}
+                  disabled={!dayDate || dayLoading}
+                >
+                  {dayLoading ? "Memeriksa…" : "Lihat Tanggal Ini"}
+                </Btn>
+              </div>
+              {dayLoading ? (
+                <p className="mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400" role="status">
+                  Memeriksa data tanggal {formatDay(dayDate)}…
+                </p>
+              ) : dayUnavailable && dayDate ? (
+                <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                  Cek hari tertentu belum aktif. Jalankan SQL traffic versi
+                  terbaru sekali di Supabase SQL Editor, lalu coba lagi.
+                </p>
+              ) : dayData ? (
+                <>
+                  <p className="mt-4 text-sm font-bold text-navy-700 dark:text-slate-50">
+                    Hasil {formatDay(dayData.day)}
+                  </p>
+                  {dayData.pageviews === 0 && dayData.visitors === 0 ? (
+                    <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                      Tidak ada pengunjung tercatat pada tanggal ini.
+                      Coba tanggal lain sesudah tracker mulai mencatat.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        {[
+                          { label: "Pengunjung", value: dayData.visitors },
+                          { label: "Halaman dibuka", value: dayData.pageviews },
+                          { label: "Sesi kunjungan", value: dayData.sessions },
+                          { label: "Klik WhatsApp", value: dayData.whatsapp_clicks },
+                        ].map((c) => (
+                          <div key={c.label} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{c.label}</p>
+                            <p className="mt-1 text-2xl font-extrabold text-navy-700 dark:text-slate-50">{c.value.toLocaleString("id-ID")}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-6 grid gap-6 md:grid-cols-3">
+                        <div>
+                          <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Halaman teratas</h3>
+                          <div className="mt-3"><PercentList rows={dayData.top_pages} emptyText="Tidak ada halaman dibuka." /></div>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Sumber</h3>
+                          <div className="mt-3"><PercentList rows={dayData.sources.map((x) => ({ label: SOURCE_LABEL[x.label] || x.label, pageviews: x.pageviews }))} emptyText="Tidak ada data sumber." /></div>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Perangkat</h3>
+                          <div className="mt-3"><PercentList rows={dayData.devices.map((x) => ({ label: DEVICE_LABEL[x.label] || x.label, pageviews: x.pageviews }))} emptyText="Tidak ada data perangkat." /></div>
+                        </div>
+                      </div>
+                      <ChartNote>
+                        Artinya: pada tanggal ini halaman, sumber, dan
+                        perangkat di atas adalah yang paling banyak.
+                        Persen dari total halaman dibuka hari itu, angka
+                        asli di dalam kurung.
+                      </ChartNote>
+                      <h3 className="mt-6 text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Detail pengunjung hari itu ({dayData.sessions_list.length} sesi)
+                      </h3>
+                      {dayData.sessions_list.length === 0 ? (
+                        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Tidak ada detail sesi pada tanggal ini.</p>
+                      ) : (
+                        <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                          {dayData.sessions_list.map((v) => (
+                            <li key={`${v.code}-${v.first_seen}`} className="py-3 text-sm">
+                              <p className="font-bold text-slate-700 dark:text-slate-200">
+                                #{v.code} · {visitorTitle(v)} · {CATEGORY_LABEL[v.browser] || v.browser}
+                                {v.whatsapp_clicked ? " · klik WA" : ""}
+                              </p>
+                              <p className="mt-0.5 text-slate-500 dark:text-slate-400">
+                                {formatWita(v.first_seen)} – {formatWita(v.last_seen)}
+                                {" · "}{v.pageviews} halaman · terakhir {v.last_page}
+                                {" · "}{SOURCE_LABEL[v.source] || v.source}
+                                {" · "}{CATEGORY_LABEL[v.country] || v.country}{v.city ? `, ${v.city}` : ""}
+                                {v.ip_address ? ` · IP ${v.ip_address}` : " · IP tidak ditampilkan"}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                  Pilih tanggal lalu klik Lihat Tanggal Ini untuk melihat jumlah
+                  pengunjung dan detailnya pada hari itu.
+                </p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card className="mt-4">
+            <CardHeader
+              title="Detail Pengunjung Lama"
+              subtitle="Sesi kunjungan tersimpan, maks 200 terakhir pada rentang pilihan"
+            />
+            <CardBody>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Rentang detail pengunjung lama">
+                {RANGE_OPTIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={detailRange === o.value}
+                    onClick={() => {
+                      setDetailRange(o.value);
+                      detailRef.current = o.value;
+                      void load();
+                    }}
+                    className={detailRange === o.value
+                      ? "min-h-[48px] rounded-full bg-navy-700 px-4 py-2 text-sm font-extrabold text-white dark:bg-slate-50 dark:text-navy-700"
+                      : "min-h-[48px] rounded-full bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700"}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              {detailUnavailable ? (
+                <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                  Detail lama belum aktif. Jalankan SQL traffic versi terbaru
+                  sekali di Supabase SQL Editor, lalu muat ulang.
+                </p>
+              ) : detailList === null ? (
+                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Memuat detail pengunjung lama…</p>
+              ) : detailList.length === 0 ? (
+                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                  Tidak ada detail pengunjung pada rentang ini.
+                </p>
+              ) : (
+                <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+                  {detailList.map((v) => (
+                    <li key={`${v.code}-${v.first_seen}`} className="py-3 text-sm">
+                      <p className="font-bold text-slate-700 dark:text-slate-200">
+                        #{v.code} · {visitorTitle(v)} · {CATEGORY_LABEL[v.browser] || v.browser}
+                        {v.whatsapp_clicked ? " · klik WA" : ""}
+                      </p>
+                      <p className="mt-0.5 text-slate-500 dark:text-slate-400">
+                        {formatDateTimeWita(v.first_seen)} – {formatWita(v.last_seen)}
+                        {" · "}{v.pageviews} halaman · terakhir {v.last_page}
+                        {" · "}{SOURCE_LABEL[v.source] || v.source}
+                        {" · "}{CATEGORY_LABEL[v.country] || v.country}{v.city ? `, ${v.city}` : ""}
+                        {v.ip_address ? ` · IP ${v.ip_address}` : " · IP tidak ditampilkan"}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                Detail tanpa IP disimpan sepanjang masa. IP hanya tampil untuk
+                sesi 90 hari terakhir, khusus admin.
+              </p>
+            </CardBody>
+          </Card>
+
           <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
             Terakhir diperbarui {formatWita(data.generated_at)}
             {data.last_event_at ? ` · event terakhir ${formatWita(data.last_event_at)}` : ""}.
             Data disimpan tanpa nama pengunjung dan tanpa cookie pihak ketiga;
             id pengunjung acak di-hash di server. IP pengunjung hanya tampil
-            di dashboard admin ini. Event lebih dari 90 hari (termasuk IP)
-            dibersihkan dengan fungsi traffic_cleanup_old().
+            di dashboard admin ini. Detail pageview/klik WhatsApp tanpa IP
+            disimpan sepanjang masa; IP dikosongkan sesudah 90 hari dan
+            heartbeat lama dibersihkan otomatis.
           </p>
         </>
       ) : null}

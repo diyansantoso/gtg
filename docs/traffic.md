@@ -178,3 +178,36 @@ dibuka dengan tanda hijau `WA n` di bawah tiap tanggal,
 terlihat di HP tanpa tooltip. Halaman teratas, sumber,
 perujuk, perangkat, browser, dan negara tampil sebagai grafik
 batang persentase dengan angka asli dalam kurung.
+
+## Detail lama, peringatan, cek hari tertentu (29 Desember 2026)
+
+Keputusan Diyan: detail per pengunjung disimpan lebih lama karena
+data kecil, dan Muse memberi info bila data penuh atau melonjak.
+
+- Detail pageview/klik WhatsApp (halaman, sumber, perangkat,
+  browser, OS, negara/kota, layar, hash sesi) disimpan
+  **sepanjang masa**. IP tetap khusus admin dan dikosongkan
+  sesudah 90 hari. Heartbeat lebih dari 90 hari dihapus otomatis
+  (sekali sehari dari event masuk, RPC `traffic_retention_apply`).
+  `traffic_cleanup_old()` lama diarahkan ke aturan baru ini.
+- Kartu **Penyimpanan detail & peringatan**: ukuran tabel, persen
+  dari anggaran 250 MB, jumlah detail/sesi, pertumbuhan per hari,
+  perkiraan hari menuju penuh. Notice merah bila pemakaian
+  mencapai 70% (peringatan) atau 90% (kritis) anggaran, dengan
+  langkah berikutnya. Notice kuning **Kunjungan hari ini
+  melonjak** bila pageview hari ini minimal 20 dan minimal 3x
+  rata-rata harian 7 hari sebelumnya.
+- Kartu **Detail Pengunjung Lama**: pilihan 7/30/90 hari,
+  1 tahun, sepanjang masa, maks 200 sesi terakhir. IP hanya
+  tampil untuk sesi 90 hari terakhir.
+- Kartu **Cek Hari Tertentu**: pilih tanggal, klik Lihat Tanggal
+  Ini, tampil pengunjung, halaman dibuka, sesi, klik WhatsApp,
+  halaman teratas, sumber, perangkat, dan detail sesi hari itu.
+  Tanggal tanpa data menampilkan hasil kosong yang jelas.
+- Tiap grafik berlabel Bahasa Indonesia sederhana, angka asli
+  tampil, dan ada penjelasan singkat di bawah grafik artinya apa.
+
+Pasang: jalankan ulang `supabase/traffic-gtg.sql` versi terbaru
+sekali di Supabase SQL Editor project gtg (idempoten). Sebelum
+SQL, dashboard tetap tampil dan kartu baru menampilkan
+pemberitahuan belum aktif.
