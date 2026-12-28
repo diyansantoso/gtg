@@ -501,6 +501,8 @@ sebelum upload. Foto barang tanda terima disimpan terkompres.
 | Trigger stok produk | Stok berkurang saat invoice terbit, kembali saat batal/hapus. |
 | `set_updated_at()` (trigger) | `updated_at` otomatis. |
 | `traffic_dashboard()` | Ringkasan traffic + daftar per pengunjung/sesi untuk admin. |
+| `traffic_range(p_days)` | Ringkasan rentang 7/30/90/365 hari atau sepanjang masa (null) dari agregat harian tanpa IP/hash. |
+| `traffic_rollup_recent()` / `traffic_backfill_daily()` | Menyegarkan agregat harian traffic (3 hari terakhir / backfill hari lama). |
 | `traffic_cleanup_old()` | Menghapus event traffic lebih tua dari 90 hari. |
 
 Peringatan RPC publik: beberapa file SQL lama sama-sama
@@ -1200,6 +1202,21 @@ tetap menyimpan event dasar dan ringkasan baru kosong. Per
 pengunjung dan belum mengirim screenshot daftar sesi terisi dari HP,
 jadi keberadaan UI live terverifikasi, tetapi pengisian per sesi di
 produksi belum terkonfirmasi.
+Pilihan rentang (28 Desember 2026): kartu **Ringkasan rentang**
+7 hari / 30 hari / 90 hari / 1 tahun / Sepanjang masa — total
+pengunjung (unik per hari dijumlah), halaman dibuka, sesi, klik
+WhatsApp, tren per hari/minggu/bulan, halaman teratas, sumber,
+situs perujuk, perangkat, browser, negara. Dihitung RPC
+`traffic_range(p_days)` dari agregat harian `traffic_daily_agg` +
+`traffic_daily_dim_agg` yang hanya berisi angka (tanpa IP/hash),
+disegarkan `traffic_rollup_recent()` dari event masuk dan saat
+dashboard dibuka; backfill `traffic_backfill_daily()` mengisi hari
+lama tanpa menimpa agregat yang ada. Sepanjang masa = sejak
+tracker mulai mencatat, tanggal data pertama ditampilkan apa
+adanya. Fail-safe: sebelum SQL versi rentang dijalankan Diyan,
+dashboard hari ini tetap tampil dan kartu rentang menampilkan
+pemberitahuan (API `range_unavailable: true`). Detail:
+`docs/traffic.md`.
 File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
 `app/api/traffic/collect/route.ts`, `lib/traffic/server.ts`,
 `supabase/traffic-gtg.sql`, `docs/traffic.md`, env opsional

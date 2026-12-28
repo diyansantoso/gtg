@@ -72,6 +72,63 @@ interface TrafficData {
   generated_at: string;
 }
 
+interface DimRow { label: string; pageviews: number }
+interface TrendRow {
+  bucket_start: string;
+  pageviews: number;
+  visitors: number;
+  whatsapp_clicks: number;
+}
+interface RangeData {
+  range_days: number | null;
+  from_day: string;
+  to_day: string;
+  first_data_day: string;
+  bucket: "day" | "week" | "month";
+  pageviews: number;
+  visitors: number;
+  sessions: number;
+  whatsapp_clicks: number;
+  trend: TrendRow[];
+  top_pages: DimRow[];
+  sources: DimRow[];
+  referrers: DimRow[];
+  devices: DimRow[];
+  browsers: DimRow[];
+  countries: DimRow[];
+  generated_at: string;
+}
+
+const RANGE_OPTIONS: { value: string; label: string }[] = [
+  { value: "7", label: "7 hari" },
+  { value: "30", label: "30 hari" },
+  { value: "90", label: "90 hari" },
+  { value: "365", label: "1 tahun" },
+  { value: "all", label: "Sepanjang masa" },
+];
+
+function formatDay(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(`${iso}T00:00:00+08:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Makassar", day: "numeric", month: "short", year: "numeric",
+  });
+}
+
+function formatBucket(iso: string, bucket: RangeData["bucket"]): string {
+  const d = new Date(`${iso}T00:00:00+08:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  if (bucket === "month") {
+    return d.toLocaleDateString("id-ID", {
+      timeZone: "Asia/Makassar", month: "short", year: "numeric",
+    });
+  }
+  return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Makassar", day: "numeric", month: "short",
+  });
+}
+
 const SOURCE_LABEL: Record<string, string> = {
   langsung: "Langsung",
   google: "Google",
@@ -190,6 +247,11 @@ function PercentList({ rows, emptyText }: {
 export default function TrafficPage() {
   const { user } = useStore();
   const [data, setData] = useState<TrafficData | null>(null);
+  const [rangeData, setRangeData] = useState<RangeData | null>(null);
+  const [rangeUnavailable, setRangeUnavailable] = useState(false);
+  const [range, setRange] = useState("7");
+  const rangeRef = useRef(range);
+  rangeRef.current = range;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -213,7 +275,8 @@ export default function TrafficPage() {
         ? await sb.auth.getSession()
         : { data: { session: null } };
       const token = sessionData.session?.access_token;
-      const res = await fetch(`/api/traffic?t=${Date.now()}`, {
+      const res = await fetch(
+        `/api/traffic?range=${rangeRef.current}&t=${Date.now()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store",
       });
@@ -222,6 +285,8 @@ export default function TrafficPage() {
         throw new Error(body?.error || `Server menjawab ${res.status}.`);
       }
       setData(body.traffic as TrafficData);
+      setRangeData((body.range as RangeData | null) ?? null);
+      setRangeUnavailable(Boolean(body.range_unavailable));
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat data traffic.");
@@ -406,6 +471,207 @@ export default function TrafficPage() {
               <Empty text="Belum ada pengunjung tercatat hari ini. Buka gtg.my.id dari HP/browser lain untuk menguji; angka akan muncul di sini dalam beberapa detik." />
             </Card>
           )}
+
+          <Card className="mt-4">
+            <CardHeader
+              title="Ringkasan rentang"
+              subtitle={rangeData
+                ? `${formatDay(rangeData.from_day)} – ${formatDay(rangeData.to_day)} · data sejak ${formatDay(rangeData.first_data_day)}`
+                : "Pilih rentang waktu ringkasan traffic"}
+            />
+            <CardBody>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label="Pilihan rentang traffic"
+              >
+                {RANGE_OPTIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={range === o.value}
+                    onClick={() => {
+                      setRange(o.value);
+                      rangeRef.current = o.value;
+                      void load();
+                    }}
+                    className={range === o.value
+                      ? "min-h-[48px] rounded-full bg-navy-700 px-4 py-2 text-sm font-extrabold text-white dark:bg-slate-50 dark:text-navy-700"
+                      : "min-h-[48px] rounded-full bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700"}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+
+              {rangeUnavailable ? (
+                <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                  Ringkasan rentang belum aktif. Jalankan SQL traffic
+                  versi terbaru (<span className="font-mono">supabase/traffic-gtg.sql</span>)
+                  sekali di Supabase SQL Editor project gtg, lalu muat
+                  ulang halaman ini. Data hari ini di atas tetap tampil.
+                </p>
+              ) : rangeData ? (
+                <>
+                  <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {[
+                      { label: "Pengunjung", value: rangeData.visitors, hint: "Unik per hari, dijumlah" },
+                      { label: "Halaman dibuka", value: rangeData.pageviews, hint: "Total pageview rentang ini" },
+                      { label: "Sesi kunjungan", value: rangeData.sessions, hint: "Unik per hari, dijumlah" },
+                      { label: "Klik WhatsApp", value: rangeData.whatsapp_clicks, hint: "Klik tombol/link WA" },
+                    ].map((c) => (
+                      <div
+                        key={c.label}
+                        className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+                      >
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{c.label}</p>
+                        <p className="mt-1 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-3xl">
+                          {c.value.toLocaleString("id-ID")}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{c.hint}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <h3 className="mt-6 text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                    Tren halaman dibuka
+                    {rangeData.bucket === "day" ? " per hari"
+                      : rangeData.bucket === "week" ? " per minggu"
+                      : " per bulan"}
+                  </h3>
+                  {rangeData.trend.length === 0 ? (
+                    <p className="py-2 text-sm text-slate-500 dark:text-slate-400">
+                      Belum ada data pada rentang ini.
+                    </p>
+                  ) : (
+                    <div className="mt-3 flex items-end gap-1 overflow-x-auto pb-1" aria-label="Grafik tren halaman dibuka">
+                      {rangeData.trend.map((t) => {
+                        const max = Math.max(
+                          ...rangeData.trend.map((x) => x.pageviews), 1);
+                        const height = Math.max(
+                          Math.round((t.pageviews / max) * 96), 4);
+                        return (
+                          <div
+                            key={t.bucket_start}
+                            className="flex min-w-[28px] flex-1 flex-col items-center gap-1"
+                            title={`${formatBucket(t.bucket_start, rangeData.bucket)}: ${t.pageviews} halaman, ${t.visitors} pengunjung, ${t.whatsapp_clicks} klik WA`}
+                          >
+                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                              {t.pageviews}
+                            </span>
+                            <div
+                              className="w-full max-w-[36px] rounded-t-md bg-aurora"
+                              style={{ height: `${height}px` }}
+                              aria-hidden
+                            />
+                            <span className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">
+                              {formatBucket(t.bucket_start, rangeData.bucket)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="mt-6 grid gap-6 md:grid-cols-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Halaman teratas
+                      </h3>
+                      <div className="mt-3">
+                        <PercentList
+                          rows={rangeData.top_pages}
+                          emptyText="Belum ada halaman dibuka pada rentang ini."
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Sumber trafik
+                      </h3>
+                      <div className="mt-3">
+                        <PercentList
+                          rows={rangeData.sources.map((s) => ({
+                            label: SOURCE_LABEL[s.label] || s.label,
+                            pageviews: s.pageviews,
+                          }))}
+                          emptyText="Belum ada halaman dibuka pada rentang ini."
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Situs perujuk
+                      </h3>
+                      <div className="mt-3">
+                        <PercentList
+                          rows={rangeData.referrers.map((s) => ({
+                            label: s.label === "langsung"
+                              ? "Langsung (tanpa perujuk)" : s.label,
+                            pageviews: s.pageviews,
+                          }))}
+                          emptyText="Belum ada halaman dibuka pada rentang ini."
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Perangkat
+                      </h3>
+                      <div className="mt-3">
+                        <PercentList
+                          rows={rangeData.devices.map((s) => ({
+                            label: DEVICE_LABEL[s.label] || s.label,
+                            pageviews: s.pageviews,
+                          }))}
+                          emptyText="Belum ada halaman dibuka pada rentang ini."
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Browser
+                      </h3>
+                      <div className="mt-3">
+                        <PercentList
+                          rows={rangeData.browsers.map((s) => ({
+                            label: CATEGORY_LABEL[s.label] || s.label,
+                            pageviews: s.pageviews,
+                          }))}
+                          emptyText="Belum ada halaman dibuka pada rentang ini."
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                        Negara
+                      </h3>
+                      <div className="mt-3">
+                        <PercentList
+                          rows={rangeData.countries.map((s) => ({
+                            label: CATEGORY_LABEL[s.label] || s.label,
+                            pageviews: s.pageviews,
+                          }))}
+                          emptyText="Belum ada halaman dibuka pada rentang ini."
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                    Rentang panjang memakai agregat angka harian tanpa IP
+                    dan tanpa identitas pengunjung. IP hanya tampil pada
+                    ringkasan hari ini di bawah dan dibersihkan sesudah
+                    90 hari. Sepanjang masa dihitung sejak tracker mulai
+                    mencatat ({formatDay(rangeData.first_data_day)}).
+                  </p>
+                </>
+              ) : (
+                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                  Memuat ringkasan rentang…
+                </p>
+              )}
+            </CardBody>
+          </Card>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Card>

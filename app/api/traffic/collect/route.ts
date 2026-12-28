@@ -69,6 +69,22 @@ function rateLimited(key: string): boolean {
   return list.length > 120;
 }
 
+// Rollup agregat harian (untuk rentang 1 tahun/sepanjang masa)
+// dipicu dari event masuk, dibatasi sekali per jam per instance
+// server. Gagal diam-diam bila SQL rentang belum dijalankan;
+// dashboard admin juga menyegarkan rollup saat dibuka.
+let lastRollupAt = 0;
+function maybeRollup(admin: ReturnType<typeof trafficServiceClient>) {
+  if (!admin) return;
+  const now = Date.now();
+  if (now - lastRollupAt < 3_600_000) return;
+  lastRollupAt = now;
+  void admin.rpc("traffic_rollup_recent").then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 export async function OPTIONS(req: Request) {
   return new NextResponse(null, {
     status: 204,
@@ -154,10 +170,14 @@ export async function POST(req: Request) {
       .test(error.message);
     if (kolomBaruBelumAda) {
       const retry = await admin.from("traffic_events").insert(baseEvent);
-      if (!retry.error) return new NextResponse(null, { status: 204, headers });
+      if (!retry.error) {
+        maybeRollup(admin);
+        return new NextResponse(null, { status: 204, headers });
+      }
     }
     // Kemungkinan SQL traffic-gtg.sql belum dijalankan sama sekali.
     return NextResponse.json({ ok: false }, { status: 503, headers });
   }
+  maybeRollup(admin);
   return new NextResponse(null, { status: 204, headers });
 }

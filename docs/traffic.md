@@ -116,3 +116,53 @@ tombol Reset filter. Ringkasan global tetap tampil di atas daftar.
    halaman/kota — hitungan "Menampilkan X dari Y sesi" berubah
    sesuai; uji sortir terakhir aktif/lama kunjungan/negara dengan
    kedua arah; klik Reset filter mengembalikan semua sesi.
+
+## Pilihan rentang 7 hari – sepanjang masa (28 Desember 2026)
+
+Di bawah kartu real-time hari ini ada kartu **Ringkasan rentang**
+dengan pilihan **7 hari / 30 hari / 90 hari / 1 tahun /
+Sepanjang masa**. Tiap rentang menampilkan total pengunjung
+(unik per hari, dijumlah), halaman dibuka, sesi kunjungan, klik
+WhatsApp, grafik tren halaman dibuka (per hari untuk rentang
+pendek, per minggu untuk 1 tahun, per bulan untuk sepanjang
+masa yang panjang), halaman teratas, sumber trafik, situs
+perujuk, perangkat, browser, dan negara.
+
+Cara kerja dan batas data:
+
+- Angka rentang dihitung dari agregat harian
+  `traffic_daily_agg` + `traffic_daily_dim_agg` lewat RPC
+  `traffic_range(p_days)` (`p_days` null = sepanjang masa),
+  dipanggil `GET /api/traffic?range=7|30|90|365|all` khusus
+  admin aktif.
+- Agregat hanya berisi angka per hari/dimensi — **tanpa IP,
+  tanpa hash pengunjung/sesi** — jadi aman disimpan lebih dari
+  90 hari. Event mentah termasuk IP tetap retensi 90 hari
+  (`traffic_cleanup_old()`); IP hanya tampil di ringkasan hari
+  ini.
+- Agregat disegarkan otomatis: server memanggil
+  `traffic_rollup_recent()` (3 hari terakhir) dari event masuk
+  (maks sekali per jam) dan setiap RPC rentang dibuka.
+  Backfill awal `traffic_backfill_daily()` mengisi hari lama
+  dari event yang masih tersimpan dan tidak menimpa agregat
+  yang sudah ada, jadi aman dijalankan ulang.
+- **Sepanjang masa = sejak tracker mulai mencatat.** Tanggal
+  data pertama yang sebenarnya terbaca ditampilkan di kartu
+  ("data sejak …"); tidak ada data sebelum tracker yang
+  dikarang.
+- Fail-safe: sebelum SQL versi rentang dijalankan, dashboard
+  hari ini tetap tampil dan kartu rentang menampilkan
+  pemberitahuan SQL belum aktif (API mengirim
+  `range_unavailable: true`), bukan error.
+
+Pasang: jalankan ulang `supabase/traffic-gtg.sql` versi terbaru
+sekali di Supabase SQL Editor project gtg (idempoten; membuat
+tabel agregat + RPC rentang + backfill dari event yang ada).
+Tidak menghapus data traffic yang sudah ada.
+
+Uji manual tambahan: buka menu Traffic, klik tiap pilihan
+rentang — angka dan grafik berubah mengikuti rentang, rentang
+lebih panjang tidak lebih kecil dari rentang pendek, dan
+"data sejak" menunjukkan tanggal event pertama. Buka
+gtg.my.id dari HP: angka hari ini dan rentang 7 hari bertambah
+dan jam "Terakhir diperbarui" bergerak.

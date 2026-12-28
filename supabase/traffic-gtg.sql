@@ -343,3 +343,304 @@ revoke all on function public.traffic_cleanup_old() from public;
 revoke all on function public.traffic_cleanup_old() from anon;
 revoke all on function public.traffic_cleanup_old() from authenticated;
 grant execute on function public.traffic_cleanup_old() to service_role;
+
+-- ============================================================
+-- Agregat harian untuk pilihan rentang dashboard (28 Des 2026):
+-- 7 hari, 30 hari, 90 hari, 1 tahun, sepanjang masa.
+--
+-- - traffic_daily_agg: satu baris per hari (WITA) berisi angka
+--   saja — pageviews, pengunjung unik hari itu, sesi, klik WA.
+-- - traffic_daily_dim_agg: angka per hari per dimensi
+--   (halaman/sumber/referrer/perangkat/browser/OS/negara).
+-- - TIDAK ada IP, hash pengunjung/sesi, atau data per orang di
+--   tabel agregat ini, jadi aman disimpan lebih dari 90 hari
+--   untuk rentang 1 tahun dan sepanjang masa. Event mentah
+--   (termasuk IP) tetap dibersihkan retensi 90 hari seperti
+--   sebelumnya lewat traffic_cleanup_old().
+-- - "Sepanjang masa" = sejak tracker mulai mencatat; hari
+--   pertama data terbaca dari agregat/event, tidak dikarang.
+-- - Pengunjung rentang = jumlah pengunjung unik per hari
+--   (orang yang datang di dua hari berbeda terhitung di kedua
+--   hari), karena hash tidak disimpan jangka panjang.
+-- ============================================================
+
+create table if not exists public.traffic_daily_agg (
+  day date primary key,
+  pageviews integer not null default 0,
+  visitors integer not null default 0,
+  sessions integer not null default 0,
+  whatsapp_clicks integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.traffic_daily_dim_agg (
+  day date not null,
+  dimension text not null check (dimension in
+    ('path', 'source', 'referrer', 'device', 'browser', 'os', 'country')),
+  label text not null check (char_length(label) between 1 and 300),
+  pageviews integer not null default 0,
+  primary key (day, dimension, label)
+);
+
+create index if not exists traffic_daily_dim_agg_dim_day_idx
+  on public.traffic_daily_dim_agg (dimension, day desc);
+
+alter table public.traffic_daily_agg enable row level security;
+alter table public.traffic_daily_dim_agg enable row level security;
+revoke all on table public.traffic_daily_agg from public;
+revoke all on table public.traffic_daily_agg from anon;
+revoke all on table public.traffic_daily_agg from authenticated;
+revoke all on table public.traffic_daily_dim_agg from public;
+revoke all on table public.traffic_daily_dim_agg from anon;
+revoke all on table public.traffic_daily_dim_agg from authenticated;
+grant select, insert, update, delete
+  on table public.traffic_daily_agg to service_role;
+grant select, insert, update, delete
+  on table public.traffic_daily_dim_agg to service_role;
+
+-- Hitung ulang agregat untuk rentang hari [p_from, p_to] (WITA)
+-- dari traffic_events. Hanya untuk hari yang event mentahnya
+-- masih ada; jangan panggil untuk hari yang sudah dibersihkan
+-- cleanup 90 hari karena agregat lamanya akan tertimpa kosong.
+create or replace function public.traffic_rollup_days(p_from date, p_to date)
+returns void as $$
+begin
+  delete from public.traffic_daily_agg
+   where day between p_from and p_to;
+  delete from public.traffic_daily_dim_agg
+   where day between p_from and p_to;
+
+  insert into public.traffic_daily_agg
+    (day, pageviews, visitors, sessions, whatsapp_clicks, updated_at)
+  select (created_at at time zone 'Asia/Makassar')::date as day,
+         count(*) filter (where event_type = 'pageview')::int,
+         count(distinct visitor_hash)::int,
+         count(distinct session_hash)::int,
+         count(*) filter (where event_type = 'whatsapp_click')::int,
+         now()
+    from public.traffic_events
+   where (created_at at time zone 'Asia/Makassar')::date
+         between p_from and p_to
+   group by 1;
+
+  insert into public.traffic_daily_dim_agg (day, dimension, label, pageviews)
+  select day, dimension, label, count(*)::int
+    from (
+      select (created_at at time zone 'Asia/Makassar')::date as day,
+             'path' as dimension, path as label
+        from public.traffic_events where event_type = 'pageview'
+      union all
+      select (created_at at time zone 'Asia/Makassar')::date,
+             'source', source
+        from public.traffic_events where event_type = 'pageview'
+      union all
+      select (created_at at time zone 'Asia/Makassar')::date,
+             'referrer', coalesce(referrer_host, 'langsung')
+        from public.traffic_events where event_type = 'pageview'
+      union all
+      select (created_at at time zone 'Asia/Makassar')::date,
+             'device', device
+        from public.traffic_events where event_type = 'pageview'
+      union all
+      select (created_at at time zone 'Asia/Makassar')::date,
+             'browser', coalesce(browser, 'tidak diketahui')
+        from public.traffic_events where event_type = 'pageview'
+      union all
+      select (created_at at time zone 'Asia/Makassar')::date,
+             'os', coalesce(os, 'tidak diketahui')
+        from public.traffic_events where event_type = 'pageview'
+      union all
+      select (created_at at time zone 'Asia/Makassar')::date,
+             'country', coalesce(country, 'tidak diketahui')
+        from public.traffic_events where event_type = 'pageview'
+    ) e
+   where day between p_from and p_to
+   group by day, dimension, label;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_rollup_days(date, date) from public;
+revoke all on function public.traffic_rollup_days(date, date) from anon;
+revoke all on function public.traffic_rollup_days(date, date) from authenticated;
+grant execute on function public.traffic_rollup_days(date, date)
+  to service_role;
+
+-- Rollup berkala yang aman dipanggil server: hanya 3 hari
+-- terakhir (event mentahnya pasti masih ada), supaya agregat
+-- hari ini/kemarin selalu segar sebelum cleanup 90 hari.
+create or replace function public.traffic_rollup_recent()
+returns void as $$
+declare
+  v_today date := (now() at time zone 'Asia/Makassar')::date;
+begin
+  perform public.traffic_rollup_days(v_today - 2, v_today);
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_rollup_recent() from public;
+revoke all on function public.traffic_rollup_recent() from anon;
+revoke all on function public.traffic_rollup_recent() from authenticated;
+grant execute on function public.traffic_rollup_recent() to service_role;
+
+-- Backfill awal: isi agregat untuk hari-hari lama yang belum
+-- ada di agregat, dari event yang masih tersimpan. Hari yang
+-- sudah ada agregatnya tidak disentuh, jadi aman dijalankan
+-- ulang walau event lama sudah dibersihkan cleanup.
+create or replace function public.traffic_backfill_daily()
+returns void as $$
+declare
+  v_day date;
+begin
+  for v_day in
+    select distinct (created_at at time zone 'Asia/Makassar')::date
+      from public.traffic_events
+     where (created_at at time zone 'Asia/Makassar')::date not in
+           (select day from public.traffic_daily_agg)
+  loop
+    perform public.traffic_rollup_days(v_day, v_day);
+  end loop;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_backfill_daily() from public;
+revoke all on function public.traffic_backfill_daily() from anon;
+revoke all on function public.traffic_backfill_daily() from authenticated;
+grant execute on function public.traffic_backfill_daily() to service_role;
+
+-- Ringkasan satu rentang untuk dashboard admin.
+-- p_days: 7 / 30 / 90 / 365, atau null = sepanjang masa
+-- (sejak hari pertama tracker mencatat).
+create or replace function public.traffic_range(p_days integer default null)
+returns jsonb as $$
+declare
+  v_today date := (now() at time zone 'Asia/Makassar')::date;
+  v_first date;
+  v_from date;
+  v_span integer;
+  v_bucket text;
+  v_result jsonb;
+begin
+  -- Segarkan agregat 3 hari terakhir dulu (murah, data kecil).
+  perform public.traffic_rollup_recent();
+
+  select least(
+           (select min(day) from public.traffic_daily_agg),
+           (select (min(created_at) at time zone 'Asia/Makassar')::date
+              from public.traffic_events)
+         ) into v_first;
+  if v_first is null then
+    v_first := v_today;
+  end if;
+
+  if p_days is null or p_days <= 0 then
+    v_from := v_first;
+  else
+    v_from := greatest(v_first, v_today - (p_days - 1));
+  end if;
+  v_span := (v_today - v_from) + 1;
+  v_bucket := case
+    when v_span <= 92 then 'day'
+    when v_span <= 400 then 'week'
+    else 'month'
+  end;
+
+  select jsonb_build_object(
+    'range_days', p_days,
+    'from_day', v_from,
+    'to_day', v_today,
+    'first_data_day', v_first,
+    'bucket', v_bucket,
+    'pageviews', coalesce((
+      select sum(pageviews)::int from public.traffic_daily_agg
+       where day between v_from and v_today), 0),
+    'visitors', coalesce((
+      select sum(visitors)::int from public.traffic_daily_agg
+       where day between v_from and v_today), 0),
+    'sessions', coalesce((
+      select sum(sessions)::int from public.traffic_daily_agg
+       where day between v_from and v_today), 0),
+    'whatsapp_clicks', coalesce((
+      select sum(whatsapp_clicks)::int from public.traffic_daily_agg
+       where day between v_from and v_today), 0),
+    'trend', coalesce((
+      select jsonb_agg(row_to_json(t) order by t.bucket_start)
+        from (
+          select date_trunc(v_bucket, day)::date as bucket_start,
+                 sum(pageviews)::int as pageviews,
+                 sum(visitors)::int as visitors,
+                 sum(whatsapp_clicks)::int as whatsapp_clicks
+            from public.traffic_daily_agg
+           where day between v_from and v_today
+           group by 1
+        ) t
+    ), '[]'::jsonb),
+    'top_pages', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select label, sum(pageviews)::int as pageviews
+            from public.traffic_daily_dim_agg
+           where dimension = 'path' and day between v_from and v_today
+           group by label order by pageviews desc, label limit 10
+        ) x
+    ), '[]'::jsonb),
+    'sources', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select label, sum(pageviews)::int as pageviews
+            from public.traffic_daily_dim_agg
+           where dimension = 'source' and day between v_from and v_today
+           group by label order by pageviews desc, label limit 8
+        ) x
+    ), '[]'::jsonb),
+    'referrers', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select label, sum(pageviews)::int as pageviews
+            from public.traffic_daily_dim_agg
+           where dimension = 'referrer' and day between v_from and v_today
+           group by label order by pageviews desc, label limit 10
+        ) x
+    ), '[]'::jsonb),
+    'devices', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select label, sum(pageviews)::int as pageviews
+            from public.traffic_daily_dim_agg
+           where dimension = 'device' and day between v_from and v_today
+           group by label order by pageviews desc, label limit 8
+        ) x
+    ), '[]'::jsonb),
+    'browsers', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select label, sum(pageviews)::int as pageviews
+            from public.traffic_daily_dim_agg
+           where dimension = 'browser' and day between v_from and v_today
+           group by label order by pageviews desc, label limit 8
+        ) x
+    ), '[]'::jsonb),
+    'countries', coalesce((
+      select jsonb_agg(row_to_json(x) order by x.pageviews desc, x.label)
+        from (
+          select label, sum(pageviews)::int as pageviews
+            from public.traffic_daily_dim_agg
+           where dimension = 'country' and day between v_from and v_today
+           group by label order by pageviews desc, label limit 8
+        ) x
+    ), '[]'::jsonb),
+    'generated_at', now()
+  ) into v_result;
+
+  return v_result;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+revoke all on function public.traffic_range(integer) from public;
+revoke all on function public.traffic_range(integer) from anon;
+revoke all on function public.traffic_range(integer) from authenticated;
+grant execute on function public.traffic_range(integer) to service_role;
+
+-- Isi agregat dari event yang sudah ada (sekali jalan saat SQL
+-- ini dijalankan; aman diulang, hari lama tidak ditimpa).
+select public.traffic_backfill_daily();
+select public.traffic_rollup_recent();
