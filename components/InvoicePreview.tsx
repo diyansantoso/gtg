@@ -92,13 +92,18 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
     }
   }
 
+  // Ketentuan transfer/konfirmasi (dulu no.2) dihapus atas pilihan
+  // Diyan 29 Des 2026; info rekening cukup di kotak Info Pembayaran.
   const terms: string[] = [
     "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
-    hasBankBox
-      ? "Pembayaran melalui transfer ke rekening pada kotak Info Pembayaran di atas. Mohon konfirmasi bukti transfer melalui WhatsApp."
-      : "Pembayaran melalui transfer. Mohon konfirmasi bukti transfer melalui WhatsApp.",
     WARRANTY_TERMS,
   ];
+  // Footer pengaturan bawaan berisi kalimat terima kasih yang sama
+  // dengan kalimat penutup di bawah ketentuan; tampilkan sekali saja
+  // di penutup. Footer khusus yang berbeda tetap ditampilkan.
+  const invoiceFooter = (settings.invoice_footer || "").trim();
+  const showInvoiceFooter = Boolean(invoiceFooter) &&
+    !/^terima kasih atas kepercayaan anda\.?$/i.test(invoiceFooter);
 
   return (
     <div className="print-area">
@@ -198,8 +203,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                             </section>
                           )}
                           {data.notes && <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-500">{data.notes}</p>}
-                          {settings.invoice_footer && (
-                            <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-500">{settings.invoice_footer}</p>
+                          {showInvoiceFooter && (
+                            <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-500">{invoiceFooter}</p>
                           )}
                         </div>
                         <div className="relative">
