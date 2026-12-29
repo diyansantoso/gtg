@@ -16,9 +16,15 @@
   ],
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "/favicon-gtg-20261229.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-icon?v=20261229",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

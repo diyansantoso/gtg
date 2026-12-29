@@ -12,7 +12,12 @@ export const metadata: Metadata = {
   },
   description: "Sistem operasional GTG Computer: pekerjaan, RAB, invoice, dan katalog.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  // Nama file berversi agar favicon lama di cache browser tidak bertahan.
+  icons: {
+    icon: [{ url: "/favicon-gtg-20261229.svg", type: "image/svg+xml" }],
+    shortcut: ["/favicon-gtg-20261229.svg"],
+    apple: [{ url: "/apple-icon?v=20261229", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: { capable: true, title: "GTG COMPUTER", statusBarStyle: "default" },
   openGraph: {
     title: "GTG COMPUTER",
