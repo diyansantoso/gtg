@@ -184,16 +184,17 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                               style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
                               <h3 className="text-[13px] font-bold text-navy-700">Info Pembayaran</h3>
                               {bankName && <p className="mt-0.5 text-xs text-slate-600">Transfer ke <span className="font-extrabold text-[#0e7c86]">{/^bank\b/i.test(bankName) ? bankName : `Bank ${bankName}`}</span></p>}
-                              <p className="mt-0.5 break-all text-[17px] font-black leading-snug tracking-wide text-navy-700">{bankAccount}</p>
+                              {/* Tanpa tombol terlihat (maunya Diyan, bersih
+                                  untuk print): nomor diketuk untuk menyalin
+                                  di layar, notice kecil tidak ikut tercetak. */}
+                              <button type="button" onClick={copyAccount} title="Ketuk untuk menyalin nomor rekening"
+                                aria-label="Nomor rekening, ketuk untuk menyalin"
+                                className="mt-0.5 block max-w-full break-all text-left text-[17px] font-black leading-snug tracking-wide text-navy-700">
+                                {bankAccount}
+                              </button>
                               {bankHolder && <p className="text-[12.5px] font-bold text-navy-700">a.n. {bankHolder}</p>}
-                              <div className="mt-2 flex flex-wrap items-center gap-2 print:hidden">
-                                <button type="button" onClick={copyAccount}
-                                  className="min-h-[44px] rounded-lg bg-[#0e7c86] px-3.5 text-[13px] font-bold text-white">
-                                  Salin Nomor Rekening
-                                </button>
-                                {copyState === "ok" && <span role="status" className="text-[12.5px] font-bold text-emerald-700">Nomor rekening tersalin</span>}
-                                {copyState === "fail" && <span role="status" className="text-[12.5px] font-bold text-red-600">Gagal menyalin, salin manual nomor di atas</span>}
-                              </div>
+                              {copyState === "ok" && <p role="status" className="mt-1 text-[12px] font-bold text-emerald-700 print:hidden">Nomor rekening tersalin</p>}
+                              {copyState === "fail" && <p role="status" className="mt-1 text-[12px] font-bold text-red-600 print:hidden">Gagal menyalin, salin manual nomor di atas</p>}
                             </section>
                           )}
                           {data.notes && <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-500">{data.notes}</p>}
