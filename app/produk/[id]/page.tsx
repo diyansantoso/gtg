@@ -37,7 +37,7 @@ export default function ProdukDetailPage() {
     <Shell>
       <PageTitle title={product.name} subtitle={`${product.sku || "-"} · ${product.category} · ${product.is_active ? "Aktif" : "Nonaktif"}`}
         action={(
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>*]:w-full sm:[&>*]:w-auto [&>*]:justify-center">
             <Btn variant="outline" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit Produk</Btn>
             <Btn variant="outline" onClick={() => void remove()} className="!border-red-200 !text-red-600 hover:!bg-red-50 dark:!border-red-900 dark:!text-red-400 dark:hover:!bg-red-950/40"><Trash2 className="h-4 w-4" /> Hapus</Btn>
           </div>

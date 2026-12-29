@@ -24,7 +24,7 @@ export function CardHeader({ title, subtitle, action }: { title: string; subtitl
         <h2 className="text-base font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{title}</h2>
         {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="min-w-0 max-w-full">{action}</div>}
     </div>
   );
 }
@@ -33,12 +33,12 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
 }
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex min-w-0 flex-wrap items-end justify-between gap-3 print:hidden">
-      <div className="min-w-0 flex-1 basis-56">
-        <h1 className="text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{title}</h1>
+    <div className="mb-5 flex min-w-0 flex-col gap-3 print:hidden sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0 sm:flex-1 sm:basis-56">
+        <h1 className="break-words text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50 sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="min-w-0 w-full sm:w-auto sm:max-w-full">{action}</div>}
     </div>
   );
 }

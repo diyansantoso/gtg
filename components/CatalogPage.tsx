@@ -151,8 +151,8 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
     </span>
   );
 
-  const actionBtn = "inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800";
-  const dangerBtn = "inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40";
+  const actionBtn = "inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800";
+  const dangerBtn = "inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40";
 
   const actions = (item: CatalogItem, compact = false) => {
     if (item.kind === "produk") {
@@ -177,7 +177,7 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
       <div className={cx("flex flex-wrap gap-2", compact && "flex-nowrap")}>
         {s.is_active && (
           <Link href={`/invoice/baru?service=${s.id}`} aria-label={`Buat invoice dari ${s.name}`} title="Buat Invoice"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-navy-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-600">
+            className="inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-navy-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-600">
             <FileText className="h-3.5 w-3.5" />{!compact && " Buat Invoice"}
           </Link>
         )}
@@ -242,26 +242,26 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
     <Shell>
       <PageTitle title="Produk & Jasa" subtitle="Satu katalog untuk barang dan layanan. Stok hanya untuk Produk."
         action={(
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             {user?.role === "admin" && (
-              <Btn variant="outline" onClick={() => setManagingMaster(true)}>
-                <Settings2 className="h-4 w-4" /> Kelola Kategori &amp; Satuan
+              <Btn variant="outline" className="order-3 col-span-2 w-full px-3 sm:order-none sm:col-span-1 sm:w-auto sm:px-4" onClick={() => setManagingMaster(true)}>
+                <Settings2 className="h-4 w-4 shrink-0" /> Kelola Kategori &amp; Satuan
               </Btn>
             )}
-            <Btn onClick={() => setEditingProduct({})}><Plus className="h-4 w-4" /> Tambah Produk</Btn>
-            <Btn variant="navy" className="!bg-teal-600 hover:!bg-teal-500" onClick={() => setEditingService({})}>
-              <Plus className="h-4 w-4" /> Tambah Jasa
+            <Btn className="order-1 w-full px-3 sm:order-none sm:w-auto sm:px-4" onClick={() => setEditingProduct({})}><Plus className="h-4 w-4 shrink-0" /> Tambah Produk</Btn>
+            <Btn variant="navy" className="order-2 w-full !bg-teal-600 px-3 hover:!bg-teal-500 sm:order-none sm:w-auto sm:px-4" onClick={() => setEditingService({})}>
+              <Plus className="h-4 w-4 shrink-0" /> Tambah Jasa
             </Btn>
           </div>
         )} />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Jenis katalog" className="flex rounded-2xl bg-slate-200/70 p-1 dark:bg-slate-800">
+        <div role="tablist" aria-label="Jenis katalog" className="flex w-full rounded-2xl bg-slate-200/70 p-1 dark:bg-slate-800 sm:w-auto">
           {TABS.map((t) => (
             <button key={t.value} type="button" role="tab" aria-selected={tab === t.value}
               onClick={() => setTab(t.value)}
               className={cx(
-                "min-h-[44px] rounded-xl px-4 py-2 text-sm font-bold transition sm:px-5",
+                "min-h-[48px] flex-1 rounded-xl px-2 py-2 text-sm font-bold transition sm:flex-none sm:px-5",
                 tab === t.value
                   ? "bg-white text-blue-700 shadow-card dark:bg-slate-900 dark:text-sky-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white",

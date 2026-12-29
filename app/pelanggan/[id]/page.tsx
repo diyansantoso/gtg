@@ -66,10 +66,10 @@ export default function PelangganDetailPage() {
     <Shell>
       <PageTitle title={client.name} subtitle={`${clientCompanyName(client) ? `${clientCompanyName(client)} · ` : ""}${client.whatsapp || "-"}${client.email ? ` · ${client.email}` : ""}${client.address ? ` · ${client.address}` : ""}`}
         action={(
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>*]:w-full sm:[&>*]:w-auto [&>*]:justify-center">
             {client.whatsapp && (
               <a href={`https://wa.me/${waNumber(client.whatsapp)}`} target="_blank" rel="noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
                 <MessageCircle className="h-4 w-4" /> WhatsApp
               </a>
             )}

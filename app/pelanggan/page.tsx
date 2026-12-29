@@ -153,13 +153,13 @@ export default function PelangganPage() {
     <Shell>
       <PageTitle title="Pelanggan" subtitle="Data pelanggan GTG Computer beserta riwayat dan sisa tagihannya."
         action={(
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             {isAdmin && (
-              <Btn variant="outline" onClick={() => setManagingSalutations(true)}>
-                <Settings2 className="h-4 w-4" /> Kelola Sapaan
+              <Btn variant="outline" className="w-full px-3 sm:w-auto sm:px-4" onClick={() => setManagingSalutations(true)}>
+                <Settings2 className="h-4 w-4 shrink-0" /> Kelola Sapaan
               </Btn>
             )}
-            <Btn onClick={() => setEditing({ is_active: true, shared_with_technicians: true, salutation: "Bapak/Ibu" })}><Plus className="h-4 w-4" /> Tambah Pelanggan</Btn>
+            <Btn className="w-full px-3 sm:w-auto sm:px-4" onClick={() => setEditing({ is_active: true, shared_with_technicians: true, salutation: "Bapak/Ibu" })}><Plus className="h-4 w-4 shrink-0" /> Tambah Pelanggan</Btn>
           </div>
         )} />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 flex flex-col gap-2 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark sm:flex-row sm:items-center">
