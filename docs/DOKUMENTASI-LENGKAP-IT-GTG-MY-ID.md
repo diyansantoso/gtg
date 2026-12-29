@@ -654,6 +654,13 @@ lanjut Buat Invoice.
 - Item dari katalog Produk/Jasa ("Tambah dari Produk") atau ketik
   bebas; detail + garansi per item (kosong = tidak ada garansi
   tertulis); diskon; total; terbilang; jatuh tempo; catatan kaki.
+- **Tambah Produk/Jasa Baru dari editor Invoice dan RAB** (live
+  29 Desember 2026): tombol di bawah pilihan katalog membuka form
+  katalog yang sama (nama, kategori, satuan, harga, stok untuk
+  produk) tanpa pindah halaman; sesudah tersimpan, produk/jasa
+  langsung masuk sebagai item dokumen dan notice berhasil tampil di
+  samping tombol. Item dokumen yang sudah diisi tidak hilang. Hak
+  akses mengikuti aturan katalog existing.
 - **Jatuh tempo bawaan sama untuk semua invoice baru**: tanggal
   terbit + 7 hari, baik invoice manual maupun hasil konversi
   RAB → Invoice; tetap bisa diubah manual di editor. Jatuh tempo

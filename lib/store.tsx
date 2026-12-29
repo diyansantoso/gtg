@@ -140,7 +140,7 @@ interface Store {
   deleteClientSalutationMaster: (id: string) => Promise<Result>;
   /** Admin: geser urutan master sapaan naik/turun. */
   moveClientSalutationMaster: (id: string, direction: -1 | 1) => Promise<Result>;
-  saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result>;
+  saveProduct: (p: Partial<Product> & { name: string }) => Promise<Result & { id?: string }>;
   /** Hapus produk permanen beserta catatan stoknya. Item invoice/RAB lama
    * tetap utuh karena nama & harga tersimpan di dokumen (product_id
    * menjadi null, sesuai FK on delete set null). */
@@ -1065,7 +1065,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     if (!row.name) return { ok: false, error: "Nama produk wajib diisi." };
     const { created_at: _c, updated_at: _u, ...payload } = row;
-    return upsertRow("products", isDemo ? row : (payload as Product), (d) => ({ ...d, products: replaceById(d.products, row) }));
+    const res = await upsertRow("products", isDemo ? row : (payload as Product), (d) => ({ ...d, products: replaceById(d.products, row) }));
+    return { ...res, id: row.id };
   };
 
   const saveWork: Store["saveWork"] = async (w) => {

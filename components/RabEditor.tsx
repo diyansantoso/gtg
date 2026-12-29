@@ -7,8 +7,9 @@ import { ClientPicker } from "./ClientPicker";
 import { RabPreview, rabViewTotals, type RabViewItem } from "./RabPreview";
 import { DocumentPreviewPane } from "./DocumentPreviewPane";
 import { DocumentItemOrderControls, moveDocumentItem } from "./DocumentItemOrder";
+import { DocumentCatalogQuickAdd } from "./DocumentCatalogQuickAdd";
 import { useStore } from "../lib/store";
-import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type DocumentSignature, type RabGroup, type RabStatus } from "../lib/types";
+import { RAB_GROUP_OPTIONS, RAB_STATUS_OPTIONS, RAB_UNITS, type DocumentSignature, type Product, type RabGroup, type RabStatus, type Service } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
 import { clientCompanyName } from "../lib/client";
 
@@ -118,23 +119,27 @@ export function RabEditor({
       return prev.map((x, i) => (i === blankIdx ? item : x));
     });
   }
-  function addProduct(productId: string) {
-    const p = db.products.find((x) => x.id === productId);
-    if (!p) return;
+  function addProductObject(p: Product) {
     const split = splitWarranty(p.description, p.warranty);
     appendOrFill({
       product_id: p.id, group_name: "perangkat", description: p.name, detail: split.detail, warranty: split.warranty,
       volume: 1, unit: p.unit || "unit", unit_price: p.sell_price,
     });
   }
-  function addService(serviceId: string) {
-    const s = db.services.find((x) => x.id === serviceId);
-    if (!s) return;
+  function addProduct(productId: string) {
+    const p = db.products.find((x) => x.id === productId);
+    if (p) addProductObject(p);
+  }
+  function addServiceObject(s: Service) {
     const split = splitWarranty(s.description, s.warranty);
     appendOrFill({
       product_id: null, group_name: "jasa", description: s.name, detail: split.detail, warranty: split.warranty,
       volume: 1, unit: s.unit || "paket", unit_price: s.price,
     });
+  }
+  function addService(serviceId: string) {
+    const s = db.services.find((x) => x.id === serviceId);
+    if (s) addServiceObject(s);
   }
 
   async function submit() {
@@ -209,6 +214,8 @@ export function RabEditor({
                 </select>
               </label>
             </div>
+
+            <DocumentCatalogQuickAdd onProductCreated={addProductObject} onServiceCreated={addServiceObject} />
 
             {items.map((item, idx) => (
               <div key={idx}

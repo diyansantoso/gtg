@@ -7,8 +7,9 @@ import { ClientPicker } from "./ClientPicker";
 import { InvoicePreview } from "./InvoicePreview";
 import { DocumentPreviewPane } from "./DocumentPreviewPane";
 import { DocumentItemOrderControls, moveDocumentItem } from "./DocumentItemOrder";
+import { DocumentCatalogQuickAdd } from "./DocumentCatalogQuickAdd";
 import { useStore } from "../lib/store";
-import { DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_UNITS, PAYMENT_METHODS, type DocumentSignature, type Service } from "../lib/types";
+import { DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_UNITS, PAYMENT_METHODS, type DocumentSignature, type Product, type Service } from "../lib/types";
 import { formatRp, parseNum, splitWarranty } from "../lib/utils";
 import { clientCompanyName } from "../lib/client";
 
@@ -116,16 +117,20 @@ export function InvoiceEditor({
   const overpaid = isEdit ? Math.max(paidAmount - total, 0) : 0;
   const previewStatus = previewPaid > 0 && previewPaid >= total ? "lunas" : previewPaid > 0 ? "dp" : "belum_lunas";
 
-  function addProduct(productId: string) {
-    const p = db.products.find((x) => x.id === productId);
-    if (!p) return;
+  function addProductObject(p: Product) {
     const split = splitWarranty(p.description, p.warranty);
     setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (p.unit || "").trim() || "unit", unit_price: p.sell_price }]);
   }
+  function addProduct(productId: string) {
+    const p = db.products.find((x) => x.id === productId);
+    if (p) addProductObject(p);
+  }
+  function addServiceObject(s: Service) {
+    setItems((prev) => [...prev, serviceDraft(s)]);
+  }
   function addService(serviceId: string) {
     const s = db.services.find((x) => x.id === serviceId);
-    if (!s) return;
-    setItems((prev) => [...prev, serviceDraft(s)]);
+    if (s) addServiceObject(s);
   }
 
   async function submit() {
@@ -189,6 +194,8 @@ export function InvoiceEditor({
                 </select>
               </label>
             </div>
+
+            <DocumentCatalogQuickAdd onProductCreated={addProductObject} onServiceCreated={addServiceObject} />
 
             {items.map((item, idx) => (
               <div key={idx}

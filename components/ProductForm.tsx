@@ -6,7 +6,7 @@ import { useStore } from "../lib/store";
 import { PRODUCT_CATEGORIES, type Product } from "../lib/types";
 import { parseNum } from "../lib/utils";
 
-export function ProductForm({ initial, onClose }: { initial: Partial<Product>; onClose: () => void }) {
+export function ProductForm({ initial, onClose, onSaved }: { initial: Partial<Product>; onClose: () => void; onSaved?: (product: Product) => void }) {
   const { db, saveProduct, productMasterError } = useStore();
   const [form, setForm] = useState<Partial<Product>>({ category: "Sparepart", unit: "pcs", track_stock: true, is_active: true, ...initial });
   const [error, setError] = useState("");
@@ -43,7 +43,16 @@ export function ProductForm({ initial, onClose }: { initial: Partial<Product>; o
     const unit = (form.unit || "pcs").trim() || "pcs";
     const res = await saveProduct({ ...form, category, unit } as Partial<Product> & { name: string });
     setBusy(false);
-    if (res.ok) onClose();
+    if (res.ok) {
+      onSaved?.({
+        id: res.id || form.id || "", name: (form.name || "").trim(), sku: form.sku ?? null, category,
+        sell_price: form.sell_price ?? 0, cost_price: form.cost_price ?? null, unit,
+        track_stock: Boolean(form.track_stock), stock: form.stock ?? 0, min_stock: form.min_stock ?? 0,
+        description: form.description ?? null, warranty: form.warranty ?? null,
+        is_active: form.is_active ?? true, created_at: form.created_at || new Date().toISOString(),
+      });
+      onClose();
+    }
     else setError(res.error || "Gagal menyimpan.");
   }
   return (

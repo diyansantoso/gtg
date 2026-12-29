@@ -11,10 +11,11 @@ import { formatRp, parseNum } from "../lib/utils";
  * ada memunculkan peringatan duplikat (pola ClientPicker): pakai/edit
  * yang sudah ada, atau tetap simpan sebagai jasa baru.
  */
-export function ServiceForm({ initial, onClose, onUseExisting }: {
+export function ServiceForm({ initial, onClose, onUseExisting, onSaved }: {
   initial: Partial<Service>;
   onClose: () => void;
   onUseExisting?: (service: Service) => void;
+  onSaved?: (service: Service) => void;
 }) {
   const { db, saveService, serviceMasterError } = useStore();
   const [form, setForm] = useState<Partial<Service>>({ category: "Service", unit: "paket", is_active: true, ...initial });
@@ -65,7 +66,14 @@ export function ServiceForm({ initial, onClose, onUseExisting }: {
     const unit = (form.unit || "paket").trim() || "paket";
     const res = await saveService({ ...form, name: cleanName, category, unit } as Partial<Service> & { name: string });
     setBusy(false);
-    if (res.ok) onClose();
+    if (res.ok) {
+      onSaved?.({
+        id: res.id || form.id || "", name: cleanName, price: form.price ?? 0,
+        description: form.description ?? null, warranty: form.warranty ?? null, category, unit,
+        is_active: form.is_active ?? true, sort_order: form.sort_order ?? 0,
+      });
+      onClose();
+    }
     else setError(res.error || "Gagal menyimpan jasa.");
   }
 
