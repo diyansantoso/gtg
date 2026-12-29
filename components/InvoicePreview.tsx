@@ -6,7 +6,7 @@ import {
   DOCUMENT_TITLE_DEFAULT,
   type DocumentSignature, type Invoice, type InvoiceItem, type Paper, type Settings,
 } from "../lib/types";
-import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, paymentTransferTerm, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
+import { formatDateId, formatDateTimeId, formatRp, invoiceNoLabel, parseLegacyBankInfo, STATUS_LABEL, terbilang, WARRANTY_TERMS } from "../lib/utils";
 import { Stamp, stampFromSettings } from "./Stamp";
 import { ClientWhatsapp, DocumentHeader } from "./Brand";
 import { SheetStack, paginateItems } from "./SheetStack";
@@ -67,12 +67,36 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   useEffect(() => { setFitFailed(false); }, [dataSignature]);
   const pages = paginateItems(data.items, (i) => 1 + (i.detail ? Math.ceil(i.detail.length / 58) * 0.38 : 0) + (i.warranty ? Math.ceil(i.warranty.length / 58) * 0.38 : 0), 14, 18, 10, fitFailed ? undefined : 18);
 
+  // Kotak Info Pembayaran kecil di bawah terbilang (mockup disetujui
+  // Diyan 29 Des 2026): rekening dari Pengaturan, cadangan bank_info lama.
+  const legacyBank = parseLegacyBankInfo(settings.bank_info);
+  const bankNameRaw = (settings.bank_name || legacyBank.bankName || "").trim();
+  const bankName = /^cimb$/i.test(bankNameRaw) ? "CIMB Niaga" : bankNameRaw;
+  const bankAccount = (settings.bank_account || legacyBank.bankAccount || "").trim();
+  const bankHolder = (settings.bank_holder || legacyBank.bankHolder || "").trim().replace(/^a\.?\s?n\.?\s*/i, "");
+  const hasBankBox = Boolean(bankAccount);
+  const [copyState, setCopyState] = useState<"idle" | "ok" | "fail">("idle");
+  async function copyAccount() {
+    try {
+      await navigator.clipboard.writeText(bankAccount.replace(/[\s-]/g, ""));
+      setCopyState("ok");
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = bankAccount.replace(/[\s-]/g, "");
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); ta.remove();
+        setCopyState("ok");
+      } catch { setCopyState("fail"); }
+    }
+  }
+
   const terms: string[] = [
     "Pembayaran dilakukan setelah pekerjaan selesai dan diuji bersama, kecuali disepakati lain secara tertulis.",
-    paymentTransferTerm({
-      bankName: settings.bank_name, bankAccount: settings.bank_account,
-      bankHolder: settings.bank_holder, legacy: settings.bank_info,
-    }) || "Pembayaran melalui transfer. Mohon konfirmasi bukti transfer melalui WhatsApp.",
+    hasBankBox
+      ? "Pembayaran melalui transfer ke rekening pada kotak Info Pembayaran di atas. Mohon konfirmasi bukti transfer melalui WhatsApp."
+      : "Pembayaran melalui transfer. Mohon konfirmasi bukti transfer melalui WhatsApp.",
     WARRANTY_TERMS,
   ];
 
@@ -154,6 +178,24 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                         <div className="min-w-0 flex-1 text-sm">
                           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Terbilang</p>
                           <p className="mt-1 max-w-md break-words font-semibold italic leading-relaxed text-navy-700">“{terbilang(data.total)}”</p>
+                          {hasBankBox && (
+                            <section aria-label="Info Pembayaran"
+                              className="mt-3 max-w-[340px] rounded-[10px] border-[1.5px] border-[#0e7c86] bg-[#effafb] px-3 py-2.5"
+                              style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
+                              <h3 className="text-[13px] font-bold text-navy-700">Info Pembayaran</h3>
+                              {bankName && <p className="mt-0.5 text-xs text-slate-600">Transfer ke <span className="font-extrabold text-[#0e7c86]">{/^bank\b/i.test(bankName) ? bankName : `Bank ${bankName}`}</span></p>}
+                              <p className="mt-0.5 break-all text-[17px] font-black leading-snug tracking-wide text-navy-700">{bankAccount}</p>
+                              {bankHolder && <p className="text-[12.5px] font-bold text-navy-700">a.n. {bankHolder}</p>}
+                              <div className="mt-2 flex flex-wrap items-center gap-2 print:hidden">
+                                <button type="button" onClick={copyAccount}
+                                  className="min-h-[44px] rounded-lg bg-[#0e7c86] px-3.5 text-[13px] font-bold text-white">
+                                  Salin Nomor Rekening
+                                </button>
+                                {copyState === "ok" && <span role="status" className="text-[12.5px] font-bold text-emerald-700">Nomor rekening tersalin</span>}
+                                {copyState === "fail" && <span role="status" className="text-[12.5px] font-bold text-red-600">Gagal menyalin, salin manual nomor di atas</span>}
+                              </div>
+                            </section>
+                          )}
                           {data.notes && <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-500">{data.notes}</p>}
                           {settings.invoice_footer && (
                             <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-500">{settings.invoice_footer}</p>
