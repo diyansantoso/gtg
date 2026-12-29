@@ -15,7 +15,9 @@
 -- - Batas lama clients_salutation_check yang hanya mengizinkan
 --   Bapak/Ibu/Kak/Bapak/Ibu dilepas dan diganti batas panjang
 --   1-60 karakter agar sapaan custom bisa disimpan.
--- - Seed Bapak, Ibu, Kak, Bapak/Ibu; nilai sapaan pelanggan
+-- - Seed Bapak, Ibu, Kak, Bapak/Ibu, Tanpa Sapaan (untuk
+--   pelanggan unit/perusahaan, nama tampil tanpa Bapak/Ibu);
+--   nilai sapaan pelanggan
 --   yang sudah ada ikut masuk master agar tidak yatim.
 -- - Teknisi (akun aktif) hanya membaca master untuk dropdown.
 -- - RPC publik RAB/Invoice/Tanda Terima ikut membawa
@@ -117,7 +119,7 @@ create trigger trg_client_salutations_updated before update on public.client_sal
 insert into public.client_salutations (name, sort_order)
 select seed.name, seed.sort_order
 from (values
-  ('Bapak', 10), ('Ibu', 20), ('Kak', 30), ('Bapak/Ibu', 40)
+  ('Bapak', 10), ('Ibu', 20), ('Kak', 30), ('Bapak/Ibu', 40), ('Tanpa Sapaan', 50)
 ) as seed(name, sort_order)
 where not exists (
   select 1 from public.client_salutations existing

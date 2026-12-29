@@ -1,3 +1,4 @@
+import { isNoClientSalutation } from "./client";
 import {
   formatDateId,
   formatDateLongId,
@@ -70,8 +71,12 @@ export function waGreeting(recipient: WaRecipient, now: Date = new Date()): stri
   const company = recipient.clientCompanyName?.trim();
   const salutation = recipient.clientSalutation?.trim().replace(/\s+/g, " ").slice(0, 60).trim() || "Bapak/Ibu";
   const greeting = name
-    ? `${waTimeGreeting(now)}, ${salutation} ${name},`
-    : `${waTimeGreeting(now)}, Bapak/Ibu,`;
+    ? isNoClientSalutation(salutation)
+      ? `${waTimeGreeting(now)}, ${name},`
+      : `${waTimeGreeting(now)}, ${salutation} ${name},`
+    : isNoClientSalutation(salutation)
+      ? `${waTimeGreeting(now)},`
+      : `${waTimeGreeting(now)}, Bapak/Ibu,`;
   return company ? `${greeting}\n${company}` : greeting;
 }
 

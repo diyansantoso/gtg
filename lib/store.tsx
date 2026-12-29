@@ -10,7 +10,7 @@ import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomTok
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
-import { clientDisplayName, normalizeClientSalutation } from "./client";
+import { clientDisplayName, isNoClientSalutation, normalizeClientSalutation, NO_CLIENT_SALUTATION } from "./client";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -454,7 +454,7 @@ function masterTableError(scope: MasterScope, message: string): string {
 
 function salutationMasterTableError(message: string): string {
   if (/client_salutations|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
-    return "Tabel master sapaan pelanggan belum ada di database. Jalankan SQL supabase/pelanggan-sapaan-master.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu dropdown sapaan tetap memakai Bapak, Ibu, Kak, dan Bapak/Ibu.";
+    return "Tabel master sapaan pelanggan belum ada di database. Jalankan SQL supabase/pelanggan-sapaan-master.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Sebelum itu dropdown sapaan tetap memakai Bapak, Ibu, Kak, Bapak/Ibu, dan Tanpa Sapaan.";
   }
   return `Master sapaan pelanggan gagal dimuat: ${message}`;
 }
@@ -914,7 +914,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (table === "clients" && /clients_salutation_check|check constraint/i.test(error.message)) {
         const salutation = normalizeClientSalutation((row as { salutation?: string | null }).salutation);
         if (!["Bapak", "Ibu", "Kak", "Bapak/Ibu"].includes(salutation)) {
-          return { ok: false, error: "Sapaan custom belum bisa disimpan karena batas sapaan lama masih aktif di database. Jalankan SQL supabase/pelanggan-sapaan-master.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar sapaan tidak hilang diam-diam." };
+          return { ok: false, error: "Sapaan ini belum bisa disimpan karena batas sapaan lama masih aktif di database. Jalankan SQL supabase/pelanggan-tanpa-sapaan.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar sapaan tidak hilang diam-diam." };
         }
       }
       if (/started_at|completed_at/i.test(error.message)) {
@@ -1360,6 +1360,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const list = dbRef.current.clientSalutations || [];
     const existing = input.id ? list.find((x) => x.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "Sapaan tidak ditemukan. Muat ulang halaman." };
+    if (existing && isNoClientSalutation(existing.name) && (name.toLowerCase() !== existing.name.toLowerCase() || input.is_active === false)) {
+      return { ok: false, error: `"${NO_CLIENT_SALUTATION}" adalah pilihan bawaan untuk pelanggan unit/perusahaan, jadi tidak bisa diganti nama atau dinonaktifkan.` };
+    }
     const duplicate = list.find((x) => x.id !== input.id && x.name.trim().toLowerCase() === name.toLowerCase());
     if (duplicate) return { ok: false, error: `Sapaan "${duplicate.name}" sudah ada.` };
     const row: ClientSalutationMaster = {
@@ -1404,6 +1407,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const list = dbRef.current.clientSalutations || [];
     const existing = list.find((x) => x.id === id);
     if (!existing) return { ok: false, error: "Sapaan tidak ditemukan. Muat ulang halaman." };
+    if (isNoClientSalutation(existing.name)) return { ok: false, error: `"${NO_CLIENT_SALUTATION}" adalah pilihan bawaan untuk pelanggan unit/perusahaan, jadi tidak bisa dihapus.` };
     const used = salutationUsage(existing.name);
     if (used > 0) return { ok: false, error: `Sapaan "${existing.name}" tidak bisa dihapus karena masih dipakai ${used} pelanggan. Ubah sapaan pelanggan tersebut dulu, atau nonaktifkan sapaan ini.` };
     if (isDemo) {

@@ -47,7 +47,7 @@ export function ClientSalutationMasterManager() {
       <div className="space-y-3">
         <ErrorBox text={salutationMasterError} />
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Form pelanggan tetap bisa memakai Bapak, Ibu, Kak, dan Bapak/Ibu selama SQL belum dijalankan.
+          Form pelanggan tetap bisa memakai Bapak, Ibu, Kak, Bapak/Ibu, dan Tanpa Sapaan selama SQL belum dijalankan.
         </p>
       </div>
     );

@@ -1,5 +1,6 @@
 import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel } from "./utils";
 import { waGreeting, type WaRecipient } from "./whatsapp-template";
+import { isNoClientSalutation } from "./client";
 
 /**
  * Template email dokumen ke pelanggan GTG COMPUTER (RAB, Invoice,
@@ -262,7 +263,9 @@ export function rabEmail(args: WaRecipient & {
   ], {
     eyebrow: "PENAWARAN RAB",
     title: `RAB ${no}`,
-    intro: "Berikut penawaran RAB dari GTG COMPUTER sesuai kebutuhan yang Bapak/Ibu sampaikan. Rincian pekerjaan dan harga dapat dilihat pada dokumen.",
+    intro: isNoClientSalutation(args.clientSalutation)
+      ? "Berikut penawaran RAB dari GTG COMPUTER sesuai kebutuhan yang disampaikan. Rincian pekerjaan dan harga dapat dilihat pada dokumen."
+      : "Berikut penawaran RAB dari GTG COMPUTER sesuai kebutuhan yang Bapak/Ibu sampaikan. Rincian pekerjaan dan harga dapat dilihat pada dokumen.",
     rows: [
       { label: "Nomor RAB", value: no, strong: true },
       { label: "Pekerjaan", value: args.title || "" },
@@ -315,7 +318,9 @@ export function receiptEmail(args: WaRecipient & {
   ], {
     eyebrow: "TANDA TERIMA",
     title: `Tanda Terima ${no}`,
-    intro: "Berikut tanda terima dari GTG COMPUTER. Barang Bapak/Ibu sudah kami terima dan tercatat dengan aman.",
+    intro: isNoClientSalutation(args.clientSalutation)
+      ? "Berikut tanda terima dari GTG COMPUTER. Barang sudah kami terima dan tercatat dengan aman."
+      : "Berikut tanda terima dari GTG COMPUTER. Barang Bapak/Ibu sudah kami terima dan tercatat dengan aman.",
     rows: [
       { label: "Nomor tanda terima", value: no, strong: true },
       { label: "Barang", value: args.itemName || "" },

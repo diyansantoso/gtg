@@ -4,8 +4,19 @@ import { waNumber } from "./utils";
 type ClientIdentity = Pick<Client, "name"> & { company_name?: string | null };
 
 /** Sapaan bawaan/seed master; admin dapat menambah sapaan lain. */
-export const CLIENT_SALUTATIONS: ClientSalutation[] = ["Bapak", "Ibu", "Kak", "Bapak/Ibu"];
+export const CLIENT_SALUTATIONS: ClientSalutation[] = ["Bapak", "Ibu", "Kak", "Bapak/Ibu", "Tanpa Sapaan"];
 export const DEFAULT_CLIENT_SALUTATION: ClientSalutation = "Bapak/Ibu";
+/**
+ * Pilihan untuk pelanggan unit/perusahaan (mis. Unit 5 Subdit 3
+ * Ditreskrimum Polda Bali): dokumen, WhatsApp, dan email
+ * menampilkan nama saja tanpa Bapak/Ibu.
+ */
+export const NO_CLIENT_SALUTATION: ClientSalutation = "Tanpa Sapaan";
+
+/** True bila sapaan pelanggan adalah pilihan Tanpa Sapaan. */
+export function isNoClientSalutation(value?: string | null): boolean {
+  return normalizeClientSalutation(value).toLowerCase() === NO_CLIENT_SALUTATION.toLowerCase();
+}
 
 /** Rapikan sapaan custom dari database/form; kosong -> Bapak/Ibu. */
 export function normalizeClientSalutation(value?: string | null): ClientSalutation {
@@ -20,6 +31,7 @@ export function clientRecipientName(
 ): string {
   const cleanName = name?.trim() || "-";
   if (cleanName === "-") return cleanName;
+  if (isNoClientSalutation(salutation)) return cleanName;
   const cleanSalutation = normalizeClientSalutation(salutation);
   return cleanName.toLowerCase().startsWith(`${cleanSalutation.toLowerCase()} `)
     ? cleanName

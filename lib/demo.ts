@@ -117,7 +117,7 @@ export function seedDB(): DB {
   const receipts: Receipt[] = [
     { id: "tt-1", no: 1, client_id: "c-budi", item_name: "Laptop ASUS A409 (contoh)", accessories: "Charger, tas laptop", condition: "Layar bergaris, baterai lemah", complaint: "Tidak bisa masuk Windows", purpose: "Pemeriksaan / perbaikan", received_date: t, estimated_done: addDaysISO(t, 2), photo_data: null, status: "diterima", share_token: "contoh-tt-token", share_enabled: true, sign_pin: "135790", notes: null, created_by: "demo-admin", created_at: now },
   ];
-  const clientSalutations: ClientSalutationMaster[] = ["Bapak", "Ibu", "Kak", "Bapak/Ibu"].map((name, i) => ({
+  const clientSalutations: ClientSalutationMaster[] = ["Bapak", "Ibu", "Kak", "Bapak/Ibu", "Tanpa Sapaan"].map((name, i) => ({
     id: `salutation-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
   }));
   const productCategories: ProductCategory[] = DEFAULT_PRODUCT_CATEGORIES.map((name, i) => ({
