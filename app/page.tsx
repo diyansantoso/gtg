@@ -10,6 +10,7 @@ import { Shell } from "../components/Shell";
 import { Card, CardBody, CardHeader, Empty, StatusBadge } from "../components/ui";
 import { invoiceSummary, useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
+import { summarizeProfit } from "../lib/profit";
 import {
   addDaysISO, cx, formatDateId, formatDateLongId, formatDurationMinutes, formatRp,
   invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO,
@@ -37,7 +38,7 @@ function periodStart(period: Period, today: string): string {
 }
 
 export default function DashboardPage() {
-  const { db, user, schedulesError } = useStore();
+  const { db, user, schedulesError, modalSqlMissing } = useStore();
   const [period, setPeriod] = useState<Period>("bulan");
   const isAdmin = user?.role === "admin";
   const today = todayISO();
@@ -82,6 +83,26 @@ export default function DashboardPage() {
     { label: "Jadwal 7 Hari", value: String(upcomingCount), sub: "Besok – 7 hari", href: "/jadwal", icon: CalendarClock },
   ];
   const cards = isAdmin ? adminCards : teknisiCards;
+
+  /* Keuntungan Nyata bulan ini (internal admin), hitungan sama dengan
+     panel Laporan: invoice terbit bulan ini di luar batal, keuntungan
+     item dikurangi diskon, uang masuk = pembayaran diterima bulan ini. */
+  const bulanIni = today.slice(0, 7);
+  const notaBulanIni = db.invoices.filter((inv) => inv.status !== "batal" && inv.issue_date.slice(0, 7) === bulanIni);
+  const notaBulanIniIds = new Set(notaBulanIni.map((inv) => inv.id));
+  const profitBulanIni = summarizeProfit(db.items.filter((i) => notaBulanIniIds.has(i.invoice_id)));
+  const diskonBulanIni = notaBulanIni.reduce((sum, inv) => sum + inv.discount, 0);
+  const uangMasukBulanIni = db.payments
+    .filter((pay) => pay.paid_at.slice(0, 7) === bulanIni)
+    .reduce((sum, pay) => sum + pay.amount, 0);
+  const totalProfitBulanIni = profitBulanIni.profit - diskonBulanIni;
+  const namaBulanIni = formatDateId(today).replace(/^\d+ /, "");
+  const profitCards: Array<[string, string, string, boolean]> = [
+    ["Uang Masuk", formatRp(uangMasukBulanIni), "Pembayaran diterima bulan ini", false],
+    ["Keuntungan Produk", formatRp(profitBulanIni.profitProduk), "Sesudah modal barang", false],
+    ["Keuntungan Jasa", formatRp(profitBulanIni.profitJasa), "Modal jasa kosong = Rp0", false],
+    ["Total Keuntungan Nyata", formatRp(totalProfitBulanIni), diskonBulanIni ? `Sudah dikurangi diskon ${formatRp(diskonBulanIni)}` : "Produk + jasa bulan ini", true],
+  ];
 
   const tindakLanjut = isAdmin
     ? [
@@ -142,6 +163,38 @@ export default function DashboardPage() {
           </Link>
         ))}
       </div>
+
+      {isAdmin && (
+        <Card className="mt-5 overflow-hidden">
+          <CardHeader
+            title={`Keuntungan Nyata — ${namaBulanIni}`}
+            subtitle="Internal admin. Uang masuk bukan keuntungan; keuntungan sesudah dikurangi modal per item invoice."
+            action={<Link href="/laporan" className="flex min-h-[48px] items-center gap-1 text-sm font-bold gtg-accent-text hover:underline">Lihat Laporan <ArrowUpRight className="h-4 w-4" /></Link>}
+          />
+          <CardBody>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {profitCards.map(([label, value, sub, highlight]) => (
+                <div key={label} className={cx("min-w-0 rounded-2xl px-4 py-3", highlight ? "bg-teal-50 ring-1 ring-teal-200 dark:bg-teal-950/40 dark:ring-teal-800" : "bg-slate-50 dark:bg-slate-800/70")}>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{label}</p>
+                  <p className={cx("mt-1 truncate text-lg font-extrabold sm:text-xl", highlight ? (totalProfitBulanIni < 0 ? "text-red-600 dark:text-red-400" : "text-teal-700 dark:text-teal-300") : "text-navy-700 dark:text-slate-50")} title={value}>{value}</p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{sub}</p>
+                </div>
+              ))}
+            </div>
+            {modalSqlMissing ? (
+              <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>SQL modal per item belum dijalankan, jadi modal belum tersimpan dan keuntungan produk belum akurat. Jalankan SQL modal item invoice sekali di Supabase SQL Editor, lalu isi Modal per unit di invoice produk.</span>
+              </p>
+            ) : profitBulanIni.itemModalBelumDiisi > 0 ? (
+              <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{profitBulanIni.itemModalBelumDiisi} item produk bulan ini modalnya belum diisi (nilai jual {formatRp(profitBulanIni.nilaiModalBelumDiisi)}), jadi keuntungan di atas belum termasuk item itu. Buka invoice-nya, Edit, isi Modal per unit.</span>
+              </p>
+            ) : null}
+          </CardBody>
+        </Card>
+      )}
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-3">
         <Card className="overflow-hidden lg:col-span-2">

@@ -122,6 +122,8 @@ interface Store {
   salutationMasterError: string | null;
   rabsError: string | null;
   receiptsError: string | null;
+  /** True bila kolom modal per item invoice belum ada (SQL modal belum dijalankan). */
+  modalSqlMissing: boolean;
   login: (email: string, password: string) => Promise<Result>;
   register: (name: string, email: string, password: string) => Promise<Result>;
   logout: () => Promise<void>;
@@ -473,6 +475,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [salutationMasterError, setSalutationMasterError] = useState<string | null>(null);
   const [rabsError, setRabsError] = useState<string | null>(null);
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
+  const [modalSqlMissing, setModalSqlMissing] = useState(false);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -485,7 +488,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, modalProbe] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("client_salutations").select("*").order("sort_order").order("name"),
@@ -504,6 +507,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("rabs").select("*").order("no", { ascending: false }),
       sb.from("rab_items").select("*").order("created_at"),
       sb.from("receipts").select("*").order("no", { ascending: false }),
+      // Probe kolom modal per item: error kolom = SQL modal belum jalan.
+      sb.from("invoice_items").select("cost_price,item_kind").limit(1),
     ]);
     // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
     // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
@@ -520,6 +525,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRabsError(rabError ? rabTableError(rabError.message) : null);
     // Tanda terima tambahan: tabel belum dibuat tidak merusak aplikasi.
     setReceiptsError(receipts.error ? receiptTableError(receipts.error.message) : null);
+    setModalSqlMissing(Boolean(modalProbe.error && /cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(modalProbe.error.message)));
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
     const settingsObj: Settings = { ...DEFAULT_SETTINGS };
@@ -2475,13 +2481,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, login, register, logout, reload,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, login, register, logout, reload,
     saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
