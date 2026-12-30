@@ -111,7 +111,7 @@ export function invoiceTotal(inv: Invoice, items: InvoiceItem[]): number {
   return Math.max(itemsTotal(items) - (inv.discount || 0), 0);
 }
 export function paidTotal(payments: Payment[]): number {
-  return payments.reduce((s, p) => s + p.amount, 0);
+  return payments.filter((p) => !p.voided_at).reduce((s, p) => s + p.amount, 0);
 }
 export function deriveStatus(inv: Invoice, items: InvoiceItem[], payments: Payment[]): InvoiceStatus {
   if (inv.status === "batal") return "batal";

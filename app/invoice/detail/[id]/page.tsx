@@ -20,7 +20,7 @@ import { telegramWaSentence } from "../../../../lib/telegram-link";
 import { itemKind, itemProfit, summarizeProfit } from "../../../../lib/profit";
 
 export default function NotaDetailPage() {
-  const { db, user, addPayment, deletePayment, setInvoiceStatus, deleteInvoice, setShare } = useStore();
+  const { db, user, addPayment, updatePayment, voidPayment, setInvoiceStatus, deleteInvoice, setShare } = useStore();
   const params = useParams();
   const router = useRouter();
   const id = String(params.id || "");
@@ -34,6 +34,13 @@ export default function NotaDetailPage() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editedNotice, setEditedNotice] = useState(false);
+  const [payNotice, setPayNotice] = useState("");
+  const [editPayId, setEditPayId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState(0);
+  const [editMethod, setEditMethod] = useState("Tunai");
+  const [editPaidAt, setEditPaidAt] = useState(todayISO());
+  const [editNote, setEditNote] = useState("");
+  const [editReason, setEditReason] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -171,15 +178,41 @@ export default function NotaDetailPage() {
           <Card>
             <CardHeader title="Pembayaran" subtitle={`Total ${formatRp(sum.total)} · dibayar ${formatRp(sum.paid)} · sisa ${formatRp(sum.remaining)}`} />
             <CardBody className="space-y-3">
+              {payNotice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">{payNotice}</p>}
               {sum.payments.map((p) => (
-                <div key={p.id} className="flex items-start justify-between gap-3 border-b border-slate-50 dark:border-slate-800/70 pb-2 text-sm last:border-0">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold text-navy-700 dark:text-slate-50">{formatRp(p.amount)}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{formatDateId(p.paid_at)} · {p.method}{p.note ? ` · ${p.note}` : ""}</p>
-                    <PaymentProofCell payment={p} busy={busy} act={act} />
+                <div key={p.id} className={`border-b border-slate-50 dark:border-slate-800/70 pb-2 text-sm last:border-0 ${p.voided_at ? "opacity-60" : ""}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className={`font-bold text-navy-700 dark:text-slate-50 ${p.voided_at ? "line-through" : ""}`}>{formatRp(p.amount)}{p.voided_at ? " · DIBATALKAN" : ""}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{formatDateId(p.paid_at)} · {p.method}{p.note ? ` · ${p.note}` : ""}</p>
+                      {p.correction_reason && <p className="text-xs text-amber-700 dark:text-amber-300">Koreksi admin: {p.correction_reason}</p>}
+                      {p.voided_at && <p className="text-xs font-semibold text-red-600 dark:text-red-400">Dibatalkan admin{p.void_reason ? `: ${p.void_reason}` : ""}. Tidak dihitung uang masuk.</p>}
+                      {!p.voided_at && <PaymentProofCell payment={p} busy={busy} act={act} />}
+                    </div>
+                    {user?.role === "admin" && !p.voided_at && (
+                      <div className="flex shrink-0 gap-1.5">
+                        <button type="button" className="min-h-[40px] rounded-lg border border-slate-200 px-2.5 text-xs font-bold dark:border-slate-700" onClick={() => { setEditPayId(editPayId === p.id ? null : p.id); setEditAmount(p.amount); setEditMethod(PAYMENT_METHODS.includes(p.method) ? p.method : "Lainnya"); setEditPaidAt(p.paid_at.slice(0, 10)); setEditNote(p.note || ""); setEditReason(""); }}>Koreksi</button>
+                        <button type="button" className="min-h-[40px] rounded-lg border border-red-200 px-2.5 text-xs font-bold text-red-600 dark:border-red-900 dark:text-red-400" onClick={() => { const r = prompt("Alasan membatalkan pembayaran ini (wajib, tercatat audit):"); if (r && r.trim()) void act(async () => { const res = await voidPayment(p.id, r); if (res.ok) setPayNotice("Pembayaran dibatalkan. Sisa dan status invoice diperbarui, uang masuk laporan tidak lagi menghitungnya."); return res; }); }}>Batalkan</button>
+                      </div>
+                    )}
                   </div>
-                  <button type="button" aria-label="Hapus pembayaran" onClick={() => { if (confirm("Hapus catatan pembayaran ini? Bukti terlampir ikut terhapus.")) void act(() => deletePayment(p.id)); }}
-                    className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg border border-red-200 dark:border-red-900 px-2 py-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-3.5 w-3.5" /></button>
+                  {editPayId === p.id && (
+                    <div className="mt-2 space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Field label="Jumlah (Rp)"><input inputMode="numeric" value={editAmount || ""} onChange={(e) => setEditAmount(parseNum(e.target.value))} className={inputCls} /></Field>
+                        <Field label="Tanggal"><input type="date" value={editPaidAt} onChange={(e) => setEditPaidAt(e.target.value)} className={inputCls} /></Field>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Field label="Metode"><select value={editMethod} onChange={(e) => setEditMethod(e.target.value)} className={inputCls}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
+                        <Field label="Catatan"><input value={editNote} onChange={(e) => setEditNote(e.target.value)} className={inputCls} /></Field>
+                      </div>
+                      <Field label="Alasan koreksi (wajib)"><input value={editReason} onChange={(e) => setEditReason(e.target.value)} className={inputCls} placeholder="cth. salah ketik jumlah" /></Field>
+                      <div className="flex gap-2">
+                        <Btn variant="navy" disabled={busy} className="flex-1" onClick={() => void act(async () => { const res = await updatePayment(p.id, { amount: editAmount, method: editMethod, paid_at: editPaidAt, note: editNote }, editReason); if (res.ok) { setEditPayId(null); setPayNotice("Koreksi pembayaran tersimpan. Sisa, status, dan uang masuk diperbarui."); } return res; })}>Simpan Koreksi</Btn>
+                        <Btn variant="outline" disabled={busy} onClick={() => setEditPayId(null)}>Tutup</Btn>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
               {sum.payments.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500">Belum ada pembayaran.</p>}
@@ -201,7 +234,7 @@ export default function NotaDetailPage() {
                   <ProofFilePicker file={proofFile} setFile={setProofFile} disabled={busy} />
                   <div className="flex gap-2">
                     <Btn variant="navy" disabled={busy} className="flex-1"
-                      onClick={() => void act(async () => { const r = await addPayment(inv.id, amount, method, paidAt, note, proofFile); if (r.ok) { setAmount(0); setNote(""); setProofFile(null); } return r; })}>
+                      onClick={() => void act(async () => { const r = await addPayment(inv.id, amount, method, paidAt, note, proofFile); if (r.ok) { setAmount(0); setNote(""); setProofFile(null); setPayNotice("Pembayaran tercatat. Sisa dan status invoice diperbarui."); } return r; })}>
                       Catat Pembayaran
                     </Btn>
                     <Btn variant="outline" disabled={busy} onClick={() => setAmount(sum.remaining)} className="whitespace-nowrap px-2.5">Lunasi {formatRp(sum.remaining)}</Btn>

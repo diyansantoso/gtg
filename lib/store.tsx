@@ -189,7 +189,11 @@ interface Store {
   setPaymentProof: (paymentId: string, file: File | null) => Promise<Result>;
   /** URL sementara untuk membuka bukti (signed URL; demo: data URL). */
   getPaymentProofUrl: (payment: Payment) => Promise<Result & { url?: string }>;
-  deletePayment: (paymentId: string) => Promise<Result>;
+  /** Koreksi pembayaran (admin, alasan wajib, tercatat audit). */
+  updatePayment: (paymentId: string, input: { amount: number; method: string; paid_at: string; note: string }, reason: string) => Promise<Result>;
+  /** Batalkan pembayaran (admin, alasan wajib). Baris tetap ada untuk
+   * audit, tidak dihitung uang masuk/sisa/status. */
+  voidPayment: (paymentId: string, reason: string) => Promise<Result>;
   setInvoiceStatus: (invoiceId: string, status: "batal" | "belum_lunas") => Promise<Result>;
   deleteInvoice: (invoiceId: string) => Promise<Result>;
   setShare: (invoiceId: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
@@ -1764,6 +1768,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("invoice", invoiceId); if (own) return own;
     if (amount <= 0) return { ok: false, error: "Jumlah pembayaran harus lebih dari 0." };
+    {
+      const d0 = dbRef.current;
+      const inv0 = d0.invoices.find((i) => i.id === invoiceId);
+      if (!inv0) return { ok: false, error: "Invoice tidak ditemukan." };
+      if (inv0.status === "batal") return { ok: false, error: "Invoice batal tidak bisa menerima pembayaran." };
+      const total0 = invoiceTotal(inv0, d0.items.filter((i) => i.invoice_id === invoiceId));
+      const sisa0 = Math.max(total0 - paidTotal(d0.payments.filter((x) => x.invoice_id === invoiceId)), 0);
+      if (amount > sisa0) return { ok: false, error: `Jumlah melebihi sisa pembayaran. Sisa saat ini Rp${sisa0.toLocaleString("id-ID")}.` };
+    }
     let preparedProof: File | null = null;
     if (proofFile) {
       const fileError = paymentProofFileError(proofFile, isDemo);
@@ -1872,27 +1885,68 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true, url: data.signedUrl };
   };
 
-  const deletePayment: Store["deletePayment"] = async (paymentId) => {
+  const paymentSqlError = (msg: string) =>
+    /voided_at|void_reason|voided_by|corrected_at|correction_reason|corrected_by|schema cache|column/i.test(msg)
+      ? "Kolom audit pembayaran belum ada. Jalankan SQL pembayaran-nyata sekali di Supabase SQL Editor, lalu coba lagi."
+      : null;
+
+  const updatePayment: Store["updatePayment"] = async (paymentId, input, reason) => {
     const blocked = guardWrite(); if (blocked) return blocked;
-    const payment = dbRef.current.payments.find((p) => p.id === paymentId);
+    if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa mengoreksi pembayaran." };
+    if (!reason.trim()) return { ok: false, error: "Alasan koreksi wajib diisi." };
+    if (input.amount <= 0) return { ok: false, error: "Jumlah pembayaran harus lebih dari 0." };
+    const payment = dbRef.current.payments.find((x) => x.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
-    const own = guardDocument("invoice", payment.invoice_id); if (own) return own;
+    if (payment.voided_at) return { ok: false, error: "Pembayaran yang sudah dibatalkan tidak bisa dikoreksi." };
+    const d0 = dbRef.current;
+    const inv0 = d0.invoices.find((i) => i.id === payment.invoice_id);
+    if (inv0) {
+      const total0 = invoiceTotal(inv0, d0.items.filter((i) => i.invoice_id === inv0.id));
+      const lain = paidTotal(d0.payments.filter((x) => x.invoice_id === inv0.id && x.id !== paymentId));
+      if (input.amount > Math.max(total0 - lain, 0)) return { ok: false, error: "Jumlah koreksi melebihi total invoice dikurangi pembayaran lain." };
+    }
+    const patch = { amount: input.amount, method: input.method, paid_at: input.paid_at, note: input.note || null,
+      corrected_at: new Date().toISOString(), correction_reason: reason.trim(), corrected_by: user?.id || null };
     if (isDemo) {
       const d = dbRef.current;
-      const payments = d.payments.filter((p) => p.id !== paymentId);
-      const invoices = payment ? d.invoices.map((inv) => inv.id === payment.invoice_id
-        ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((p) => p.invoice_id === inv.id)) } : inv) : d.invoices;
+      const payments = d.payments.map((x) => (x.id === paymentId ? { ...x, ...patch } : x));
+      const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
+        ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) } : inv);
       persistDemo({ ...d, payments, invoices });
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    const { error } = await sb.from("payments").delete().eq("id", paymentId);
-    if (error) return { ok: false, error: error.message };
-    await removeProofFile(payment?.proof_path);
+    const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
+    if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
     const fresh = await loadSupabase();
-    if (fresh && payment) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
-    if (payment) notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
+    if (fresh) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    return { ok: true };
+  };
+
+  const voidPayment: Store["voidPayment"] = async (paymentId, reason) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa membatalkan pembayaran." };
+    if (!reason.trim()) return { ok: false, error: "Alasan pembatalan wajib diisi." };
+    const payment = dbRef.current.payments.find((x) => x.id === paymentId);
+    if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    if (payment.voided_at) return { ok: false, error: "Pembayaran ini sudah dibatalkan." };
+    const patch = { voided_at: new Date().toISOString(), void_reason: reason.trim(), voided_by: user?.id || null };
+    if (isDemo) {
+      const d = dbRef.current;
+      const payments = d.payments.map((x) => (x.id === paymentId ? { ...x, ...patch } : x));
+      const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
+        ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) } : inv);
+      persistDemo({ ...d, payments, invoices });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
+    if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
+    const fresh = await loadSupabase();
+    if (fresh) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
     return { ok: true };
   };
 
@@ -2540,7 +2594,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,

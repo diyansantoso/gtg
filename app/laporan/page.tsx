@@ -156,6 +156,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
 
   const hitung = (rStart: string, rEnd: string) => {
     const bayar = db.payments.filter((p) => {
+      if (p.voided_at) return false;
       const d = p.paid_at.slice(0, 10);
       return d >= rStart && d <= rEnd;
     });
@@ -182,7 +183,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
   const rincian = useMemo(() => {
     const invById = new Map(db.invoices.map((i) => [i.id, i]));
     return db.payments
-      .filter((p) => { const d = p.paid_at.slice(0, 10); return d >= start && d <= end; })
+      .filter((p) => { const d = p.paid_at.slice(0, 10); return !p.voided_at && d >= start && d <= end; })
       .sort((a, b) =>
         b.paid_at.slice(0, 10).localeCompare(a.paid_at.slice(0, 10)) ||
         String(b.created_at || "").localeCompare(String(a.created_at || "")))
@@ -412,7 +413,7 @@ function KeuntunganPanel({ db, notaValid, itemsByInvoice, today }: {
     const pf = summarizeProfit(items);
     const diskon = nota.reduce((s, n) => s + n.inv.discount, 0);
     const uangMasuk = db.payments
-      .filter((p) => p.paid_at.slice(0, 7) === ym)
+      .filter((p) => !p.voided_at && p.paid_at.slice(0, 7) === ym)
       .reduce((s, p) => s + p.amount, 0);
     return {
       nota: nota.length,
@@ -632,7 +633,7 @@ export default function LaporanPage() {
 
   const isiBucket = (r: { start: string; end: string }) => ({
     pendapatan: db.payments
-      .filter((p) => { const d = p.paid_at.slice(0, 10); return d >= r.start && d <= r.end; })
+      .filter((p) => { const d = p.paid_at.slice(0, 10); return !p.voided_at && d >= r.start && d <= r.end; })
       .reduce((s, p) => s + p.amount, 0),
     nilaiNota: notaValid
       .filter((n) => n.tanggal >= r.start && n.tanggal <= r.end)

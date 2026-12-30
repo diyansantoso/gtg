@@ -120,6 +120,12 @@ export interface Payment {
   proof_path?: string | null;
   /** Nama berkas bukti asli saat diunggah. */
   proof_name?: string | null;
+  /** Pembayaran dibatalkan admin (void): baris tetap ada untuk audit,
+   * tidak dihitung sebagai uang masuk/sisa/status. undefined = sebelum
+   * SQL pembayaran-nyata dijalankan. */
+  voided_at?: string | null; void_reason?: string | null; voided_by?: string | null;
+  /** Koreksi terakhir admin beserta alasannya (audit). */
+  corrected_at?: string | null; correction_reason?: string | null; corrected_by?: string | null;
   created_by: string | null; created_at: string;
 }
 export interface Service { id: string; created_by?: string | null; name: string; price: number; description: string | null; warranty?: string | null; category: string; unit: string; is_active: boolean; sort_order: number; }
@@ -245,7 +251,7 @@ export function invoiceTemplateFromSettings(settings: Settings): InvoiceTemplate
 }
 
 export const JOB_TYPES = ["Instal Ulang", "Servis Laptop/PC", "Servis Printer", "CCTV", "Jaringan", "Home Service", "Lainnya"];
-export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Tempo"];
+export const PAYMENT_METHODS = ["Tunai", "Transfer", "QRIS", "Lainnya"];
 /** Daftar bawaan lama: dipakai sebelum SQL master kategori/satuan dijalankan. */
 export const PRODUCT_CATEGORIES = ["Sparepart", "Aksesori", "Laptop", "Printer", "CCTV", "Jaringan", "Tinta & Toner", "Lainnya"];
 /** Seed master kategori produk (SQL produk-kategori-satuan.sql). */

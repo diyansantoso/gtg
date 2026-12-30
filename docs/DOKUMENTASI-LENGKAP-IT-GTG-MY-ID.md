@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **22 Desember 2026** (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **30 Desember 2026** (Bab 27: fitur 29–30 Desember 2026) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -2056,3 +2056,130 @@ Berhenti dan tunggu persetujuan Diyan sebelum push/deploy.
 
 *Dokumen ini hidup: setiap fitur selesai dan terverifikasi, perbarui
 bab terkait + Bab 24 pada perubahan yang sama.*
+
+
+## 27. Pembaruan 29–30 Desember 2026
+
+Setiap fitur di bab ini dicatat atas penegasan Diyan 30 Desember 2026:
+setiap yang dilakukan dicatat dalam dokumentasi. Status verifikasi
+ditulis apa adanya; "live" berarti push + bundle live terverifikasi
+pada hari itu, uji manual Diyan yang belum dinyatakan ditulis belum
+terkonfirmasi.
+
+### 27.1 Tanpa Sapaan pelanggan (29 Desember 2026)
+
+- Pilihan **Tanpa Sapaan** di master sapaan/pelanggan untuk pelanggan
+  unit/perusahaan, contoh nama `Unit 5 Subdit 3 Ditreskrimum`,
+  perusahaan/tempat `Polda Bali`. Invoice/RAB/tanda terima/WhatsApp/
+  email tampil nama saja tanpa Bapak/Ibu dan tanpa spasi ganda.
+  Header invoice tetap **Ditagihkan Kepada**, RAB **Kepada Yth.**
+- SQL: `supabase/pelanggan-tanpa-sapaan.sql`, idempoten, berdiri
+  sendiri. Status SQL dijalankan Diyan belum dinyatakan eksplisit.
+- Cara pakai: Pelanggan → tambah/edit → Sapaan pilih Tanpa Sapaan.
+
+### 27.2 Tambah produk/jasa dari Invoice/RAB (29 Desember 2026)
+
+- Tombol **Tambah Produk Baru** dan **Tambah Jasa Baru** di form
+  buat/edit Invoice dan RAB. Form kecil nama/kategori/satuan/harga
+  (produk: stok awal bila lacak stok), simpan ke katalog dan langsung
+  masuk item dokumen, item lama tidak hilang, notice berhasil/gagal
+  di samping tombol. Tanpa SQL baru. Live, commit `7890d37`.
+
+### 27.3 Tampilan HP Produk & Jasa (29 Desember 2026)
+
+- Tombol Tambah Produk terpotong di HP diperbaiki: tampilan HP dan
+  desktop dibedakan. HP dua kolom penuh + Kelola Kategori & Satuan
+  satu baris; desktop tetap sebaris. Perbaikan di komponen judul
+  bersama, halaman Pelanggan/detail ikut aman. Live, commit `3fbd385`.
+  Cek visual HP Diyan sesudah refresh belum dinyatakan.
+
+### 27.4 Kotak Info Pembayaran invoice (29 Desember 2026)
+
+- Kotak **Info Pembayaran** kecil tepat di bawah terbilang, sejajar
+  Subtotal/Total, nomor rekening tebal dari Pengaturan. Tanpa tombol
+  salin terlihat (dokumen bersih untuk print); nomor rekening bisa
+  diketuk untuk menyalin di layar, notice tidak ikut tercetak.
+- Ketentuan pembayaran no.2 (transfer/konfirmasi) dihapus atas
+  pilihan Diyan; ketentuan tinggal pembayaran sesudah selesai dan
+  garansi. Duplikat "Terima kasih atas kepercayaan Anda" dihapus,
+  tampil sekali di penutup. Live, commit `6075e08` dan `20e2e43`.
+  Refresh/Print Diyan belum dinyatakan.
+
+### 27.5 Favicon it.gtg.my.id (29 Desember 2026)
+
+- Favicon lama bertahan karena `/icon.svg` tanpa versi dan
+  `/favicon.ico` 404. Diganti logo G GTG nama file berversi
+  `favicon-gtg-20261229.svg`, ikon Apple/PWA 180×180, manifest
+  diperbarui. Live, commit `9d1a13b`. Logo/favicon 2027 (survive,
+  Jalur Naik + relasi) masih pilihan Diyan; varian A–D ditolak
+  "Jelek semua", belum ada yang diterapkan.
+
+### 27.6 Modal per item & Keuntungan Nyata (30 Desember 2026)
+
+- Diyan tidak stok real, beli dulu tiap penjualan, modal bisa beda
+  tiap transaksi. **Modal per unit** diisi per item invoice produk
+  saat buat/edit; keuntungan item = (harga jual − modal) × qty.
+  Jasa modal opsional kosong = Rp0. Modal internal admin, tidak
+  tampil ke pelanggan/Print/WhatsApp/email.
+- Detail invoice: kartu Keuntungan Nyata (Internal Admin). Menu
+  Laporan: panel Keuntungan Nyata per Bulan (uang masuk dibedakan
+  dari keuntungan, produk/jasa terpisah, modal tercatat, peringatan
+  modal kosong, tabel 12 bulan). Beranda: kartu Keuntungan Nyata
+  bulan ini khusus admin.
+- SQL: `supabase/modal-item-invoice.sql` idempoten. Sebelum SQL,
+  invoice tanpa modal tetap bisa disimpan; simpan dengan modal
+  ditolak dengan pesan menjalankan SQL agar modal tidak hilang.
+  Diyan menyatakan modal Desember sudah diisi 30 Desember 2026;
+  screenshot panel untuk verifikasi angka belum dikirim.
+- Build Vercel sempat gagal commit `47b620a` karena import komponen
+  PIN-copy lokal yang belum disetujui deploy; diperbaiki commit
+  `edb6eac`, PIN-copy tidak ikut ter-deploy. Beranda live commit
+  `f66cc25`.
+
+### 27.7 Persediaan (30 Desember 2026)
+
+- Menu Inventaris → **Persediaan**, khusus admin, dibangun siap
+  pakai walau Diyan belum stok real: daftar stok/minimum/modal
+  terakhir, filter Ada/Menipis/Habis/Belum dilacak, peringatan,
+  nilai stok, **Sesuaikan Stok** masuk/keluar manual alasan wajib,
+  riwayat pergerakan termasuk keluar/kembali otomatis invoice
+  produk terlacak. Invoice tidak dipaksa memakai stok.
+- SQL: `supabase/persediaan-stok.sql` idempoten. Diyan berkata
+  "ok sip sudah" sesudah SQL diserahkan; hasil penyesuaian stok
+  pertama belum dinyatakan. Live, commit `1587f16`.
+
+### 27.8 Traffic detail lama (29 Desember 2026, ringkas)
+
+- Detail per pengunjung tanpa IP disimpan sepanjang masa; IP khusus
+  admin dikosongkan sesudah 90 hari. Kartu Penyimpanan detail &
+  peringatan penuh/melonjak, Detail Pengunjung Lama, Cek Hari
+  Tertentu, grafik berlabel Bahasa Indonesia dengan penjelasan.
+  SQL detail lama diserahkan; status dijalankan belum dinyatakan.
+
+### 27.9 Pembayaran nyata Tahap 3 (30 Desember 2026)
+
+- Pencatatan pembayaran per invoice di detail invoice: pembayaran
+  sebagian (DP) dan lunas, jumlah, tanggal, metode
+  Tunai/Transfer/QRIS/Lainnya, catatan, bukti pembayaran privat,
+  riwayat pembayaran, sisa otomatis, status invoice mengikuti
+  (Belum Lunas → DP → Lunas; Batal tetap). Jumlah melebihi sisa
+  ditolak dengan pesan sisa saat ini. Notice berhasil di kartu
+  Pembayaran.
+- **Koreksi** pembayaran khusus admin: ubah jumlah/metode/tanggal/
+  catatan, alasan wajib, tercatat `corrected_at/correction_reason/
+  corrected_by`. **Batalkan** pembayaran khusus admin: alasan wajib,
+  baris tetap ada untuk audit (`voided_at/void_reason/voided_by`),
+  tampil coret DIBATALKAN, tidak dihitung uang masuk Beranda/Laporan,
+  sisa/status dihitung ulang. Hapus permanen pembayaran tidak ada
+  lagi dari UI.
+- Uang masuk Beranda dan Laporan memakai pembayaran nyata yang tidak
+  dibatalkan. WhatsApp invoice tetap tanpa status pembayaran.
+- SQL: `supabase/pembayaran-nyata.sql` idempoten, menambah kolom
+  audit + indeks, tidak menghapus data. Sebelum SQL, catat
+  pembayaran biasa tetap jalan; koreksi/batalkan memberi pesan
+  menjalankan SQL. Rollback: kolom boleh dibiarkan, aplikasi lama
+  mengabaikannya. Backup terenkripsi mingguan tetap; pastikan
+  backup terakhir sebelum perubahan database besar.
+- Cara pakai: Invoice → detail → kartu Pembayaran → isi jumlah/
+  tanggal/metode/catatan → Catat Pembayaran, atau Lunasi. Admin:
+  Koreksi/Batalkan di baris pembayaran, isi alasan.

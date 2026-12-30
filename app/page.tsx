@@ -51,7 +51,7 @@ export default function DashboardPage() {
     .filter(({ inv, sum }) => sum.status !== "batal" && inv.issue_date >= start && inv.issue_date <= today)
     .reduce((s, x) => s + x.sum.total, 0);
   const pembayaranMasuk = db.payments
-    .filter((p) => p.paid_at >= start && p.paid_at <= today)
+    .filter((p) => !p.voided_at && p.paid_at >= start && p.paid_at <= today)
     .reduce((s, p) => s + p.amount, 0);
   const unpaid = invoiceRows.filter(({ sum }) => sum.status === "belum_lunas" || sum.status === "dp");
   const piutang = unpaid.reduce((s, x) => s + x.sum.remaining, 0);
@@ -93,7 +93,7 @@ export default function DashboardPage() {
   const profitBulanIni = summarizeProfit(db.items.filter((i) => notaBulanIniIds.has(i.invoice_id)));
   const diskonBulanIni = notaBulanIni.reduce((sum, inv) => sum + inv.discount, 0);
   const uangMasukBulanIni = db.payments
-    .filter((pay) => pay.paid_at.slice(0, 7) === bulanIni)
+    .filter((pay) => !pay.voided_at && pay.paid_at.slice(0, 7) === bulanIni)
     .reduce((sum, pay) => sum + pay.amount, 0);
   const totalProfitBulanIni = profitBulanIni.profit - diskonBulanIni;
   const namaBulanIni = formatDateId(today).replace(/^\d+ /, "");
@@ -119,7 +119,7 @@ export default function DashboardPage() {
 
   const aktivitas = [
     ...db.invoices.map((i) => ({ at: i.created_at, label: "Invoice diterbitkan", sub: `${invoiceNoLabel(i.no)} · ${clientName(i.client_id)}`, href: `/invoice/detail/${i.id}` })),
-    ...db.payments.map((p) => ({ at: p.created_at, label: "Pembayaran masuk", sub: formatRp(p.amount), href: `/invoice/detail/${p.invoice_id}` })),
+    ...db.payments.filter((p) => !p.voided_at).map((p) => ({ at: p.created_at, label: "Pembayaran masuk", sub: formatRp(p.amount), href: `/invoice/detail/${p.invoice_id}` })),
     ...db.rabs.map((r) => ({ at: r.created_at, label: "RAB dibuat", sub: `${rabNoLabel(r.no)} · ${r.title}`, href: `/rab/detail/${r.id}` })),
     ...db.receipts.map((r) => ({ at: r.created_at, label: "Tanda terima dibuat", sub: `${receiptNoLabel(r.no)} · ${r.item_name}`, href: `/tanda-terima/detail/${r.id}` })),
     ...db.work.map((w) => ({ at: w.created_at, label: "Pekerjaan dicatat", sub: `${w.job_type} · ${clientName(w.client_id)}`, href: "/pekerjaan" })),
