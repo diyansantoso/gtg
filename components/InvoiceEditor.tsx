@@ -22,6 +22,9 @@ export interface InvoiceDraftItem {
   /** Satuan item: mengikuti katalog Produk/Jasa, bisa diubah manual. */
   unit: string;
   unit_price: number;
+  /** Modal per unit transaksi ini (internal admin). null = belum diisi. */
+  cost_price: number | null;
+  item_kind: "produk" | "jasa";
 }
 
 export interface InvoiceEditorValues {
@@ -49,7 +52,7 @@ export interface InvoiceEditorInitial {
 /** Item invoice dari katalog jasa: nama + deskripsi (detail kecil di invoice) + harga. */
 export function serviceDraft(s: Service): InvoiceDraftItem {
   const split = splitWarranty(s.description, s.warranty);
-  return { product_id: null, description: s.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (s.unit || "").trim() || "paket", unit_price: s.price };
+  return { product_id: null, description: s.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (s.unit || "").trim() || "paket", unit_price: s.price, cost_price: null, item_kind: "jasa" };
 }
 
 export function InvoiceEditor({
@@ -73,7 +76,8 @@ export function InvoiceEditor({
   previewNote?: string;
   onSubmit: (values: InvoiceEditorValues) => Promise<{ ok: boolean; error?: string }>;
 }) {
-  const { db } = useStore();
+  const { db, user } = useStore();
+  const isAdmin = user?.role === "admin";
   const [clientId, setClientId] = useState(initial.clientId);
   const [issueDate, setIssueDate] = useState(initial.issueDate);
   const [dueDate, setDueDate] = useState(initial.dueDate);
@@ -96,6 +100,9 @@ export function InvoiceEditor({
   }, [prefill]);
 
   const itemsTotal = items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0);
+  const profitKnown = items.filter((i) => i.cost_price != null || i.item_kind === "jasa");
+  const profitTotal = profitKnown.reduce((s, i) => s + Math.round((i.unit_price - (i.cost_price ?? 0)) * i.qty), 0) - discount;
+  const modalBelumDiisi = items.filter((i) => i.item_kind === "produk" && i.cost_price == null).length;
   const total = Math.max(itemsTotal - discount, 0);
   const client = db.clients.find((c) => c.id === clientId);
   // Pilihan satuan item: gabungan master satuan Produk + Jasa yang
@@ -119,7 +126,7 @@ export function InvoiceEditor({
 
   function addProductObject(p: Product) {
     const split = splitWarranty(p.description, p.warranty);
-    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (p.unit || "").trim() || "unit", unit_price: p.sell_price }]);
+    setItems((prev) => [...prev, { product_id: p.id, description: p.name, detail: split.detail, warranty: split.warranty, qty: 1, unit: (p.unit || "").trim() || "unit", unit_price: p.sell_price, cost_price: p.cost_price ?? null, item_kind: "produk" }]);
   }
   function addProduct(productId: string) {
     const p = db.products.find((x) => x.id === productId);
@@ -249,6 +256,30 @@ export function InvoiceEditor({
                     <p className="mt-1 flex min-h-12 items-center truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50" title={formatRp(Math.round(item.qty * item.unit_price))}>{formatRp(Math.round(item.qty * item.unit_price))}</p>
                   </div>
                 </div>
+                {isAdmin && (
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl border border-dashed border-teal-300/70 bg-teal-50/60 px-3 py-2.5 dark:border-teal-800 dark:bg-teal-950/30 sm:grid-cols-3">
+                    <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Jenis item
+                      <select value={item.item_kind} aria-label="Jenis item"
+                        onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, item_kind: e.target.value as "produk" | "jasa" } : x))}
+                        className={`${inputCls} mt-1`}>
+                        <option value="produk">Produk</option>
+                        <option value="jasa">Jasa</option>
+                      </select>
+                    </label>
+                    <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Modal per {item.unit || "unit"} (Rp) · internal
+                      <input inputMode="numeric" value={item.cost_price ?? ""} placeholder={item.item_kind === "jasa" ? "0 (opsional)" : "Harga beli transaksi ini"}
+                        aria-label="Modal per unit (internal)"
+                        onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, cost_price: e.target.value === "" ? null : parseNum(e.target.value) } : x))}
+                        className={`${inputCls} mt-1`} />
+                    </label>
+                    <div className="col-span-2 min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400 sm:col-span-1">Keuntungan item
+                      <p className="mt-1 flex min-h-12 items-center rounded-xl bg-white/70 px-3 py-2.5 text-sm font-extrabold text-teal-700 dark:bg-slate-900/60 dark:text-teal-300">
+                        {item.cost_price == null && item.item_kind === "produk" ? "Modal belum diisi" : formatRp(Math.round((item.unit_price - (item.cost_price ?? 0)) * item.qty))}
+                      </p>
+                    </div>
+                    <p className="col-span-2 text-[11px] font-medium text-slate-400 dark:text-slate-500 sm:col-span-3">Modal hanya untuk admin, tidak tampil di invoice pelanggan, Print, WhatsApp, atau email. Isi harga beli aktual transaksi ini.</p>
+                  </div>
+                )}
               </div>
             ))}
             <datalist id="invoice-warranty">
@@ -256,7 +287,7 @@ export function InvoiceEditor({
               <option value="Garansi distributor 1 tahun" />
               <option value="Garansi toko 30 hari" />
             </datalist>
-            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, warranty: null, qty: 1, unit: "unit", unit_price: 0 }])}>
+            <Btn variant="outline" onClick={() => setItems([...items, { product_id: null, description: "", detail: null, warranty: null, qty: 1, unit: "unit", unit_price: 0, cost_price: null, item_kind: "produk" }])}>
               <Plus className="h-4 w-4" /> Item Manual
             </Btn>
 
@@ -277,6 +308,12 @@ export function InvoiceEditor({
               <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Subtotal</span><b>{formatRp(itemsTotal)}</b></p>
               {discount > 0 && <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Diskon</span><b>-{formatRp(discount)}</b></p>}
               <p className="flex justify-between gap-3 text-base font-extrabold text-navy-700 dark:text-slate-50"><span>Total</span><span className="whitespace-nowrap">{formatRp(total)}</span></p>
+              {isAdmin && (
+                <p className="flex justify-between gap-3 border-t border-dashed border-teal-300/70 pt-1.5 text-teal-700 dark:text-teal-300">
+                  <span>Keuntungan nyata (internal){modalBelumDiisi ? ` · ${modalBelumDiisi} item modal belum diisi` : ""}</span>
+                  <b className="whitespace-nowrap">{formatRp(profitTotal)}</b>
+                </p>
+              )}
               {isEdit ? (
                 <>
                   <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Sudah dibayar</span><b>{formatRp(paidAmount)}</b></p>

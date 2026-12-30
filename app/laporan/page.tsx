@@ -17,6 +17,7 @@ import {
 } from "../../lib/utils";
 import type { Invoice, InvoiceItem } from "../../lib/types";
 import type { DB } from "../../lib/demo";
+import { itemKind, itemProfit, summarizeProfit } from "../../lib/profit";
 
 type Periode = "harian" | "mingguan" | "bulanan" | "tahunan";
 type Metrik = "pendapatan" | "invoice" | "pekerjaan";
@@ -395,8 +396,166 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
   );
 }
 
+/* ================= Panel Keuntungan Nyata (internal admin) ================= */
+
+function KeuntunganPanel({ db, notaValid, itemsByInvoice, today }: {
+  db: DB;
+  notaValid: Array<{ inv: Invoice; total: number; tanggal: string }>;
+  itemsByInvoice: Map<string, InvoiceItem[]>;
+  today: string;
+}) {
+  const [bulan, setBulan] = useState(today.slice(0, 7));
+
+  const hitungBulan = (ym: string) => {
+    const nota = notaValid.filter((n) => n.tanggal.slice(0, 7) === ym);
+    const items = nota.flatMap((n) => itemsByInvoice.get(n.inv.id) || []);
+    const pf = summarizeProfit(items);
+    const diskon = nota.reduce((s, n) => s + n.inv.discount, 0);
+    const uangMasuk = db.payments
+      .filter((p) => p.paid_at.slice(0, 7) === ym)
+      .reduce((s, p) => s + p.amount, 0);
+    return {
+      nota: nota.length,
+      nilaiInvoice: nota.reduce((s, n) => s + n.total, 0),
+      uangMasuk,
+      modal: pf.modal,
+      profitProduk: pf.profitProduk,
+      profitJasa: pf.profitJasa,
+      diskon,
+      profit: pf.profit - diskon,
+      belumDiisi: pf.itemModalBelumDiisi,
+      nilaiBelumDiisi: pf.nilaiModalBelumDiisi,
+      items,
+    };
+  };
+
+  const hasil = useMemo(() => hitungBulan(bulan),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bulan, notaValid, itemsByInvoice, db.payments]);
+
+  const perNama = (kind: "produk" | "jasa") => {
+    const m = new Map<string, { profit: number; qty: number; nilai: number }>();
+    hasil.items.forEach((i) => {
+      if (itemKind(i) !== kind) return;
+      const p = itemProfit(i);
+      if (p == null) return;
+      const key = i.description.trim() || "(tanpa nama)";
+      const cur = m.get(key) || { profit: 0, qty: 0, nilai: 0 };
+      m.set(key, { profit: cur.profit + p, qty: cur.qty + i.qty, nilai: cur.nilai + Math.round(i.qty * i.unit_price) });
+    });
+    return Array.from(m.entries())
+      .map(([name, v]) => ({ name, value: Math.max(v.profit, 0), display: formatRp(v.profit), sub: `×${v.qty} · jual ${formatRp(v.nilai)}` }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 5);
+  };
+  const topProduk = useMemo(() => perNama("produk"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasil.items]);
+  const topJasa = useMemo(() => perNama("jasa"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasil.items]);
+
+  const duaBelasBulan = useMemo(() => {
+    const now = new Date(today + "T00:00:00");
+    return Array.from({ length: 12 }, (_, k) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (11 - k), 1);
+      const ym = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+      const h = hitungBulan(ym);
+      return { ym, label: `${BULAN_SINGKAT[d.getMonth()]} ${d.getFullYear()}`, ...h };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, notaValid, itemsByInvoice, db.payments]);
+
+  const kartu: Array<[string, string, string]> = [
+    ["Uang Masuk", formatRp(hasil.uangMasuk), "Pembayaran diterima bulan ini"],
+    ["Nilai Invoice", formatRp(hasil.nilaiInvoice), `${hasil.nota} invoice terbit`],
+    ["Modal Tercatat", formatRp(hasil.modal), "Harga beli item yang modalnya diisi"],
+    ["Keuntungan Nyata", formatRp(hasil.profit), `Produk ${formatRp(hasil.profitProduk)} · Jasa ${formatRp(hasil.profitJasa)}${hasil.diskon ? ` · diskon -${formatRp(hasil.diskon)}` : ""}`],
+  ];
+
+  return (
+    <GlassCard className="mb-5 p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Keuntungan Nyata per Bulan (Internal Admin)</h2>
+          <p className="max-w-2xl text-sm text-slate-500 dark:text-slate-400">
+            Keuntungan = (harga jual − modal per item transaksi) × qty. Uang masuk bukan keuntungan:
+            uang masuk adalah pembayaran diterima, keuntungan nyata sesudah dikurangi modal barang.
+            Berdasarkan tanggal invoice terbit, di luar invoice batal.
+          </p>
+        </div>
+        <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Bulan
+          <input type="month" value={bulan} max={today.slice(0, 7)} onChange={(e) => e.target.value && setBulan(e.target.value)}
+            className={`${inputCls} mt-1`} aria-label="Bulan laporan keuntungan" />
+        </label>
+      </div>
+
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kartu.map(([label, value, sub]) => (
+          <div key={label} className={`rounded-2xl px-4 py-3 ${label === "Keuntungan Nyata" ? "bg-teal-50 ring-1 ring-teal-200 dark:bg-teal-950/40 dark:ring-teal-800" : "bg-slate-50 dark:bg-slate-800/70"}`}>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{label}</p>
+            <p className={`mt-1 truncate text-lg font-extrabold sm:text-xl ${label === "Keuntungan Nyata" ? "text-teal-700 dark:text-teal-300" : "text-navy-700 dark:text-slate-50"}`} title={value}>{value}</p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{sub}</p>
+          </div>
+        ))}
+      </div>
+
+      {hasil.belumDiisi > 0 && (
+        <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
+          {hasil.belumDiisi} item produk bulan ini modalnya belum diisi (nilai jual {formatRp(hasil.nilaiBelumDiisi)}),
+          jadi keuntungan produk di atas belum termasuk item itu. Buka invoice-nya, Edit, isi Modal per unit.
+        </p>
+      )}
+
+      <div className="mb-5 grid gap-5 md:grid-cols-2">
+        <div>
+          <h3 className="mb-1 text-sm font-extrabold text-navy-700 dark:text-slate-50">Keuntungan Produk Terbesar</h3>
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">Per nama produk, bulan terpilih.</p>
+          <RankBars items={topProduk} emptyText="Belum ada produk dengan modal terisi bulan ini." />
+        </div>
+        <div>
+          <h3 className="mb-1 text-sm font-extrabold text-navy-700 dark:text-slate-50">Keuntungan Jasa Terbesar</h3>
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">Per nama jasa, bulan terpilih. Jasa tanpa modal dihitung modal Rp0.</p>
+          <RankBars items={topJasa} emptyText="Belum ada jasa bulan ini." />
+        </div>
+      </div>
+
+      <h3 className="mb-2 text-sm font-extrabold text-navy-700 dark:text-slate-50">12 Bulan Terakhir</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-700 dark:text-slate-500">
+              <th className="py-2 pr-3 font-bold">Bulan</th>
+              <th className="py-2 pr-3 text-right font-bold">Uang Masuk</th>
+              <th className="py-2 pr-3 text-right font-bold">Modal</th>
+              <th className="py-2 pr-3 text-right font-bold">Untung Produk</th>
+              <th className="py-2 pr-3 text-right font-bold">Untung Jasa</th>
+              <th className="py-2 text-right font-bold">Keuntungan Nyata</th>
+            </tr>
+          </thead>
+          <tbody>
+            {duaBelasBulan.map((b) => (
+              <tr key={b.ym} className={`border-b border-slate-100 last:border-0 dark:border-slate-800 ${b.ym === bulan ? "bg-teal-50/70 font-bold dark:bg-teal-950/30" : ""}`}>
+                <td className="py-2 pr-3">
+                  <button type="button" onClick={() => setBulan(b.ym)} className="font-bold text-brand hover:underline">{b.label}</button>
+                  {b.belumDiisi > 0 && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">{b.belumDiisi} modal kosong</span>}
+                </td>
+                <td className="py-2 pr-3 text-right">{formatRp(b.uangMasuk)}</td>
+                <td className="py-2 pr-3 text-right">{formatRp(b.modal)}</td>
+                <td className="py-2 pr-3 text-right">{formatRp(b.profitProduk)}</td>
+                <td className="py-2 pr-3 text-right">{formatRp(b.profitJasa)}</td>
+                <td className={`py-2 text-right font-extrabold ${b.profit < 0 ? "text-red-600 dark:text-red-400" : "text-teal-700 dark:text-teal-300"}`}>{formatRp(b.profit)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </GlassCard>
+  );
+}
+
 export default function LaporanPage() {
-  const { db } = useStore();
+  const { db, user } = useStore();
   const today = todayISO();
   const [periode, setPeriode] = useState<Periode>("harian");
   const [metrik, setMetrik] = useState<Metrik>("pendapatan");
@@ -644,6 +803,10 @@ export default function LaporanPage() {
             } />
 
           <CekPemasukanPanel db={db} notaValid={notaValid} clientName={clientName} today={today} />
+
+          {user?.role === "admin" && (
+            <KeuntunganPanel db={db} notaValid={notaValid} itemsByInvoice={itemsByInvoice} today={today} />
+          )}
 
           {/* Tab periode */}
           <div className="mb-2 flex flex-wrap items-center gap-3">

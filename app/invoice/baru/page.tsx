@@ -19,8 +19,8 @@ function NotaBaruInner() {
     if (workId) {
       const w = db.work.find((x) => x.id === workId);
       if (!w) return null;
-      const items: InvoiceDraftItem[] = [{ product_id: null, description: w.description, detail: w.device, warranty: null, qty: 1, unit: "paket", unit_price: w.service_fee }];
-      if (w.parts_cost > 0) items.push({ product_id: null, description: "Sparepart / bahan", detail: null, warranty: null, qty: 1, unit: "paket", unit_price: w.parts_cost });
+      const items: InvoiceDraftItem[] = [{ product_id: null, description: w.description, detail: w.device, warranty: null, qty: 1, unit: "paket", unit_price: w.service_fee, cost_price: null, item_kind: "jasa" }];
+      if (w.parts_cost > 0) items.push({ product_id: null, description: "Sparepart / bahan", detail: null, warranty: null, qty: 1, unit: "paket", unit_price: w.parts_cost, cost_price: null, item_kind: "produk" });
       return { clientId: w.client_id || "", items };
     }
     if (serviceId) {

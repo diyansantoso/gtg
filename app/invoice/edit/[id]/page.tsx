@@ -62,7 +62,7 @@ export default function NotaEditPage() {
           notes: inv.notes || "",
           items: sum.items.map((i) => ({
             product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty ?? null,
-            qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
+            qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, cost_price: i.cost_price ?? null, item_kind: i.item_kind === "produk" || i.item_kind === "jasa" ? i.item_kind : i.product_id ? "produk" : "jasa",
           })),
           signature: inv.signed_at ? { name: inv.signed_name || "", companyName: inv.signed_company_name ?? null, at: inv.signed_at, data: inv.signature_data || "" } : null,
         }}

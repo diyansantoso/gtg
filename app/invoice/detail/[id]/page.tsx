@@ -10,6 +10,7 @@ import { InvoicePreview, toViewData } from "../../../../components/InvoicePrevie
 import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
 import { SignInfo } from "../../../../components/SignInfo";
+import { WaCopyButtons } from "../../../../components/WaCopyButtons";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
@@ -17,6 +18,7 @@ import { invoiceWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-t
 import { PAYMENT_METHODS } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
+import { itemKind, itemProfit, summarizeProfit } from "../../../../lib/profit";
 
 export default function NotaDetailPage() {
   const { db, user, addPayment, deletePayment, setInvoiceStatus, deleteInvoice, setShare } = useStore();
@@ -111,6 +113,7 @@ export default function NotaDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!inv.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+                <WaCopyButtons waText={waText} pin={inv.sign_pin && !inv.signed_at ? inv.sign_pin : null} disabled={!inv.share_enabled} />
               <SendDocumentEmail kind="invoice" documentId={inv.id} documentLabel={`Invoice ${invoiceNoLabel(inv.no)}`} clientEmail={client?.email} disabled={!inv.share_enabled} />
               <SignInfo kind="invoice" id={inv.id} pin={inv.sign_pin}
                 signedName={inv.signed_name} signedCompanyName={inv.signed_company_name} signedAt={inv.signed_at}
@@ -127,6 +130,45 @@ export default function NotaDetailPage() {
               </div>
             </CardBody>
           </Card>
+
+          {user?.role === "admin" && (() => {
+            const pf = summarizeProfit(sum.items);
+            const profitNet = pf.profit - inv.discount;
+            return (
+              <Card>
+                <CardHeader title="Keuntungan Nyata (Internal Admin)" subtitle="Modal per item transaksi ini. Tidak tampil ke pelanggan, Print, WhatsApp, atau email." />
+                <CardBody className="space-y-2 text-sm">
+                  {sum.items.map((i) => {
+                    const p = itemProfit(i);
+                    return (
+                      <div key={i.id} className="flex items-start justify-between gap-3 border-b border-slate-50 pb-2 last:border-0 dark:border-slate-800/70">
+                        <div className="min-w-0">
+                          <p className="break-words font-bold text-navy-700 dark:text-slate-50">{i.description}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {itemKind(i) === "produk" ? "Produk" : "Jasa"} · jual {formatRp(i.unit_price)} × {i.qty}
+                            {i.cost_price != null ? ` · modal ${formatRp(i.cost_price)}/${i.unit || "unit"}` : itemKind(i) === "jasa" ? " · modal Rp0" : " · modal belum diisi"}
+                          </p>
+                        </div>
+                        <p className={`shrink-0 whitespace-nowrap font-extrabold ${p == null ? "text-amber-600 dark:text-amber-400" : p < 0 ? "text-red-600 dark:text-red-400" : "text-teal-700 dark:text-teal-300"}`}>
+                          {p == null ? "belum dihitung" : formatRp(p)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                  <div className="space-y-1 rounded-xl bg-teal-50/70 px-3 py-2.5 dark:bg-teal-950/30">
+                    <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Keuntungan produk</span><b>{formatRp(pf.profitProduk)}</b></p>
+                    <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Keuntungan jasa</span><b>{formatRp(pf.profitJasa)}</b></p>
+                    {inv.discount > 0 && <p className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Diskon invoice</span><b>-{formatRp(inv.discount)}</b></p>}
+                    <p className="flex justify-between text-base font-extrabold text-teal-700 dark:text-teal-300"><span>Keuntungan nyata invoice</span><span>{formatRp(profitNet)}</span></p>
+                    <p className="flex justify-between text-xs"><span className="text-slate-500 dark:text-slate-400">Uang masuk (dibayar)</span><b>{formatRp(sum.paid)}</b></p>
+                    {pf.itemModalBelumDiisi > 0 && (
+                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{pf.itemModalBelumDiisi} item produk modalnya belum diisi ({formatRp(pf.nilaiModalBelumDiisi)} nilai jual) — keuntungan di atas belum termasuk item itu. Edit invoice untuk mengisi modalnya.</p>
+                    )}
+                  </div>
+                </CardBody>
+              </Card>
+            );
+          })()}
 
           <Card>
             <CardHeader title="Pembayaran" subtitle={`Total ${formatRp(sum.total)} · dibayar ${formatRp(sum.paid)} · sisa ${formatRp(sum.remaining)}`} />

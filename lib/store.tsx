@@ -169,13 +169,13 @@ interface Store {
   createInvoice: (input: {
     client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
-    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit?: string; unit_price: number }>;
+    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit?: string; unit_price: number; cost_price?: number | null; item_kind?: "produk" | "jasa" | null }>;
     initialPayment: number; paymentMethod: string;
   }) => Promise<Result & { id?: string }>;
   updateInvoice: (invoiceId: string, input: {
     client_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
-    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit?: string; unit_price: number }>;
+    items: Array<{ product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; unit?: string; unit_price: number; cost_price?: number | null; item_kind?: "produk" | "jasa" | null }>;
   }) => Promise<Result & { id?: string }>;
   addPayment: (invoiceId: string, amount: number, method: string, paidAt: string, note: string, proofFile?: File | null) => Promise<Result>;
   /** Lampirkan/ganti (file) atau hapus (null) bukti pembayaran. */
@@ -536,7 +536,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       serviceUnits: serviceUnits.error ? [] : normalizeCatalogMaster((serviceUnits.data || []) as ServiceUnit[]),
       work: ((work.data || []) as WorkRecord[]).map((w) => ({ ...w, service_fee: num(w.service_fee), parts_cost: num(w.parts_cost), total: num(w.total) })),
       invoices: ((invoices.data || []) as Invoice[]).map(normalizeInvoice),
-      items: sortDocumentItems(((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit", qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal), sort_order: i.sort_order == null ? null : num(i.sort_order) }))),
+      items: sortDocumentItems(((items.data || []) as InvoiceItem[]).map((i) => ({ ...i, warranty: i.warranty ?? null, unit: (i.unit || "").trim() || "unit", qty: num(i.qty), unit_price: num(i.unit_price), subtotal: num(i.subtotal), cost_price: i.cost_price == null ? null : num(i.cost_price), item_kind: i.item_kind === "produk" || i.item_kind === "jasa" ? i.item_kind : null, sort_order: i.sort_order == null ? null : num(i.sort_order) }))),
       payments: ((payments.data || []) as Payment[]).map(normalizePayment),
       services: ((services.data || []) as Service[]).map(normalizeService),
       schedules: schedules.error ? [] : ((schedules.data || []) as Schedule[]).map(normalizeSchedule),
@@ -951,22 +951,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    *  - sort_order (urutan item): dibuang agar simpan tetap jalan
    *    sebelum SQL urutan-item-dokumen; orderStripped=true agar
    *    pemanggil memberi peringatan urutan belum permanen. */
-  async function insertItems(table: string, rows: Array<Record<string, unknown>>): Promise<{ error: string | null; unitStripped: boolean; orderStripped: boolean }> {
+  async function insertItems(table: string, rows: Array<Record<string, unknown>>): Promise<{ error: string | null; unitStripped: boolean; orderStripped: boolean; costStripped?: boolean }> {
     const sb = getSupabase();
     if (!sb) return { error: "Supabase belum dikonfigurasi.", unitStripped: false, orderStripped: false };
     if (rows.length === 0) return { error: null, unitStripped: false, orderStripped: false };
     let current = rows;
     let unitStripped = false;
     let orderStripped = false;
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 7; attempt++) {
       const { error } = await sb.from(table).insert(current);
       if (!error) return { error: null, unitStripped, orderStripped };
-      if (!/warranty|unit|sort_order|column|schema cache|PGRST204|42703/i.test(error.message)) {
+      if (!/warranty|unit|sort_order|cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(error.message)) {
         return { error: error.message, unitStripped, orderStripped };
       }
       const hasWarranty = current.some((r) => "warranty" in r);
       const hasUnit = table === "invoice_items" && current.some((r) => "unit" in r);
       const hasOrder = current.some((r) => "sort_order" in r);
+      const hasCost = table === "invoice_items" && current.some((r) => "cost_price" in r || "item_kind" in r);
+      if ((/cost_price|item_kind/i.test(error.message)) && hasCost) {
+        if (current.some((r) => r.cost_price != null)) {
+          return { error: "Kolom modal per item (cost_price) belum ada di database. Jalankan SQL supabase/modal-item-invoice.sql di Supabase SQL Editor, lalu coba simpan lagi. Modal tidak dibuang diam-diam.", unitStripped, orderStripped };
+        }
+        current = current.map(({ cost_price: _c, item_kind: _k, ...rest }) => rest);
+        continue;
+      }
       if (/sort_order/i.test(error.message) && hasOrder) {
         orderStripped = true;
         current = current.map(({ sort_order: _o, ...rest }) => rest);
@@ -977,6 +985,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { error: "Kolom garansi per item (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi.", unitStripped, orderStripped };
         }
         current = current.map(({ warranty: _w, ...rest }) => rest);
+        continue;
+      }
+      if (hasCost) {
+        if (current.some((r) => r.cost_price != null)) {
+          return { error: "Kolom modal per item (cost_price) belum ada di database. Jalankan SQL supabase/modal-item-invoice.sql di Supabase SQL Editor, lalu coba simpan lagi. Modal tidak dibuang diam-diam.", unitStripped, orderStripped };
+        }
+        current = current.map(({ cost_price: _c, item_kind: _k, ...rest }) => rest);
         continue;
       }
       if (hasUnit) {
@@ -1524,7 +1539,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }).select().single();
     if (error || !inv) return { ok: false, error: error?.message || "Gagal membuat invoice." };
     const itemRes = await insertItems("invoice_items",
-      input.items.map((i, idx) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, sort_order: (idx + 1) * 10 }))
+      input.items.map((i, idx) => ({ invoice_id: inv.id, product_id: i.product_id, description: i.description, detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, cost_price: i.cost_price ?? null, item_kind: i.item_kind ?? (i.product_id ? "produk" : "jasa"), sort_order: (idx + 1) * 10 }))
     );
     if (itemRes.error) {
       await sb.from("invoices").delete().eq("id", inv.id);
@@ -1601,6 +1616,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const oldPayload = oldItems.map((i) => ({
       id: i.id, invoice_id: invoiceId, product_id: i.product_id, description: i.description,
       detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price,
+      ...(i.cost_price !== undefined ? { cost_price: i.cost_price } : {}),
+      ...(i.item_kind !== undefined ? { item_kind: i.item_kind } : {}),
       ...(i.sort_order != null ? { sort_order: i.sort_order } : {}),
       ...(i.created_at ? { created_at: i.created_at } : {}),
     }));
@@ -1619,7 +1636,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const insertRes = await insertItems("invoice_items",
       input.items.map((i, idx) => ({
         invoice_id: invoiceId, product_id: i.product_id, description: i.description,
-        detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, sort_order: (idx + 1) * 10,
+        detail: i.detail, warranty: i.warranty || null, qty: i.qty, unit: (i.unit || "").trim() || "unit", unit_price: i.unit_price, cost_price: i.cost_price ?? null, item_kind: i.item_kind ?? (i.product_id ? "produk" : "jasa"), sort_order: (idx + 1) * 10,
       }))
     );
     const insertError = insertRes.error ? { message: insertRes.error } : null;

@@ -1092,6 +1092,21 @@ ke browser.
 - **Laporan** (`app/laporan`): pendapatan/piutang Harian–Tahunan +
   grafik (`components/charts.tsx`), mengikuti batas peran. Menu
   "Cek Pemasukan" termasuk di sini.
+- **Keuntungan nyata (30 Desember 2026)**: GTG tidak stok, jadi modal
+  dicatat per item invoice (`invoice_items.cost_price` per unit +
+  `item_kind` produk/jasa, SQL `supabase/modal-item-invoice.sql`
+  idempoten, helper `lib/profit.ts`). Di editor invoice admin mengisi
+  Jenis item + Modal per unit (produk dari katalog ter-prefill modal
+  katalog, tetap bisa diubah per transaksi; jasa modal opsional,
+  kosong = Rp0). Keuntungan item = (jual − modal) × qty, tampil di
+  editor, detail invoice (kartu Keuntungan Nyata internal admin), dan
+  panel Laporan per bulan: uang masuk dibedakan dari keuntungan,
+  keuntungan produk/jasa terpisah, 12 bulan terakhir, peringatan item
+  produk modal belum diisi. Modal TIDAK tampil ke pelanggan: pratinjau/
+  Print, tautan publik (RPC memilih field eksplisit), WhatsApp, dan
+  email tidak membawa cost_price. Sebelum SQL jalan, simpan invoice
+  tanpa modal tetap jalan; simpan dengan modal terisi ditolak dengan
+  pesan SQL agar modal tidak hilang diam-diam.
 - **Pengaturan** (`app/pengaturan`): Profil Usaha (nama, tagline kop,
   alamat, WhatsApp, telepon, email, nomor invoice berikutnya, catatan
   kaki); perbaikan Pengaturan dasar live 22 Desember 2026 membuat
