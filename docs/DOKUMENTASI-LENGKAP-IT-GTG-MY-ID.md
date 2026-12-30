@@ -350,8 +350,8 @@ tahap visual 1 live 22 Desember 2026, commit `04657a8`):
   dialog penjelasan, tidak mencatat data nyata).
 - **Inventaris:** Produk & Jasa `/produk-jasa` (satu menu, tab
   Semua/Produk/Jasa; rute lama `/produk` dan `/jasa` redirect ke
-  tab terkait), Persediaan
-  **KONSEP / BELUM AKTIF** (admin saja).
+  tab terkait), Persediaan `/persediaan` (admin saja, aktif sejak
+  30 Desember 2026).
 - **Keuangan:** Laporan `/laporan`, Traffic `/traffic` (admin).
 - **Sistem:** Pengguna `/pengguna` (admin), Bot AI `/bot-ai` (admin),
   Pengaturan `/pengaturan`, Audit & Backup **KONSEP / BELUM AKTIF**
@@ -618,7 +618,12 @@ berlabel jujur terhadap sumber data existing: **Nilai Invoice**
 (total invoice terbit periode itu, batal dikecualikan),
 **Pembayaran Masuk** (pembayaran periode itu), **Piutang** (sisa
 invoice belum lunas/DP saat ini), **Pekerjaan Aktif**
-(menunggu/proses saat ini). Label Penjualan bersih/Kas diterima
+(menunggu/proses saat ini). Di bawah kartu KPI ada kartu
+**Keuntungan Nyata bulan ini** (admin saja, sejak 30 Desember 2026):
+uang masuk bulan ini, keuntungan produk, keuntungan jasa, total
+keuntungan nyata (hitungan sama panel Laporan, diskon dikurangi),
+peringatan item produk modal belum diisi atau SQL modal belum jalan,
+dan tautan Lihat Laporan. Label Penjualan bersih/Kas diterima
 bersih prototype TIDAK dipakai sebelum definisi retur/refund/diskon/
 pajak/kelebihan disepakati. Perlu tindak lanjut hanya kategori
 berdata nyata: invoice lewat jatuh tempo, RAB menunggu persetujuan
@@ -1100,13 +1105,28 @@ ke browser.
   katalog, tetap bisa diubah per transaksi; jasa modal opsional,
   kosong = Rp0). Keuntungan item = (jual − modal) × qty, tampil di
   editor, detail invoice (kartu Keuntungan Nyata internal admin), dan
-  panel Laporan per bulan: uang masuk dibedakan dari keuntungan,
+  panel Laporan per bulan dan kartu Keuntungan Nyata bulan ini di
+  Beranda (admin saja): uang masuk dibedakan dari keuntungan,
   keuntungan produk/jasa terpisah, 12 bulan terakhir, peringatan item
   produk modal belum diisi. Modal TIDAK tampil ke pelanggan: pratinjau/
   Print, tautan publik (RPC memilih field eksplisit), WhatsApp, dan
   email tidak membawa cost_price. Sebelum SQL jalan, simpan invoice
   tanpa modal tetap jalan; simpan dengan modal terisi ditolak dengan
   pesan SQL agar modal tidak hilang diam-diam.
+- **Persediaan (30 Desember 2026)**: menu `/persediaan` khusus admin,
+  dibangun siap pakai walau GTG belum stok real. Daftar produk aktif
+  dengan stok/minimum/modal terakhir, filter Ada/Menipis/Habis/Belum
+  dilacak, peringatan stok menipis/habis, nilai stok dari modal
+  terakhir. **Sesuaikan Stok**: masuk/keluar manual + alasan wajib +
+  catatan + modal terakhir opsional (memperbarui `products.cost_price`
+  sebagai prefill, keuntungan tetap modal per item invoice). RPC
+  atomik `adjust_stock_manual` + tabel `stock_movements` (SQL
+  `supabase/persediaan-stok.sql` idempoten, RLS admin); produk belum
+  dilacak mulai dilacak pada penyesuaian pertama, stok tidak boleh
+  minus. Pergerakan invoice produk terlacak (aturan lama) ikut
+  tercatat di riwayat. Invoice tidak dipaksa memakai stok. Sebelum
+  SQL jalan daftar stok tetap terbaca dan penyesuaian ditolak dengan
+  pesan SQL.
 - **Pengaturan** (`app/pengaturan`): Profil Usaha (nama, tagline kop,
   alamat, WhatsApp, telepon, email, nomor invoice berikutnya, catatan
   kaki); perbaikan Pengaturan dasar live 22 Desember 2026 membuat
@@ -1333,7 +1353,7 @@ File: `app/traffic/page.tsx`, `app/api/traffic/route.ts`,
   form full-screen, tombol simpan sticky, hamburger + drawer.
 - Tema personal Profil akun (font + mode + palet) hanya chrome aplikasi;
   warna dokumen/kop/email di atas tidak ikut berubah. Menu konsep
-  Pembayaran/Persediaan/Audit & Backup wajib berlabel KONSEP dan
+  Pembayaran/Audit & Backup wajib berlabel KONSEP dan
   tidak boleh tampak seperti fitur aktif.
 - Mockup yang disetujui Diyan harus sampai live persis layout-nya;
   bandingkan visual sebelum dinyatakan selesai. Screenshot Diyan adalah

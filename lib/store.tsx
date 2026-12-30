@@ -5,7 +5,7 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
-import type { CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, WorkRecord, WorkStatus } from "./types";
+import type { CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkRecord, WorkStatus } from "./types";
 import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
@@ -91,6 +91,7 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     rabs,
     rabItems: db.rabItems.filter((i) => rabIds.has(i.rab_id)),
     receipts,
+    stockMovements: [],
   };
 }
 
@@ -124,6 +125,10 @@ interface Store {
   receiptsError: string | null;
   /** True bila kolom modal per item invoice belum ada (SQL modal belum dijalankan). */
   modalSqlMissing: boolean;
+  /** Pesan bila tabel riwayat stok belum ada (SQL Persediaan belum dijalankan). */
+  stockError: string | null;
+  /** Admin: tambah/kurang stok manual dengan alasan + modal terakhir opsional. */
+  adjustStock: (input: { product_id: string; delta: number; reason: string; note?: string | null; cost_price?: number | null }) => Promise<Result>;
   login: (email: string, password: string) => Promise<Result>;
   register: (name: string, email: string, password: string) => Promise<Result>;
   logout: () => Promise<void>;
@@ -476,6 +481,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [rabsError, setRabsError] = useState<string | null>(null);
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const [modalSqlMissing, setModalSqlMissing] = useState(false);
+  const [stockError, setStockError] = useState<string | null>(null);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -488,7 +494,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, modalProbe] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, modalProbe] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("client_salutations").select("*").order("sort_order").order("name"),
@@ -507,6 +513,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("rabs").select("*").order("no", { ascending: false }),
       sb.from("rab_items").select("*").order("created_at"),
       sb.from("receipts").select("*").order("no", { ascending: false }),
+      sb.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(500),
       // Probe kolom modal per item: error kolom = SQL modal belum jalan.
       sb.from("invoice_items").select("cost_price,item_kind").limit(1),
     ]);
@@ -525,6 +532,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRabsError(rabError ? rabTableError(rabError.message) : null);
     // Tanda terima tambahan: tabel belum dibuat tidak merusak aplikasi.
     setReceiptsError(receipts.error ? receiptTableError(receipts.error.message) : null);
+    // Persediaan tambahan: tabel riwayat belum dibuat tidak merusak
+    // aplikasi; daftar stok tetap tampil dari produk, penyesuaian
+    // manual menunggu SQL dijalankan.
+    setStockError(stockMovements.error
+      ? (/stock_movements|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(stockMovements.error.message)
+        ? "Riwayat stok belum aktif. Jalankan SQL supabase/persediaan-stok.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Daftar stok di bawah tetap terbaca dari Produk & Jasa."
+        : `Riwayat stok gagal dimuat: ${stockMovements.error.message}`)
+      : null);
     setModalSqlMissing(Boolean(modalProbe.error && /cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(modalProbe.error.message)));
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
@@ -549,6 +564,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       rabs: rabs.error ? [] : ((rabs.data || []) as RabDocument[]).map(normalizeRab),
       rabItems: rabItems.error ? [] : sortDocumentItems(((rabItems.data || []) as RabItem[]).map(normalizeRabItem)),
       receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
+      stockMovements: stockMovements.error ? [] : ((stockMovements.data || []) as StockMovement[]).map((m) => ({ ...m, delta: num(m.delta), balance_after: num(m.balance_after), cost_price: m.cost_price == null ? null : num(m.cost_price) })),
       settings: settingsObj,
     }, profile ?? userRef.current);
   }, []);
@@ -558,7 +574,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
     profiles: [profile], clients: [], clientSalutations: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
-    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [],
+    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
 
@@ -1088,6 +1104,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { created_at: _c, updated_at: _u, ...payload } = row;
     const res = await upsertRow("products", isDemo ? row : (payload as Product), (d) => ({ ...d, products: replaceById(d.products, row) }));
     return { ...res, id: row.id };
+  };
+
+  const adjustStock: Store["adjustStock"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Persediaan"); if (adminOnly) return adminOnly;
+    const product = dbRef.current.products.find((x) => x.id === input.product_id);
+    if (!product) return { ok: false, error: "Produk tidak ditemukan." };
+    const delta = Math.round(input.delta);
+    if (!delta) return { ok: false, error: "Jumlah perubahan stok tidak boleh nol." };
+    const reason = input.reason.trim();
+    if (!reason) return { ok: false, error: "Alasan perubahan stok wajib diisi." };
+    const cost = input.cost_price == null ? null : Math.max(0, Math.round(input.cost_price));
+    const balance = product.stock + delta;
+    if (balance < 0) return { ok: false, error: `Stok ${product.name} hanya ${product.stock} ${product.unit}, tidak bisa dikurangi ${Math.abs(delta)}.` };
+    if (isDemo) {
+      const movement: StockMovement = {
+        id: uid(), product_id: product.id, product_name: product.name, delta,
+        balance_after: balance, reason, note: input.note?.trim() || null,
+        cost_price: cost, created_by: user?.id || null, created_at: new Date().toISOString(),
+      };
+      persistDemo({
+        ...dbRef.current,
+        products: dbRef.current.products.map((x) => x.id === product.id
+          ? { ...x, track_stock: true, stock: balance, cost_price: cost ?? x.cost_price } : x),
+        stockMovements: [movement, ...dbRef.current.stockMovements],
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.rpc("adjust_stock_manual", {
+      p_product_id: input.product_id, p_delta: delta, p_reason: reason,
+      p_note: input.note?.trim() || null, p_cost_price: cost,
+    });
+    if (error) {
+      if (/adjust_stock_manual|stock_movements|function|schema cache|PGRST202|42883|does not exist/i.test(error.message)) {
+        return { ok: false, error: "Persediaan belum aktif di database. Jalankan SQL supabase/persediaan-stok.sql sekali di Supabase SQL Editor project gtg, lalu coba lagi." };
+      }
+      return { ok: false, error: error.message };
+    }
+    await reload();
+    return { ok: true };
   };
 
   const saveWork: Store["saveWork"] = async (w) => {
@@ -2481,13 +2539,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, login, register, logout, reload,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
     saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, deletePayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

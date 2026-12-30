@@ -22,7 +22,7 @@ import { WelcomeGate } from "./WelcomeGate";
  * Operasional/Transaksi/Inventaris/Keuangan/Sistem, header pencarian
  * Ctrl K + Buat Baru + profil, drawer HP, menu bawah HP.
  * Rute, hak Admin/Teknisi, dan logika existing dipertahankan.
- * Pembayaran/Persediaan/Audit & Backup hanya menu KONSEP berlabel
+ * Pembayaran/Audit & Backup hanya menu KONSEP berlabel
  * belum aktif (khusus Admin), tidak mencatat data nyata.
  */
 type MenuItem = {
@@ -54,10 +54,7 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
     label: "Inventaris",
     items: [
       { href: "/produk-jasa", label: "Produk & Jasa", icon: Package },
-      {
-        label: "Persediaan", icon: Boxes, admin: true,
-        concept: "Riwayat mutasi stok masuk-keluar masih konsep. Stok dan batas minimum produk tetap diatur dari menu Produk & Jasa.",
-      },
+      { href: "/persediaan", label: "Persediaan", icon: Boxes, admin: true },
     ],
   },
   {

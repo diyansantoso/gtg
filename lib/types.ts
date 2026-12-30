@@ -94,6 +94,16 @@ export type CatalogMasterKind = "category" | "unit";
 export type ProductMasterKind = CatalogMasterKind;
 export type ServiceMasterKind = CatalogMasterKind;
 export interface Product { id: string; created_by?: string | null; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
+/** Satu riwayat pergerakan stok menu Persediaan (khusus admin). */
+export interface StockMovement {
+  id: string; product_id: string | null; product_name: string;
+  /** Positif = stok masuk, negatif = stok keluar. */
+  delta: number; balance_after: number;
+  reason: string; note: string | null;
+  /** Modal terakhir per unit saat penyesuaian (opsional, internal). */
+  cost_price: number | null;
+  created_by: string | null; created_at: string;
+}
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */
   started_at?: string | null; completed_at?: string | null; }

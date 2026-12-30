@@ -1,10 +1,10 @@
-import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type ClientSalutationMaster, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
+import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type ClientSalutationMaster, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type StockMovement, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
   profiles: Profile[]; clients: Client[]; clientSalutations: ClientSalutationMaster[]; products: Product[]; productCategories: ProductCategory[]; productUnits: ProductUnit[]; serviceCategories: ServiceCategory[]; serviceUnits: ServiceUnit[]; work: WorkRecord[];
-  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; settings: Settings;
+  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; stockMovements: StockMovement[]; settings: Settings;
 }
 
 export const DEMO_USERS: DemoUser[] = [
@@ -132,9 +132,13 @@ export function seedDB(): DB {
   const serviceUnits: ServiceUnit[] = DEFAULT_SERVICE_UNITS.map((name, i) => ({
     id: `su-${i + 1}`, name, sort_order: (i + 1) * 10, is_active: true, created_by: "demo-admin", created_at: now,
   }));
+  const stockMovements: StockMovement[] = [
+    { id: "sm-1", product_id: "p-ssd256", product_name: "SSD 256GB SATA", delta: 6, balance_after: 6, reason: "Stok awal (contoh)", note: null, cost_price: 340000, created_by: "demo-admin", created_at: now },
+    { id: "sm-2", product_id: "p-fd", product_name: "Flashdisk 32GB", delta: -2, balance_after: 0, reason: "Terjual di toko (contoh)", note: null, cost_price: null, created_by: "demo-admin", created_at: now },
+  ];
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts,
+    clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts, stockMovements,
     settings: { ...DEFAULT_SETTINGS },
   };
 }
