@@ -257,8 +257,25 @@ function smtpConfig() {
   return { host, user, pass, port, from };
 }
 
-const SETUP_ERROR =
-  "Kirim email belum aktif. Isi SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, dan EMAIL_FROM=it@gtg.my.id di Vercel Environment Variables, lalu redeploy.";
+/**
+ * Nama env SMTP yang belum terisi/valid, untuk notice di dekat
+ * tombol Kirim via Email. Hanya NAMA env yang dilaporkan, nilai
+ * rahasia tidak pernah keluar dari server.
+ */
+function missingSmtpEnv(): string[] {
+  const missing: string[] = [];
+  if (!(process.env.SMTP_HOST || "").trim()) missing.push("SMTP_HOST");
+  if (!Number.isFinite(Number(process.env.SMTP_PORT || 465))) missing.push("SMTP_PORT");
+  if (!(process.env.SMTP_USER || "").trim()) missing.push("SMTP_USER");
+  if (!process.env.SMTP_PASSWORD) missing.push("SMTP_PASSWORD");
+  return missing;
+}
+
+function setupError(): string {
+  const missing = missingSmtpEnv();
+  const list = missing.length > 0 ? missing.join(", ") : "SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD";
+  return `Kirim email belum aktif: env SMTP belum lengkap di Vercel (${list} belum terisi). Isi SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, dan EMAIL_FROM=it@gtg.my.id di Vercel Environment Variables, lalu redeploy. Nilai rahasia diisi pemilik sendiri, jangan lewat chat.`;
+}
 
 async function recordHistory(
   admin: SupabaseClient,
@@ -304,7 +321,7 @@ export async function POST(req: Request) {
   if (limited) return json({ error: limited }, 429);
 
   const smtp = smtpConfig();
-  if (!smtp) return json({ error: SETUP_ERROR, setup: true }, 503);
+  if (!smtp) return json({ error: setupError(), setup: true, smtpMissing: missingSmtpEnv() }, 503);
 
   const email = await composeEmail(admin, kind, doc, client, originOf(req));
   const logoAttachment = await loadEmailLogo(admin);
@@ -351,7 +368,11 @@ export async function POST(req: Request) {
   });
 }
 
-/** Riwayat kirim email dokumen ini (maks 10 terbaru). */
+/**
+ * Riwayat kirim email dokumen ini (maks 10 terbaru) + status env
+ * SMTP (hanya lengkap/belum dan nama env yang kurang, tanpa nilai)
+ * agar notice kegagalan env tampil di dekat tombol sebelum kirim.
+ */
 export async function GET(req: Request) {
   const auth = await requireActiveUser(req);
   if ("error" in auth) return auth.error;
@@ -366,9 +387,10 @@ export async function GET(req: Request) {
     .select("id, to_email, subject, status, error, created_at")
     .eq("kind", kind).eq("document_id", id)
     .order("created_at", { ascending: false }).limit(10);
+  const smtpMissing = missingSmtpEnv();
   if (error) {
     // Tabel riwayat belum ada (SQL belum dijalankan): bukan error keras.
-    return json({ ok: true, setup: true, sends: [] });
+    return json({ ok: true, setup: true, sends: [], smtpConfigured: smtpMissing.length === 0, smtpMissing });
   }
-  return json({ ok: true, setup: false, sends: data || [] });
+  return json({ ok: true, setup: false, sends: data || [], smtpConfigured: smtpMissing.length === 0, smtpMissing });
 }

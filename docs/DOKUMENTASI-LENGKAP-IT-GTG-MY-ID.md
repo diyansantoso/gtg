@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **31 Desember 2026** (Bab 27.22: Halaman Kas Pembayaran, Tahap C) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.23: Salin Pesan WhatsApp + Salin PIN + notice env email, Tahap D) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -30,7 +30,7 @@ Agar tidak terjadi klaim berlebihan, istilah status dipakai persis:
 **Peringatan penting per 22 Desember 2026:** tampilan tahap 1 mirip
 Prototype 02 (Shell berkelompok, Beranda kartu, tema Profil, HP)
 masih lokal dan belum deploy; kemudahan **Salin Pesan
-WhatsApp / Salin PIN** masih lokal dan belum deploy; label
+WhatsApp / Salin PIN** live 31 Desember 2026 (Bab 27.23); label
 **Lewat Jatuh Tempo / Segera Jatuh Tempo / Masa Berlaku Habis** masih
 mockup dan belum dibangun. Sebaliknya fitur lain yang disebut live di
 Bab 24 tidak boleh lagi ditulis "belum live".
@@ -307,7 +307,7 @@ components/
   ClientSalutationField.tsx  Dropdown sapaan master + nilai lama
   ClientGeneralNoteCard.tsx / ClientSecretNoteCard.tsx
   SendDocumentEmail.tsx     Tombol/modal/riwayat Kirim via Email
-  WaCopyButtons.tsx         Salin WA/PIN — LOKAL, belum deploy
+  WaCopyButtons.tsx         Salin Pesan WhatsApp + Salin PIN (live, Bab 27.23)
   OwnAccountSettings.tsx  Nama user + ganti kata sandi sendiri
   ViewMode.tsx        Pilihan Kartu/Daftar/Tabel per menu
   charts.tsx ui.tsx Brand.tsx ThemeToggle.tsx ServiceWorker.tsx
@@ -1002,15 +1002,12 @@ Aturan:
   `PIN tanda tangan:` agar pelanggan mudah menekan lama dan
   menyalin PIN-nya saja; kalimat instruksi tanda tangan tetap
   di atasnya. PIN tidak pernah ditampilkan di halaman publik.
-- **Lokal, belum deploy:** di salinan kerja Muse, kartu **Bagikan ke
-  Pelanggan** detail Invoice/RAB/Tanda Terima sudah ditambah tombol
+- **Live 31 Desember 2026 (Tahap D, Bab 27.23):** kartu **Bagikan ke
+  Pelanggan** detail Invoice/RAB/Tanda Terima punya tombol
   **Salin Pesan WhatsApp** dan **Salin PIN**
-  (`components/WaCopyButtons.tsx`) dengan umpan balik **Pesan
-  Tersalin** / **PIN Tersalin**. Fitur ini sengaja belum dipush/deploy
-  per 22 Desember 2026 menunggu pilihan Diyan antara PIN terpisah di
-  pesan yang sama atau tombol **Kirim PIN Saja via WhatsApp**. Jangan
-  menyebut tombol ini live dan jangan ikutkan file terkait ke push
-  lain tanpa persetujuan eksplisit.
+  (`components/WaCopyButtons.tsx`) dengan notice berhasil/gagal di
+  dekat tombol. Pesan yang disalin sama persis dengan tombol
+  Kirim via WhatsApp, termasuk PIN monospace tiga backtick.
 
 Contoh final (nama dan tempat fiktif):
 
@@ -1861,9 +1858,9 @@ yang benar-benar diuji; jangan mengklaim yang belum.
    saja) dan jangan menjalankan script setup VPS di VM Muse.
 10. Jangan mengklaim fitur live/teruji hanya dari build lulus atau
     HTTP 200; sebut persis yang sudah dan belum diverifikasi.
-11. Jangan deploy kemudahan Salin Pesan WhatsApp/Salin PIN lokal atau
-    membangun label jatuh tempo dari mockup tanpa keputusan baru
-    Diyan.
+11. Salin Pesan WhatsApp/Salin PIN sudah live 31 Desember 2026
+    (Bab 27.23). Jangan membangun label jatuh tempo dari mockup
+    tanpa keputusan baru Diyan.
 12. Jangan mengganti `CLIENT_SECRET_NOTES_KEY` untuk "mencoba"; kunci
     lama wajib dipertahankan selama catatan lama masih dibutuhkan.
 13. Jangan menjanjikan tombol Copy code Gmail, avatar/BIMI, atau
@@ -1897,7 +1894,7 @@ jangan mengklaim selesai penuh.
 | Logo Usaha di Pengaturan | Live 22 Des 2026, commit `6e9a8ed` | SQL logo sukses dalam gabungan email+logo | Tidak ada env baru | Unggah/simpan/cek semua permukaan belum terkonfirmasi |
 | Urutan item Invoice/RAB (seret desktop, panah HP, nomor otomatis) | **Live** | SQL `urutan-item-dokumen.sql` belum dijalankan; sebelum SQL simpan memberi peringatan urutan belum permanen | Tidak ada env baru | Typecheck/build lokal; uji drag/panah/simpan/publik/Print sesudah deploy + SQL |
 | Pratinjau dokumen sticky desktop (editor + detail Invoice/RAB/Tanda Terima) | **Live** | Tidak ada SQL | Tidak ada env baru | Typecheck/build lokal; cek visual desktop/HP + Print/Unduh A4 sesudah deploy |
-| Salin Pesan WhatsApp + Salin PIN | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env | Build lokal pernah lulus; menunggu pilihan Diyan |
+| Salin Pesan WhatsApp + Salin PIN | Live 31 Des 2026, Tahap D (Bab 27.23) | Tidak ada SQL | Tidak ada env | Cek visual HP/desktop + klik salin nyata oleh Diyan |
 | Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
 | Lebar konten desktop maksimal 1600px | Live 22 Des 2026, commit `23aeca8` | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |
 | Font/style/warna rekomendasi GTG + ganti font di Pengaturan | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env; font/mode/palet localStorage per akun | Typecheck/build lokal; cek visual Diyan sesudah deploy |
@@ -2710,3 +2707,64 @@ terkonfirmasi.
   sungguhan, plus cek visual HP/desktop halaman kas. Uji
   logika kas/DP/refund/rekonsiliasi lulus di helper
   `lib/cash.ts` sebelum deploy.
+
+### 27.23 Salin Pesan WhatsApp + Salin PIN + Notice Env Email (31 Desember 2026, Tahap D)
+
+- Kartu **Bagikan ke Pelanggan** di detail Invoice, RAB, dan
+  Tanda Terima (pengguna login saja) punya tombol **Salin Pesan
+  WhatsApp** dan, bila PIN ada dan dokumen belum ditandatangani,
+  **Salin PIN** (`components/WaCopyButtons.tsx`). Ini menyelesaikan
+  pekerjaan lokal sejak 22 Desember 2026 yang sengaja ditahan dari
+  push Tahap A–C; audit sebelum push membuktikan tiga halaman
+  detail lokal = versi live Tahap C + tepat dua baris
+  WaCopyButtons, tidak ada pekerjaan lain yang ikut tertimpa.
+- Pesan yang disalin sama persis dengan isi tombol Kirim via
+  WhatsApp (satu `waText` yang sama dari
+  `lib/whatsapp-template.ts` / `lib/receipt-flow.ts`): sapaan +
+  perusahaan/tempat, nomor dokumen, total/jatuh tempo atau status
+  tanda terima, tautan publik, PIN monospace tiga backtick baris
+  sendiri bila belum ditandatangani. **Pesan WA invoice tanpa
+  status pembayaran** (tidak ada lunas/belum lunas/terbayar/sisa).
+  Format PIN monospace ini ikut live pada tahap ini; sebelumnya
+  pesan live menulis `PIN tanda tangan: <pin>` satu baris.
+- Notice di dekat tombol: label berubah Menyalin… lalu Pesan
+  Tersalin/PIN Tersalin, dan baris notice di bawah tombol
+  menyatakan berhasil (beserta langkah tempel/kirim terpisah)
+  atau gagal beserta sebab (browser menolak clipboard) dan
+  jalan keluarnya (izinkan clipboard atau pakai Kirim via
+  WhatsApp). Notice bertahan sampai klik berikutnya. Salin
+  memakai Clipboard API dengan cadangan textarea cara lama.
+  Bila tautan nonaktif, tombol mati dan notice meminta
+  mengaktifkan tautan dulu. Menu bawah HP tidak berubah.
+- PIN tetap tidak tampil di halaman publik (halaman publik hanya
+  tahu PIN tersedia atau tidak) dan tidak masuk subjek email;
+  subjek tetap `Invoice INV/… dari GTG COMPUTER` dan setara.
+  Dokumen Print/Unduh tidak berubah: bersih, kontak kop
+  `WA: nomor` tanpa ikon.
+- **Email, notice kegagalan env:** server
+  `app/api/admin/send-document-email` sekarang melaporkan status
+  env SMTP pada muatan riwayat: lengkap atau nama env yang
+  kurang (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASSWORD`),
+  hanya nama, nilai rahasia tidak pernah keluar server. Di bawah
+  tombol **Kirim via Email** tampil peringatan kuning bila env
+  belum lengkap, sebelum kirim dicoba; error kirim (termasuk
+  env belum lengkap, HTTP 503) juga bertahan di bawah tombol,
+  bukan hanya di dalam modal. Isi email, subjek, PIN baris
+  sendiri, rate limit, dan riwayat tidak berubah.
+- Env SMTP tetap tangan Diyan di Vercel (`SMTP_HOST`,
+  `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+  `EMAIL_FROM=it@gtg.my.id`, lalu redeploy; App Password Gmail +
+  alias Send mail as bila jalur Gmail). Sampai env lengkap dan
+  email uji diterima, pengiriman email produksi belum terbukti.
+  Rotasi webhook secret Telegram yang pernah tampil di chat
+  bukan bagian tahap ini dan tetap tertunda di paket langkah
+  Diyan; nilai baru tidak lewat chat.
+- Tidak ada SQL dan tidak ada perubahan data pada tahap ini.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-salin-wa-pin-email-env-20261231-1307/`
+  (file lokal + versi live Tahap C di `remote-live-1f6c3af2/` +
+  README-RESTORE.txt).
+- Belum terbukti sampai Diyan mengecek: klik Salin Pesan
+  WhatsApp/Salin PIN nyata di HP dan desktop (tempel hasilnya),
+  tampilan kartu Bagikan di HP, dan email uji sesudah env SMTP
+  lengkap.

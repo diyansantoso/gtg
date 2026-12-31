@@ -9,6 +9,7 @@ import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, PageTitle, StatusBadg
 import { RabPreview } from "../../../../components/RabPreview";
 import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { SignInfo } from "../../../../components/SignInfo";
+import { WaCopyButtons } from "../../../../components/WaCopyButtons";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
@@ -100,6 +101,7 @@ export default function RabDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!rab.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+              <WaCopyButtons waText={waText} pin={rab.sign_pin && !rab.signed_at ? rab.sign_pin : null} disabled={!rab.share_enabled} />
               <SendDocumentEmail kind="rab" documentId={rab.id} documentLabel={`RAB ${rabNoLabel(rab.no)}`} clientEmail={client?.email} disabled={!rab.share_enabled}
                 onSent={() => { if (rab.status === "draft") void setRabStatus(rab.id, "terkirim"); }} />
               <SignInfo kind="rab" id={rab.id} pin={rab.sign_pin}

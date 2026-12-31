@@ -31,7 +31,8 @@ import {
  *   kosong tidak ditampilkan dan tidak meninggalkan baris kosong.
  * - Pesan invoice TIDAK menyebut status pembayaran.
  * - Tanda terima memakai tautan + PIN yang sama di setiap status.
- * - PIN tampil terpisah baris sendiri sesudah label jelas.
+ * - PIN tampil terpisah baris sendiri dalam format monospace
+ *   WhatsApp (tiga backtick) agar mudah ditekan lama dan disalin.
  * - Helper ini hanya menyusun teks; nomor tujuan, tautan, dan PIN
  *   diteruskan apa adanya dari pemanggil.
  */
@@ -110,10 +111,11 @@ function detailLines(rows: Array<[string, string | null | undefined]>): string {
 
 /**
  * Paragraf PIN tanda tangan: kalimat instruksi, label jelas, lalu
- * PIN sendiri di baris terpisah.
+ * PIN sendiri dalam format monospace WhatsApp (tiga backtick)
+ * agar pelanggan mudah menekan lama dan menyalin PIN-nya saja.
  */
 function signPinParagraph(instruction: string, pin: string): string {
-  return `${instruction}\nPIN tanda tangan: ${pin}`;
+  return `${instruction}\nPIN tanda tangan:\n\`\`\`\n${pin}\n\`\`\``;
 }
 
 export function invoiceWaText(args: WaRecipient & {

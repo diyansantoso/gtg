@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Mail } from "lucide-react";
+import { AlertTriangle, Check, Mail } from "lucide-react";
 import { Btn, ErrorBox, Field, FormActions, Modal, inputCls } from "./ui";
 import { getSupabase } from "../lib/supabase";
 import { isValidEmail, type DocumentEmailKind } from "../lib/email-template";
@@ -14,6 +14,12 @@ import { formatDateTimeId } from "../lib/utils";
  * (app/api/admin/send-document-email) dari it@gtg.my.id; browser
  * hanya mengirim jenis + id dokumen + email tujuan, isi email
  * disusun server dari database.
+ *
+ * Notice di dekat tombol: bila env SMTP di Vercel belum lengkap,
+ * peringatan nama env yang kurang tampil di bawah tombol sebelum
+ * kirim dicoba (nilai rahasia tidak pernah sampai browser);
+ * hasil kirim sukses/gagal beserta sebab juga bertahan di bawah
+ * tombol, bukan hanya di dalam modal.
  */
 
 type SendRecord = {
@@ -39,7 +45,17 @@ async function api(path: string, body?: Record<string, unknown>) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : "Gagal mengirim email.");
+  if (!res.ok) {
+    const err = new Error(typeof json.error === "string" ? json.error : "Gagal mengirim email.") as Error & {
+      setup?: boolean;
+      smtpMissing?: string[];
+    };
+    err.setup = Boolean(json.setup);
+    err.smtpMissing = Array.isArray(json.smtpMissing)
+      ? json.smtpMissing.filter((v): v is string => typeof v === "string")
+      : undefined;
+    throw err;
+  }
   return json;
 }
 
@@ -67,6 +83,8 @@ export function SendDocumentEmail({
   const [done, setDone] = useState("");
   const [sends, setSends] = useState<SendRecord[]>([]);
   const [historySetup, setHistorySetup] = useState(false);
+  // null = status env belum diketahui; [] = lengkap; isi = nama env kurang.
+  const [smtpMissing, setSmtpMissing] = useState<string[] | null>(null);
 
   async function loadHistory() {
     try {
@@ -75,6 +93,11 @@ export function SendDocumentEmail({
       );
       setSends(Array.isArray(json.sends) ? (json.sends as SendRecord[]) : []);
       setHistorySetup(Boolean(json.setup));
+      setSmtpMissing(
+        Array.isArray(json.smtpMissing)
+          ? json.smtpMissing.filter((v): v is string => typeof v === "string")
+          : null,
+      );
     } catch {
       // Riwayat gagal dimuat tidak menghalangi pengiriman.
       setSends([]);
@@ -114,6 +137,8 @@ export function SendDocumentEmail({
       await loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mengirim email.");
+      const missing = (err as { smtpMissing?: string[] }).smtpMissing;
+      if (missing) setSmtpMissing(missing);
       await loadHistory();
     } finally {
       setBusy(false);
@@ -128,6 +153,22 @@ export function SendDocumentEmail({
       {done && !open && (
         <p className="flex items-start gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400" role="status">
           <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {done}
+        </p>
+      )}
+      {error && !open && (
+        <p className="flex items-start gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400" role="status">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
+        </p>
+      )}
+      {smtpMissing !== null && smtpMissing.length > 0 && !error && (
+        <p className="flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200" role="status">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            Kirim email belum aktif: env SMTP belum lengkap di Vercel
+            ({smtpMissing.join(", ")} belum terisi). Isi di Vercel
+            Environment Variables lalu redeploy. Nilai rahasia diisi
+            pemilik sendiri, jangan lewat chat.
+          </span>
         </p>
       )}
       {sends.length > 0 && (

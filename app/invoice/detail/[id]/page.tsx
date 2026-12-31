@@ -10,6 +10,7 @@ import { InvoicePreview, toViewData } from "../../../../components/InvoicePrevie
 import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { PaymentProofCell, ProofFilePicker } from "../../../../components/PaymentProof";
 import { SignInfo } from "../../../../components/SignInfo";
+import { WaCopyButtons } from "../../../../components/WaCopyButtons";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
@@ -119,6 +120,7 @@ export default function NotaDetailPage() {
                 className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 ${!inv.share_enabled ? "pointer-events-none opacity-50" : ""}`}>
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
+              <WaCopyButtons waText={waText} pin={inv.sign_pin && !inv.signed_at ? inv.sign_pin : null} disabled={!inv.share_enabled} />
               <SendDocumentEmail kind="invoice" documentId={inv.id} documentLabel={`Invoice ${invoiceNoLabel(inv.no)}`} clientEmail={client?.email} disabled={!inv.share_enabled} />
               <SignInfo kind="invoice" id={inv.id} pin={inv.sign_pin}
                 signedName={inv.signed_name} signedCompanyName={inv.signed_company_name} signedAt={inv.signed_at}
