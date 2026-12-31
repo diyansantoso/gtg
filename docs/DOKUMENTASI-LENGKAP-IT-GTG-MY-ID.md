@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **31 Desember 2026** (Bab 27.11: Workflow Jadwal dan Pekerjaan) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.12: Harga Pekerjaan/Jadwal Terhubung Katalog) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -638,8 +638,9 @@ Catatan pekerjaan harian: tanggal, pelanggan, jenis pekerjaan
 (Instal Ulang, Servis Laptop/PC, Servis Printer, CCTV, Jaringan, Home
 Service, Lainnya), deskripsi, perangkat, status
 **Menunggu → Proses → Selesai** (plus **Batal**, bisa dipulihkan dari
-Edit), biaya jasa + sparepart, metode pembayaran (Tunai/Transfer/
-QRIS/Tempo). Papan proses kolom Menunggu (kuning) / Proses (biru) /
+Edit). Harga tidak dimasukkan di kartu: harga berasal dari katalog
+Produk & Jasa lewat RAB/Invoice terhubung (Bab 27.12); biaya manual
+lama hanya riwayat. Papan proses kolom Menunggu (kuning) / Proses (biru) /
 Selesai (hijau) dengan hitungan + total rupiah per kolom, drag
 antar-kolom di desktop, tab per status di HP. Model tampilan bisa
 diganti Papan/Daftar ringkas/Tabel/Kartu besar, tersimpan per menu;
@@ -2245,3 +2246,28 @@ terkonfirmasi.
 - Task proyek: `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
   dan `NOTE.md`, mockup
   `MOCKUP-PENERAPAN-WORKFLOW-IT-GTG.html` (contoh fiktif).
+
+
+### 27.12 Harga Pekerjaan/Jadwal Terhubung Katalog (31 Desember 2026)
+
+- Disetujui Diyan 31 Desember 2026, dicatat dulu sebagai Tahap 9 di
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`.
+- Form Pekerjaan tidak lagi memasukkan biaya jasa, biaya sparepart,
+  dan metode pembayaran. Form Jadwal juga tidak memasukkan harga.
+  Harga diambil dari katalog Produk & Jasa lewat RAB/Invoice;
+  pembayaran dicatat di Invoice/Pembayaran.
+- Kartu pekerjaan menampilkan nilai Invoice terhubung, atau RAB
+  terhubung bila invoice belum ada. Bila belum ada keduanya tampil
+  tanda strip dan keterangan Harga via RAB / Invoice.
+- Buat Invoice dari kartu: item diisi dari RAB terhubung bila ada
+  (produk katalog dan modal katalog ikut), atau jasa katalog yang
+  namanya cocok dengan deskripsi, atau kosong untuk dipilih dari
+  katalog Produk & Jasa di editor invoice. Biaya manual kartu tidak
+  lagi dijadikan item invoice.
+- Data lama tidak dihapus dan tidak diubah: biaya jasa/sparepart/
+  metode pembayaran lama tetap tersimpan, tampil sebagai Riwayat
+  biaya lama di kartu dan form edit (hanya baca). Kartu baru selalu
+  mulai biaya manual nol. Tidak ada SQL baru.
+- Backup sebelum perubahan:
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-harga-katalog-2026-12-31/gtg-kerja-app-sebelum-harga-katalog.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.

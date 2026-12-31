@@ -1213,8 +1213,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const clientGuard = guardClientChoice(
       w.client_id !== undefined ? w.client_id : existing?.client_id ?? null, existing?.client_id);
     if (clientGuard) return clientGuard;
-    const service = w.service_fee ?? existing?.service_fee ?? 0;
-    const parts = w.parts_cost ?? existing?.parts_cost ?? 0;
+    // Harga pekerjaan tidak lagi dimasukkan manual: harga berasal dari
+    // katalog Produk & Jasa lewat RAB/Invoice. Biaya manual lama pada
+    // kartu yang sudah ada dipertahankan apa adanya sebagai riwayat dan
+    // tidak bisa diubah dari form; kartu baru selalu mulai dari nol.
+    const service = existing?.service_fee ?? 0;
+    const parts = existing?.parts_cost ?? 0;
     const row: WorkRecord = {
       id: w.id || uid(), work_date: w.work_date || existing?.work_date || todayISO(),
       client_id: w.client_id !== undefined ? w.client_id : existing?.client_id ?? null,
@@ -1227,7 +1231,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       completed_at: (w.status || existing?.status) === "selesai"
         ? existing?.completed_at || new Date().toISOString() : null,
       service_fee: service, parts_cost: parts, total: service + parts,
-      payment_method: w.payment_method !== undefined ? w.payment_method : existing?.payment_method ?? null,
+      payment_method: existing?.payment_method ?? null,
       notes: w.notes !== undefined ? w.notes : existing?.notes ?? null,
       flow_status: w.flow_status !== undefined ? w.flow_status : existing?.flow_status ?? null,
       rab_id: w.rab_id !== undefined ? w.rab_id : existing?.rab_id ?? null,

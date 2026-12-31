@@ -10,8 +10,8 @@ import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
-import { effectiveFlow, JOB_TYPES, PAYMENT_METHODS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
-import { formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
+import { effectiveFlow, JOB_TYPES, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
+import { formatDateId, formatRp, todayISO } from "../../lib/utils";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -113,6 +113,26 @@ function PekerjaanInner() {
   }, [params, db.schedules, db.work, schedulesError]);
 
   const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
+  // Harga tidak lagi dimasukkan di kartu pekerjaan. Nilai yang tampil
+  // diambil dari Invoice/RAB terhubung (itemnya dari katalog Produk &
+  // Jasa). Biaya manual lama hanya tampil sebagai riwayat, tidak diubah.
+  function linkedPrice(w: WorkRecord): { amount: number | null; label: string } {
+    const invoice = db.invoices.find((i) => i.work_record_id === w.id);
+    if (invoice) {
+      const amount = db.items.filter((i) => i.invoice_id === invoice.id)
+        .reduce((sum, i) => sum + i.subtotal, 0) - (invoice.discount || 0);
+      return { amount: Math.max(amount, 0), label: "Invoice terhubung · katalog" };
+    }
+    const rab = w.rab_id ? db.rabs.find((r) => r.id === w.rab_id)
+      : db.rabs.find((r) => r.work_record_id === w.id);
+    if (rab) {
+      const amount = db.rabItems.filter((i) => i.rab_id === rab.id)
+        .reduce((sum, i) => sum + i.subtotal, 0) - (rab.discount || 0);
+      return { amount: Math.max(amount, 0), label: "RAB terhubung · katalog" };
+    }
+    if (w.total > 0) return { amount: w.total, label: "Riwayat biaya lama" };
+    return { amount: null, label: "Harga via RAB / Invoice" };
+  }
   const filtered = useMemo(() => db.work.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -245,7 +265,7 @@ function PekerjaanInner() {
             {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
           </p>
           <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-            {formatDateId(w.work_date)}{w.payment_method ? ` · ${w.payment_method}` : ""}
+            {formatDateId(w.work_date)}
           </p>
           {w.notes && <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
           {flowBlock(w)}
@@ -253,8 +273,10 @@ function PekerjaanInner() {
         <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
           <StatusBadge status={w.status} />
           <div className="shrink-0 text-right">
-            <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
-            <p className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">jasa {formatRp(w.service_fee)} + part {formatRp(w.parts_cost)}</p>
+            {(() => { const price = linkedPrice(w); return (<>
+              <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{price.amount == null ? "—" : formatRp(price.amount)}</p>
+              <p className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">{price.label}{price.label === "Riwayat biaya lama" && w.payment_method ? ` · ${w.payment_method}` : ""}</p>
+            </>); })()}
           </div>
         </div>
         {w.status === "batal" && (
@@ -312,7 +334,7 @@ function PekerjaanInner() {
         </p>
         <div className="mt-2 flex items-center justify-between gap-2">
           <StatusBadge status={w.status} />
-          <p className="whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
+          {(() => { const price = linkedPrice(w); return <p className="whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50" title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</p>; })()}
         </div>
         <div className="mt-2 flex items-center gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-700/60">
           {prev && (
@@ -459,7 +481,7 @@ function PekerjaanInner() {
                 </p>
               </div>
               <StatusBadge status={w.status} />
-              <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</p>
+              {(() => { const price = linkedPrice(w); return <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50" title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</p>; })()}
               {rowActions(w)}
             </div>
           ))}
@@ -475,7 +497,7 @@ function PekerjaanInner() {
                 <th className="hidden w-[18%] px-4 py-3 md:table-cell">Pelanggan</th>
                 <th className="hidden w-[13%] px-4 py-3 lg:table-cell">Tanggal</th>
                 <th className="w-[18%] px-4 py-3 sm:w-[14%]">Status</th>
-                <th className="w-[22%] px-4 py-3 text-right sm:w-[15%]">Total</th>
+                <th className="w-[22%] px-4 py-3 text-right sm:w-[15%]">Harga RAB/Invoice</th>
                 <th className="w-[30%] px-4 py-3 text-right sm:w-[24%]">Aksi</th>
               </tr>
             </thead>
@@ -491,7 +513,7 @@ function PekerjaanInner() {
                   <td className="hidden break-words px-4 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(w.client_id)}</td>
                   <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{formatDateId(w.work_date)}</td>
                   <td className="px-4 py-3"><StatusBadge status={w.status} /></td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50">{formatRp(w.total)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50">{(() => { const price = linkedPrice(w); return <span title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</span>; })()}</td>
                   <td className="px-4 py-3"><div className="flex justify-end">{rowActions(w)}</div></td>
                 </tr>
               ))}
@@ -511,7 +533,7 @@ function PekerjaanInner() {
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {COLUMNS.map((c) => {
           const rows = byStatus[c.status];
-          const total = rows.reduce((s, w) => s + w.total, 0);
+          const total = rows.reduce((s, w) => s + (linkedPrice(w).amount || 0), 0);
           return (
             <section key={c.status} aria-label={`Kolom ${c.label}`}
               onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropCol(c.status); }}
@@ -545,7 +567,7 @@ function PekerjaanInner() {
               </div>
               {rows.length > 0 && (
                 <p className="px-1 pt-3 text-right text-xs font-semibold text-slate-400 dark:text-slate-500">
-                  Total {formatRp(total)}
+                  Total RAB/Invoice {formatRp(total)}
                 </p>
               )}
             </section>
@@ -635,30 +657,18 @@ function PekerjaanInner() {
               </Field>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Selama RAB belum disetujui, pekerjaan belum dijadwalkan keluar. Barang dibawa workshop: pilih Barang di Workshop, lalu Siap Diantar dan jadwal antar kembali dari menu Jadwal.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Biaya jasa (Rp)">
-                <input inputMode="numeric" value={editing.service_fee ?? ""} onChange={(e) => setEditing({ ...editing, service_fee: parseNum(e.target.value) })} className={inputCls} placeholder="0" />
-              </Field>
-              <Field label="Biaya sparepart (Rp)">
-                <input inputMode="numeric" value={editing.parts_cost ?? ""} onChange={(e) => setEditing({ ...editing, parts_cost: parseNum(e.target.value) })} className={inputCls} placeholder="0" />
-              </Field>
+            <div className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
+              <p className="font-bold">Harga dari Produk &amp; Jasa</p>
+              <p className="mt-1">Biaya jasa, sparepart, dan metode pembayaran tidak dimasukkan di kartu pekerjaan/jadwal. Buat RAB atau Invoice dari kartu ini, lalu pilih item dari katalog Produk &amp; Jasa; pembayaran dicatat di Invoice.</p>
+              {editing.id && (editing.total || 0) > 0 && (
+                <p className="mt-2 text-xs font-semibold">Riwayat biaya lama tetap disimpan, tidak diubah: jasa {formatRp(editing.service_fee || 0)} + sparepart {formatRp(editing.parts_cost || 0)} = {formatRp(editing.total || 0)}{editing.payment_method ? ` · ${editing.payment_method}` : ""}.</p>
+              )}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Metode pembayaran" optional>
-                <select value={editing.payment_method || ""} onChange={(e) => setEditing({ ...editing, payment_method: e.target.value || null })} className={inputCls}>
-                  <option value="">Belum dibayar</option>
-                  {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
-                </select>
-              </Field>
-              <Field label="Catatan" optional>
-                <input value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} placeholder="Catatan tambahan" />
-              </Field>
-            </div>
+            <Field label="Catatan" optional>
+              <input value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value || null })} className={inputCls} placeholder="Catatan tambahan" />
+            </Field>
             <ErrorBox text={error} />
-            <FormActions summary={<>
-              <span className="font-semibold text-slate-500 dark:text-slate-400">Total biaya</span>
-              <span className="text-base font-extrabold text-navy-700 dark:text-slate-50">{formatRp((editing.service_fee || 0) + (editing.parts_cost || 0))}</span>
-            </>}>
+            <FormActions>
               <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : scheduleId ? "Simpan & Selesaikan Jadwal" : "Simpan Pekerjaan"}</Btn>
               <Btn variant="outline" onClick={closeEditing}>Batal</Btn>
             </FormActions>

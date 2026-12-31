@@ -153,6 +153,10 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
             className={inputCls} placeholder="Alamat/lokasi pekerjaan" />
         </Field>
 
+        <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
+          Jadwal tidak memasukkan harga. Harga diambil dari katalog Produk &amp; Jasa lewat RAB/Invoice pada kartu pekerjaan terhubung.
+        </p>
+
         <Field label="Catatan" optional>
           <textarea rows={3} value={form.description || ""}
             onChange={(e) => setForm({ ...form, description: e.target.value })}

@@ -19,9 +19,37 @@ function NotaBaruInner() {
     if (workId) {
       const w = db.work.find((x) => x.id === workId);
       if (!w) return null;
-      const items: InvoiceDraftItem[] = [{ product_id: null, description: w.description, detail: w.device, warranty: null, qty: 1, unit: "paket", unit_price: w.service_fee, cost_price: null, item_kind: "jasa" }];
-      if (w.parts_cost > 0) items.push({ product_id: null, description: "Sparepart / bahan", detail: null, warranty: null, qty: 1, unit: "paket", unit_price: w.parts_cost, cost_price: null, item_kind: "produk" });
-      return { clientId: w.client_id || "", items };
+      // Harga tidak diambil dari biaya manual kartu pekerjaan. Urutan:
+      // 1) item RAB terhubung (harga disepakati, asal katalog),
+      // 2) jasa katalog yang namanya cocok dengan deskripsi pekerjaan,
+      // 3) kosong: pengguna memilih item Produk & Jasa di editor.
+      const rab = w.rab_id ? db.rabs.find((r) => r.id === w.rab_id)
+        : db.rabs.find((r) => r.work_record_id === w.id);
+      const rabItems = rab ? db.rabItems.filter((i) => i.rab_id === rab.id) : [];
+      if (rabItems.length > 0) {
+        const items: InvoiceDraftItem[] = rabItems.map((i) => {
+          const product = i.product_id ? db.products.find((x) => x.id === i.product_id) : undefined;
+          return {
+            product_id: i.product_id, description: i.description,
+            detail: i.detail, warranty: i.warranty || null,
+            qty: i.volume, unit: (i.unit || "").trim() || "unit",
+            unit_price: i.unit_price,
+            cost_price: product ? product.cost_price ?? null : null,
+            item_kind: i.group_name === "jasa" ? "jasa" : "produk",
+          };
+        });
+        return { clientId: w.client_id || rab?.client_id || "", items };
+      }
+      const desc = w.description.toLowerCase();
+      const service = db.services.filter((x) => x.is_active).find((x) => {
+        const name = x.name.trim().toLowerCase();
+        return name.length >= 4 && (desc.includes(name) || name.includes(desc));
+      });
+      if (service) {
+        const item = serviceDraft(service);
+        return { clientId: w.client_id || "", items: [{ ...item, detail: w.device || item.detail }] };
+      }
+      return { clientId: w.client_id || "", items: [] };
     }
     if (serviceId) {
       const s = db.services.find((x) => x.id === serviceId);
@@ -29,14 +57,14 @@ function NotaBaruInner() {
       return { items: [serviceDraft(s)] };
     }
     return null;
-  }, [db.work, db.services, workId, serviceId]);
+  }, [db.work, db.services, db.rabs, db.rabItems, db.products, workId, serviceId]);
 
   const nextNo = useMemo(() => Math.max(90, ...db.invoices.map((i) => i.no)) + 1, [db.invoices]);
   const today = todayISO();
 
   return (
     <Shell>
-      <PageTitle title="Buat Invoice" subtitle={workId ? "Data terisi dari catatan pekerjaan — periksa lalu simpan." : serviceId ? "Item terisi dari katalog jasa — pilih pelanggan lalu simpan." : "Isi pelanggan dan item, lalu simpan untuk mendapatkan tautan berbagi."} />
+      <PageTitle title="Buat Invoice" subtitle={workId ? "Pelanggan terisi dari kartu pekerjaan. Harga dari RAB terhubung atau pilih item katalog Produk & Jasa, lalu simpan." : serviceId ? "Item terisi dari katalog jasa — pilih pelanggan lalu simpan." : "Isi pelanggan dan item, lalu simpan untuk mendapatkan tautan berbagi."} />
       <InvoiceEditor
         mode="create"
         initial={{ clientId: "", issueDate: today, dueDate: addDaysISO(today, 7), discount: 0, notes: "", items: [] }}
