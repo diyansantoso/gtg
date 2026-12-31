@@ -5,7 +5,7 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { isProfileApproved, profileApprovalStatus } from "./types";
-import type { CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkRecord, WorkStatus } from "./types";
+import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkRecord, WorkStatus } from "./types";
 import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
@@ -92,6 +92,7 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     rabItems: db.rabItems.filter((i) => rabIds.has(i.rab_id)),
     receipts,
     stockMovements: [],
+    auditLogs: [],
   };
 }
 
@@ -127,6 +128,8 @@ interface Store {
   modalSqlMissing: boolean;
   /** Pesan bila tabel riwayat stok belum ada (SQL Persediaan belum dijalankan). */
   stockError: string | null;
+  /** Pesan bila tabel audit log belum ada (SQL audit belum dijalankan). */
+  auditError: string | null;
   /** Admin: tambah/kurang stok manual dengan alasan + modal terakhir opsional. */
   adjustStock: (input: { product_id: string; delta: number; reason: string; note?: string | null; cost_price?: number | null }) => Promise<Result>;
   login: (email: string, password: string) => Promise<Result>;
@@ -270,6 +273,7 @@ function loadDemoDB(): DB {
       merged.serviceCategories = Array.isArray(parsed.serviceCategories) ? parsed.serviceCategories : seed.serviceCategories;
       merged.serviceUnits = Array.isArray(parsed.serviceUnits) ? parsed.serviceUnits : seed.serviceUnits;
       merged.clientSalutations = Array.isArray(parsed.clientSalutations) ? parsed.clientSalutations : seed.clientSalutations;
+      merged.auditLogs = Array.isArray((parsed as DB).auditLogs) ? (parsed as DB).auditLogs : [];
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -486,6 +490,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const [modalSqlMissing, setModalSqlMissing] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -495,10 +500,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(DB_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
   }, []);
 
+
+  /** Catat audit log internal. Fire-and-forget: gagal/SQL belum jalan
+   * tidak pernah menggagalkan simpan utama. Khusus admin membacanya. */
+  const logAudit = useCallback((entity: string, entityId: string | null, action: string, summary: string) => {
+    const actor = userRef.current;
+    if (!actor) return;
+    const row: AuditLog = {
+      id: uid(), actor_id: actor.id, actor_name: actor.name, actor_role: actor.role,
+      entity, entity_id: entityId, action, summary, created_at: new Date().toISOString(),
+    };
+    if (isDemo) {
+      const next = { ...dbRef.current, auditLogs: [row, ...(dbRef.current.auditLogs || [])].slice(0, 500) };
+      dbRef.current = next; setDb(next);
+      try { localStorage.setItem(DB_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
+      return;
+    }
+    const sb = getSupabase();
+    if (!sb) return;
+    void sb.from("audit_logs").insert(row).then(({ error }) => {
+      if (!error && actor.role === "admin") {
+        setDb((d) => ({ ...d, auditLogs: [row, ...(d.auditLogs || [])].slice(0, 500) }));
+      }
+    }, () => undefined);
+  }, [isDemo]);
+
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, modalProbe] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, modalProbe] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("client_salutations").select("*").order("sort_order").order("name"),
@@ -518,6 +548,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("rab_items").select("*").order("created_at"),
       sb.from("receipts").select("*").order("no", { ascending: false }),
       sb.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(500),
+      sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(500),
       // Probe kolom modal per item: error kolom = SQL modal belum jalan.
       sb.from("invoice_items").select("cost_price,item_kind").limit(1),
     ]);
@@ -544,6 +575,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? "Riwayat stok belum aktif. Jalankan SQL supabase/persediaan-stok.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Daftar stok di bawah tetap terbaca dari Produk & Jasa."
         : `Riwayat stok gagal dimuat: ${stockMovements.error.message}`)
       : null);
+    setAuditError(auditLogs.error
+      ? "Audit log belum aktif. Jalankan SQL audit log sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Perubahan tetap bisa disimpan, hanya belum tercatat."
+      : null);
     setModalSqlMissing(Boolean(modalProbe.error && /cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(modalProbe.error.message)));
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
@@ -568,6 +602,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       rabs: rabs.error ? [] : ((rabs.data || []) as RabDocument[]).map(normalizeRab),
       rabItems: rabItems.error ? [] : sortDocumentItems(((rabItems.data || []) as RabItem[]).map(normalizeRabItem)),
       receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
+      auditLogs: auditLogs.error ? [] : ((auditLogs.data || []) as AuditLog[]),
       stockMovements: stockMovements.error ? [] : ((stockMovements.data || []) as StockMovement[]).map((m) => ({ ...m, delta: num(m.delta), balance_after: num(m.balance_after), cost_price: m.cost_price == null ? null : num(m.cost_price) })),
       settings: settingsObj,
     }, profile ?? userRef.current);
@@ -578,7 +613,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
     profiles: [profile], clients: [], clientSalutations: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
-    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [],
+    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [], auditLogs: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
 
@@ -1085,6 +1120,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!row.name) return { ok: false, error: "Nama pelanggan wajib diisi." };
     const { created_at: _c, notes: _n, ...payload } = row;
     const res = await upsertRow("clients", isDemo ? row : (payload as Client), (d) => ({ ...d, clients: replaceById(d.clients, row) }));
+    if (res.ok) logAudit("pelanggan", row.id, existing ? "ubah" : "buat", `${existing ? "Mengubah" : "Membuat"} pelanggan ${clientDisplayName(row)}`);
     return { ...res, id: row.id };
   };
 
@@ -1107,6 +1143,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!row.name) return { ok: false, error: "Nama produk wajib diisi." };
     const { created_at: _c, updated_at: _u, ...payload } = row;
     const res = await upsertRow("products", isDemo ? row : (payload as Product), (d) => ({ ...d, products: replaceById(d.products, row) }));
+    if (res.ok) logAudit("produk", row.id, existing ? "ubah" : "buat", `${existing ? "Mengubah" : "Membuat"} produk ${row.name}, harga jual Rp${row.sell_price.toLocaleString("id-ID")}, stok ${row.stock} ${row.unit}`);
     return { ...res, id: row.id };
   };
 
@@ -1134,6 +1171,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? { ...x, track_stock: true, stock: balance, cost_price: cost ?? x.cost_price } : x),
         stockMovements: [movement, ...dbRef.current.stockMovements],
       });
+      logAudit("stok", product.id, "sesuaikan", `Stok ${product.name} ${delta > 0 ? "+" : ""}${delta} ${product.unit} menjadi ${balance} (${reason})`);
       return { ok: true };
     }
     const sb = getSupabase();
@@ -1148,6 +1186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return { ok: false, error: error.message };
     }
+    logAudit("stok", product.id, "sesuaikan", `Stok ${product.name} ${delta > 0 ? "+" : ""}${delta} ${product.unit} menjadi ${balance} (${reason})`);
     await reload();
     return { ok: true };
   };
@@ -1200,7 +1239,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (refs.length > 0) {
       return { ok: false, error: `Pelanggan "${clientDisplayName(client)}" tidak bisa dihapus karena masih punya riwayat: ${refs.join(", ")}. Dokumen lama harus tetap utuh — gunakan tombol Nonaktifkan bila pelanggan sudah tidak dipakai.` };
     }
-    return deleteRow("clients", id, (db) => ({ ...db, clients: db.clients.filter((x) => x.id !== id) }));
+    const res = await deleteRow("clients", id, (db) => ({ ...db, clients: db.clients.filter((x) => x.id !== id) }));
+    if (res.ok) logAudit("pelanggan", id, "hapus", `Menghapus pelanggan ${clientDisplayName(client)}`);
+    return res;
   };
 
   const bulkSetClientSharing: Store["bulkSetClientSharing"] = async (ids, shared) => {
@@ -1229,12 +1270,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteProduct: Store["deleteProduct"] = async (id) => {
     const own = guardDocument("product", id); if (own) return own;
-    return deleteRow("products", id, (d) => ({
+    const product = dbRef.current.products.find((x) => x.id === id);
+    const res = await deleteRow("products", id, (d) => ({
       ...d,
       products: d.products.filter((x) => x.id !== id),
       items: d.items.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
       rabItems: d.rabItems.map((i) => (i.product_id === id ? { ...i, product_id: null } : i)),
     }));
+    if (res.ok) logAudit("produk", id, "hapus", `Menghapus produk ${product?.name || id}`);
+    return res;
   };
 
 
@@ -1597,6 +1641,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return used ? { ...p, stock: p.stock - used } : p;
       });
       persistDemo({ ...d, invoices: [inv, ...d.invoices], items: [...items, ...d.items], payments: [...payments, ...d.payments], products });
+      logAudit("invoice", inv.id, "buat", `Membuat invoice INV/${String(inv.no).padStart(5, "0")} total Rp${total.toLocaleString("id-ID")}${paid > 0 ? `, pembayaran awal Rp${paid.toLocaleString("id-ID")}` : ""}`);
       return { ok: true, id: inv.id };
     }
     const sb = getSupabase();
@@ -1620,6 +1665,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       if (payError) return { ok: false, error: `Invoice terbuat, tetapi pembayaran awal gagal: ${payError.message}` };
     }
+    logAudit("invoice", inv.id as string, "buat", `Membuat invoice total Rp${total.toLocaleString("id-ID")}${paid > 0 ? `, pembayaran awal Rp${paid.toLocaleString("id-ID")}` : ""}`);
     await reload();
     const warning = itemWarnings(itemRes); return { ok: true, id: inv.id as string, ...(warning ? { warning } : {}) };
   };
@@ -1673,6 +1719,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : i)),
         items: [...items, ...d0.items.filter((i) => i.invoice_id !== invoiceId)],
       });
+      logAudit("invoice", invoiceId, "ubah", `Mengubah invoice INV/${String(existing.no).padStart(5, "0")}, status ${status}`);
       return { ok: true, id: invoiceId };
     }
 
@@ -1730,6 +1777,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
     }
     await reload();
+    logAudit("invoice", invoiceId, "ubah", `Mengubah invoice INV/${String(existing.no).padStart(5, "0")}, status ${status}`);
     const warning = itemWarnings(insertRes); return { ok: true, id: invoiceId, ...(warning ? { warning } : {}) };
   };
 
@@ -1801,6 +1849,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === invoiceId), payments.filter((p) => p.invoice_id === invoiceId)) }
         : inv);
       persistDemo({ ...d, payments, invoices });
+      logAudit("pembayaran", row.id, "buat", `Mencatat pembayaran Rp${amount.toLocaleString("id-ID")} via ${method} untuk invoice`);
       return { ok: true };
     }
     const sb = getSupabase();
@@ -1913,12 +1962,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) } : inv);
       persistDemo({ ...d, payments, invoices });
+      logAudit("pembayaran", paymentId, "koreksi", `Mengoreksi pembayaran menjadi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}: ${reason.trim()}`);
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
     if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
+    logAudit("pembayaran", paymentId, "koreksi", `Mengoreksi pembayaran menjadi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}: ${reason.trim()}`);
+    logAudit("pembayaran", paymentId, "batalkan", `Membatalkan pembayaran Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
     const fresh = await loadSupabase();
     if (fresh) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
     return { ok: true };
@@ -1938,12 +1990,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) } : inv);
       persistDemo({ ...d, payments, invoices });
+      logAudit("pembayaran", paymentId, "batalkan", `Membatalkan pembayaran Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
     if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
+    logAudit("pembayaran", paymentId, "batalkan", `Membatalkan pembayaran Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
     const fresh = await loadSupabase();
     if (fresh) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
     notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
@@ -1970,6 +2024,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const nextStatus = willBatal ? "batal" : deriveStatus({ ...inv, status: "belum_lunas" }, d.items.filter((i) => i.invoice_id === invoiceId), d.payments.filter((p) => p.invoice_id === invoiceId));
       persistDemo({ ...d, products, invoices: d.invoices.map((i) => (i.id === invoiceId ? { ...i, status: nextStatus } : i)) });
+      logAudit("invoice", invoiceId, "status", `Mengubah status invoice INV/${String(inv.no).padStart(5, "0")} menjadi ${nextStatus}`);
       return { ok: true };
     }
     const sb = getSupabase();
@@ -1982,6 +2037,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const { error } = await sb.from("invoices").update({ status: next }).eq("id", invoiceId);
     if (error) return { ok: false, error: error.message };
+    logAudit("invoice", invoiceId, "status", `Mengubah status invoice menjadi ${next}`);
     await reload();
     notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === invoiceId)?.share_token);
     return { ok: true };
@@ -2002,12 +2058,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
       }
       persistDemo({ ...d, products, invoices: d.invoices.filter((i) => i.id !== invoiceId), items: d.items.filter((i) => i.invoice_id !== invoiceId), payments: d.payments.filter((p) => p.invoice_id !== invoiceId) });
+      logAudit("invoice", invoiceId, "hapus", `Menghapus invoice ${inv ? `INV/${String(inv.no).padStart(5, "0")}` : invoiceId}`);
       return { ok: true };
     }
     const proofPaths = dbRef.current.payments
       .filter((x) => x.invoice_id === invoiceId)
       .map((x) => x.proof_path);
+    const invNo = dbRef.current.invoices.find((i) => i.id === invoiceId)?.no;
     const res = await deleteRow("invoices", invoiceId, (d) => d);
+    if (res.ok) logAudit("invoice", invoiceId, "hapus", `Menghapus invoice ${invNo ? `INV/${String(invNo).padStart(5, "0")}` : invoiceId}`);
     if (res.ok) {
       // Baris pembayaran ikut terhapus cascade; berkas buktinya dibersihkan.
       for (const path of proofPaths) await removeProofFile(path);
@@ -2593,7 +2652,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
     saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,

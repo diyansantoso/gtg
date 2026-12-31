@@ -95,6 +95,12 @@ export type ProductMasterKind = CatalogMasterKind;
 export type ServiceMasterKind = CatalogMasterKind;
 export interface Product { id: string; created_by?: string | null; name: string; sku: string | null; category: string; sell_price: number; cost_price: number | null; unit: string; track_stock: boolean; stock: number; min_stock: number; description: string | null; warranty?: string | null; is_active: boolean; created_at: string; updated_at?: string; }
 /** Satu riwayat pergerakan stok menu Persediaan (khusus admin). */
+/** Satu baris audit log internal (khusus admin, tidak tampil pelanggan). */
+export interface AuditLog {
+  id: string; actor_id: string | null; actor_name: string; actor_role: string;
+  entity: string; entity_id: string | null; action: string; summary: string;
+  created_at: string;
+}
 export interface StockMovement {
   id: string; product_id: string | null; product_name: string;
   /** Positif = stok masuk, negatif = stok keluar. */

@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **30 Desember 2026** (Bab 27: fitur 29–30 Desember 2026) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.10: Audit Log) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -2183,3 +2183,29 @@ terkonfirmasi.
 - Cara pakai: Invoice → detail → kartu Pembayaran → isi jumlah/
   tanggal/metode/catatan → Catat Pembayaran, atau Lunasi. Admin:
   Koreksi/Batalkan di baris pembayaran, isi alasan.
+
+### 27.10 Audit Log (31 Desember 2026)
+
+- Menu Sistem → **Audit Log** (`/audit`), khusus admin, tidak tampil
+  ke pelanggan/teknisi. Mencatat siapa (nama + peran), kapan, jenis,
+  aksi, dan ringkasan perubahan untuk invoice (buat/ubah/status/
+  hapus), pelanggan (buat/ubah/hapus), produk (buat/ubah/hapus),
+  stok (sesuaikan manual), dan pembayaran (buat/koreksi/batalkan
+  beserta alasan). Filter jenis, aksi, rentang tanggal, dan cari
+  nama/isi. Maksimal 500 catatan terakhir dimuat.
+- Pencatatan fire-and-forget: gagal audit tidak menggagalkan simpan
+  utama. SQL: `supabase/audit-log.sql` idempoten, tabel
+  `audit_logs`, RLS admin membaca, pengguna aktif mencatat aksinya
+  sendiri, tanpa policy update/delete. Sebelum SQL, menu menampilkan
+  notice belum aktif dan perubahan tetap bisa disimpan tetapi belum
+  tercatat.
+- Backup sebelum perubahan:
+  `~/workspace/proactivity/audit-log-31-des-2026/backup-sebelum-audit-log-2026-12-31.tar.gz`
+  (tanpa node_modules/.next). Restore: ekstrak menimpa folder
+  `gtg-kerja-app`, build ulang, deploy ulang.
+- Pembayaran nyata: deployment commit `a88b51d` dan SQL
+  pembayaran-nyata belum dinyatakan Diyan sudah dijalankan/terbukti
+  live pada saat Bab ini ditulis; audit pembayaran tetap tercatat
+  untuk catat/koreksi/batalkan yang berhasil.
+- Cara pakai: login admin → menu Sistem → Audit Log → saring jenis/
+  aksi/tanggal atau cari nama.

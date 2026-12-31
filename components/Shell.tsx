@@ -70,10 +70,7 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
       { href: "/pengguna", label: "Pengguna", icon: ShieldCheck, admin: true },
       { href: "/bot-ai", label: "Bot AI", icon: Bot, admin: true },
       { href: "/pengaturan", label: "Pengaturan", icon: Settings },
-      {
-        label: "Audit & Backup", icon: Receipt, admin: true,
-        concept: "Log audit menyeluruh masih konsep. Backup terenkripsi mingguan dari PC tetap berjalan seperti sekarang.",
-      },
+      { href: "/audit", label: "Audit Log", icon: Receipt, admin: true },
     ],
   },
 ];

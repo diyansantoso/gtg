@@ -1,10 +1,10 @@
-import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type ClientSalutationMaster, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type StockMovement, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
+import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type ClientSalutationMaster, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type StockMovement, type AuditLog, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
   profiles: Profile[]; clients: Client[]; clientSalutations: ClientSalutationMaster[]; products: Product[]; productCategories: ProductCategory[]; productUnits: ProductUnit[]; serviceCategories: ServiceCategory[]; serviceUnits: ServiceUnit[]; work: WorkRecord[];
-  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; stockMovements: StockMovement[]; settings: Settings;
+  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; stockMovements: StockMovement[]; auditLogs: AuditLog[]; settings: Settings;
 }
 
 export const DEMO_USERS: DemoUser[] = [
@@ -138,7 +138,7 @@ export function seedDB(): DB {
   ];
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts, stockMovements,
+    clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts, stockMovements, auditLogs: [],
     settings: { ...DEFAULT_SETTINGS },
   };
 }
