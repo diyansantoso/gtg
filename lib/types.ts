@@ -171,7 +171,23 @@ export interface WorkRecord { id: string; work_date: string; client_id: string |
   /** Status alur workflow (kolom opsional sebelum SQL workflow-jadwal-pekerjaan). */
   flow_status?: WorkFlowStatus | null;
   /** RAB yang terhubung ke kartu pekerjaan ini (opsional sebelum SQL). */
-  rab_id?: string | null; }
+  rab_id?: string | null;
+  /** Kartu asal bila kartu ini komplain garansi (opsional sebelum SQL komplain-garansi). Riwayat asal tidak diubah. */
+  origin_work_id?: string | null;
+  /** Keluhan pelanggan pada komplain garansi. */
+  complaint?: string | null;
+  /** berlaku = invoice Rp0 garansi; luar_garansi = ada tambahan; perlu_cek = belum diputuskan. */
+  warranty_status?: WarrantyClaimStatus | null;
+  /** Garansi berlaku sampai tanggal ini (bila diketahui). */
+  warranty_until?: string | null; }
+export type WarrantyClaimStatus = "berlaku" | "luar_garansi" | "perlu_cek";
+export const WARRANTY_CLAIM_OPTIONS: Array<{ value: WarrantyClaimStatus; label: string }> = [
+  { value: "berlaku", label: "Garansi Berlaku (Rp0)" },
+  { value: "luar_garansi", label: "Luar Garansi (Ada Tambahan)" },
+  { value: "perlu_cek", label: "Perlu Cek Dulu" },
+];
+export const WARRANTY_CLAIM_LABEL: Record<string, string> = Object.fromEntries(
+  WARRANTY_CLAIM_OPTIONS.map((o) => [o.value, o.label]));
 export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (kolom opsional: database
    * lama sebelum SQL tanda-tangan-pin dijalankan belum punya kolom ini). */

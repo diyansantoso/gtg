@@ -2367,3 +2367,34 @@ terkonfirmasi.
   tampilan halaman Pekerjaan. Backup sebelum perubahan:
   `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-frontend-pekerjaan-2026-12-31/gtg-kerja-app-sebelum-frontend-pekerjaan.tar.gz`.
   Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+
+### 27.16 Alur Komplain Garansi (31 Desember 2026)
+
+- Diminta Diyan 31 Desember 2026. Dicatat Tahap 13 di
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
+  dan Catatan Kerja Muse sebelum dikerjakan, backup dulu.
+- Cara pakai: pada kartu pekerjaan yang sudah Selesai, buka menu
+  titik tiga lalu **Komplain Garansi**. Terbentuk kartu BARU
+  terhubung kartu asal (pelanggan, perangkat, jenis terisi);
+  riwayat kartu asal tidak diubah sama sekali.
+- Form komplain: keluhan pelanggan (wajib), status garansi
+  **Garansi Berlaku (Rp0)** / **Luar Garansi (Ada Tambahan)** /
+  **Perlu Cek Dulu**, dan tanggal garansi sampai bila diketahui.
+  Kartu menampilkan kotak Komplain Garansi berisi status,
+  keluhan, dan asal pekerjaan beserta tanggalnya.
+- Alur kartu komplain sama seperti pekerjaan biasa: Langkah
+  berikutnya **Jadwalkan Kunjungan Lagi**, Berangkat, Sampai &
+  Mulai Dikerjakan, lalu dua opsi sejajar **Selesai di Lokasi**
+  atau **Barang Dibawa ke Workshop**, Siap Diantar, antar kembali.
+- Invoice: garansi berlaku menghasilkan **Buat Invoice Garansi
+  Rp0** terisi item Layanan Garansi Rp0 beserta keluhan; luar
+  garansi/perlu cek menghasilkan **Buat Invoice Tambahan**,
+  item tambahan dipilih dari katalog Produk & Jasa.
+- SQL baru idempoten `supabase/komplain-garansi.sql` menambah
+  `origin_work_id`, `complaint`, `warranty_status`,
+  `warranty_until` pada `work_records`. Sebelum SQL dijalankan
+  kartu biasa tetap jalan; menyimpan kartu komplain ditolak
+  dengan pesan menjalankan SQL itu, tidak hilang diam-diam.
+- Backup sebelum perubahan:
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-komplain-garansi-2026-12-31/gtg-kerja-app-sebelum-komplain-garansi.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.

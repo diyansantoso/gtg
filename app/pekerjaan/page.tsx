@@ -10,7 +10,7 @@ import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
-import { effectiveFlow, JOB_TYPES, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
+import { effectiveFlow, JOB_TYPES, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { formatDateId, formatRp, todayISO } from "../../lib/utils";
 
 function jobTypeFromSchedule(title: string): string {
@@ -138,7 +138,7 @@ function PekerjaanInner() {
   const filtered = useMemo(() => db.work.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return [w.description, w.job_type, w.device || "", clientName(w.client_id)].join(" ").toLowerCase().includes(q);
+    return [w.description, w.job_type, w.device || "", w.complaint || "", w.origin_work_id ? "komplain garansi" : "", clientName(w.client_id)].join(" ").toLowerCase().includes(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [db.work, db.clients, search]);
 
@@ -233,10 +233,13 @@ function PekerjaanInner() {
     const flow = effectiveFlow(w);
     const invoice = linkedInvoice(w);
     if (w.status === "batal") return { label: "Pulihkan ke Menunggu", hint: "Kartu batal dikembalikan ke antrean Menunggu.", run: () => void move(w, "menunggu") };
+    const isClaim = Boolean(w.origin_work_id);
     switch (flow) {
       case "booking":
       case "survey":
-        return { label: "Jadwalkan Keluar", hint: "Pekerjaan siap dijadwalkan keluar. Perlu penawaran dulu? Buat RAB dari menu titik tiga.", run: () => void moveFlow(w, "terjadwal") };
+        return isClaim
+          ? { label: "Jadwalkan Kunjungan Lagi", hint: "Komplain garansi siap dikunjungi lagi ke lokasi pelanggan.", run: () => void moveFlow(w, "terjadwal") }
+          : { label: "Jadwalkan Keluar", hint: "Pekerjaan siap dijadwalkan keluar. Perlu penawaran dulu? Buat RAB dari menu titik tiga.", run: () => void moveFlow(w, "terjadwal") };
       case "rab_dibuat":
         return { label: "Kirim RAB ke Pelanggan", hint: "Sesudah terkirim, status menunggu persetujuan pelanggan.", run: () => void moveFlow(w, "menunggu_persetujuan_rab") };
       case "menunggu_persetujuan_rab":
@@ -259,7 +262,11 @@ function PekerjaanInner() {
       case "invoice_dibuat":
         return invoice
           ? { label: "Lihat Invoice", hint: "Invoice sudah terhubung ke kartu ini.", run: () => router.push(`/invoice/detail/${invoice.id}`) }
-          : { label: "Buat Invoice", hint: "Pekerjaan selesai, buat invoice dari kartu ini.", run: () => router.push(`/invoice/baru?work=${w.id}`) };
+          : isClaim && w.warranty_status === "berlaku"
+            ? { label: "Buat Invoice Garansi Rp0", hint: "Garansi berlaku: invoice terisi layanan garansi Rp0.", run: () => router.push(`/invoice/baru?work=${w.id}`) }
+            : isClaim
+              ? { label: "Buat Invoice Tambahan", hint: "Luar garansi/perlu cek: isi item tambahan dari katalog Produk & Jasa.", run: () => router.push(`/invoice/baru?work=${w.id}`) }
+              : { label: "Buat Invoice", hint: "Pekerjaan selesai, buat invoice dari kartu ini.", run: () => router.push(`/invoice/baru?work=${w.id}`) };
       default:
         return null;
     }
@@ -300,6 +307,17 @@ function PekerjaanInner() {
               <Link href={`/invoice/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
                 <FileText className="h-4 w-4 shrink-0" aria-hidden /> Buat Invoice
               </Link>
+            )}
+            {!w.origin_work_id && (flow === "selesai" || flow === "invoice_dibuat") && (
+              <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); setEditing({
+                work_date: todayISO(), client_id: w.client_id, job_type: w.job_type,
+                device: w.device, status: "menunggu", flow_status: "booking",
+                description: `Komplain garansi: ${w.description}`,
+                origin_work_id: w.id, complaint: "", warranty_status: "perlu_cek", warranty_until: null,
+                notes: w.notes,
+              }); }} className={itemCls}>
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> Komplain Garansi
+              </button>
             )}
             {flow === "terjadwal" && w.status !== "batal" && (
               <button type="button" role="menuitem" disabled={!!movingId} onClick={() => void moveFlow(w, "ditunda")} className={itemCls}>
@@ -359,6 +377,16 @@ function PekerjaanInner() {
             ))}
           </ol>
         )}
+        {w.origin_work_id && (() => {
+          const origin = db.work.find((x) => x.id === w.origin_work_id);
+          return (
+            <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              <p className="font-extrabold">Komplain Garansi · {WARRANTY_CLAIM_LABEL[w.warranty_status || "perlu_cek"] || "Perlu Cek Dulu"}{w.warranty_until ? ` · sampai ${formatDateId(w.warranty_until)}` : ""}</p>
+              {w.complaint && <p className="mt-0.5">Keluhan: {w.complaint}</p>}
+              {origin && <p className="mt-0.5 font-semibold">Asal: {origin.description} · {formatDateId(origin.work_date)} (riwayat asal utuh)</p>}
+            </div>
+          );
+        })()}
         {(rab || sched) && (
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
             {rab && <Link href={`/rab/detail/${rab.id}`} className="text-violet-700 underline-offset-2 hover:underline dark:text-violet-300">RAB terhubung · {rab.status}</Link>}
@@ -720,7 +748,7 @@ function PekerjaanInner() {
       </>)}
 
       {editing && (
-        <Modal title={scheduleId ? "Selesaikan Jadwal" : editing.id ? "Edit Pekerjaan" : "Pekerjaan Baru"} onClose={closeEditing}>
+        <Modal title={scheduleId ? "Selesaikan Jadwal" : editing.origin_work_id && !editing.id ? "Komplain Garansi Baru" : editing.id ? "Edit Pekerjaan" : "Pekerjaan Baru"} onClose={closeEditing}>
           <form onSubmit={submit} className="space-y-4">
             {scheduleId && (
               <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
@@ -766,6 +794,31 @@ function PekerjaanInner() {
               </Field>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Selama RAB belum disetujui, pekerjaan belum dijadwalkan keluar. Barang dibawa workshop: pilih Barang di Workshop, lalu Siap Diantar dan jadwal antar kembali dari menu Jadwal.</p>
+            {editing.origin_work_id && (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
+                <p className="text-sm font-extrabold text-amber-900 dark:text-amber-100">Komplain Garansi</p>
+                {(() => { const origin = db.work.find((x) => x.id === editing.origin_work_id); return origin ? (
+                  <p className="text-xs font-semibold leading-relaxed text-amber-800 dark:text-amber-200">
+                    Terhubung kartu asal: {origin.description} · {formatDateId(origin.work_date)}. Riwayat kartu asal tidak diubah.
+                  </p>) : null; })()}
+                <Field label="Keluhan pelanggan">
+                  <textarea required rows={2} value={editing.complaint || ""} onChange={(e) => setEditing({ ...editing, complaint: e.target.value })} className={inputCls} placeholder="cth. Printer error lagi, hasil cetak bergaris" />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Status garansi">
+                    <select value={editing.warranty_status || "perlu_cek"} onChange={(e) => setEditing({ ...editing, warranty_status: e.target.value as WarrantyClaimStatus })} className={inputCls}>
+                      {WARRANTY_CLAIM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Garansi sampai" optional>
+                    <input type="date" value={editing.warranty_until || ""} onChange={(e) => setEditing({ ...editing, warranty_until: e.target.value || null })} className={inputCls} />
+                  </Field>
+                </div>
+                <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                  Garansi berlaku: sesudah selesai, invoice terisi layanan garansi Rp0. Luar garansi: invoice diisi item tambahan dari katalog. Alur kartu ini sama: kunjungan lagi, selesai di lokasi atau barang dibawa workshop.
+                </p>
+              </div>
+            )}
             <div className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
               <p className="font-bold">Harga dari Produk &amp; Jasa</p>
               <p className="mt-1">Biaya jasa, sparepart, dan metode pembayaran tidak dimasukkan di kartu pekerjaan/jadwal. Buat RAB atau Invoice dari kartu ini, lalu pilih item dari katalog Produk &amp; Jasa; pembayaran dicatat di Invoice.</p>

@@ -23,6 +23,18 @@ function NotaBaruInner() {
       // 1) item RAB terhubung (harga disepakati, asal katalog),
       // 2) jasa katalog yang namanya cocok dengan deskripsi pekerjaan,
       // 3) kosong: pengguna memilih item Produk & Jasa di editor.
+      // Komplain garansi berlaku: invoice Rp0 layanan garansi.
+      // Luar garansi/perlu cek: item tambahan dipilih dari katalog.
+      if (w.origin_work_id && w.warranty_status === "berlaku") {
+        const origin = db.work.find((x) => x.id === w.origin_work_id);
+        return { clientId: w.client_id || "", items: [{
+          product_id: null,
+          description: `Layanan Garansi — ${origin?.description || w.description}`,
+          detail: w.complaint ? `Keluhan: ${w.complaint}` : null,
+          warranty: w.warranty_until ? `Garansi berlaku sampai ${w.warranty_until}` : "Garansi berlaku",
+          qty: 1, unit: "kali", unit_price: 0, cost_price: 0, item_kind: "jasa" as const,
+        }] };
+      }
       const rab = w.rab_id ? db.rabs.find((r) => r.id === w.rab_id)
         : db.rabs.find((r) => r.work_record_id === w.id);
       const rabItems = rab ? db.rabItems.filter((i) => i.rab_id === rab.id) : [];

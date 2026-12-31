@@ -1000,6 +1000,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!retry.error) { await reload(); return { ok: true }; }
         return { ok: false, error: retry.error.message };
       }
+      if (table === "work_records" && /origin_work_id|complaint|warranty_status|warranty_until/i.test(error.message)) {
+        // Kolom komplain garansi belum ada: data komplain tidak boleh
+        // hilang diam-diam; kartu biasa tetap bisa disimpan tanpa kolom itu.
+        const r = row as Record<string, unknown>;
+        if (r.origin_work_id || r.complaint || r.warranty_status || r.warranty_until) {
+          return { ok: false, error: "Kolom komplain garansi belum ada di database. Jalankan SQL supabase/komplain-garansi.sql di Supabase SQL Editor project gtg, lalu coba simpan lagi. Data belum disimpan agar hubungan kartu asal dan keluhan tidak hilang diam-diam." };
+        }
+        const { origin_work_id: _o, complaint: _cp, warranty_status: _ws, warranty_until: _wu, ...rest } = r;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) { await reload(); return { ok: true }; }
+        return { ok: false, error: retry.error.message };
+      }
       if (/warranty|column|schema cache|PGRST204|42703/i.test(error.message)) {
         const warranty = (row as { warranty?: string | null }).warranty;
         if (!warranty) {
@@ -1235,6 +1247,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       notes: w.notes !== undefined ? w.notes : existing?.notes ?? null,
       flow_status: w.flow_status !== undefined ? w.flow_status : existing?.flow_status ?? null,
       rab_id: w.rab_id !== undefined ? w.rab_id : existing?.rab_id ?? null,
+      origin_work_id: w.origin_work_id !== undefined ? w.origin_work_id : existing?.origin_work_id ?? null,
+      complaint: w.complaint !== undefined ? (w.complaint?.trim() || null) : existing?.complaint ?? null,
+      warranty_status: w.warranty_status !== undefined ? w.warranty_status : existing?.warranty_status ?? null,
+      warranty_until: w.warranty_until !== undefined ? w.warranty_until : existing?.warranty_until ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
