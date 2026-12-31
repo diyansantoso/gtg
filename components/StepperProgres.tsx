@@ -29,7 +29,7 @@ interface Step {
   running: boolean;
 }
 
-export function StepperProgres({ work, events, invoice, payments, invoiceTotal, rab, className, workshopMode }: {
+export function StepperProgres({ work, events, invoice, payments, invoiceTotal, rab, className, workshopMode, locationLabel }: {
   work: WorkRecord;
   events: WorkStageEvent[];
   invoice?: Invoice | null;
@@ -39,6 +39,8 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
   className?: string;
   /** Datang ke Workshop: ditunggu = tanpa Siap Diambil/Diambil. */
   workshopMode?: "ditunggu" | "ditinggal" | null;
+  /** Nama tempat/alamat jadwal keluar, mis. Office BVS. */
+  locationLabel?: string | null;
 }) {
   const timeline = buildCardTimeline({
     work, events, invoice, payments, invoiceTotal,
@@ -71,12 +73,12 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
     { key: "survey", label: "Survey/RAB", stages: ["survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui"], show: rabPath },
     { key: "terjadwal", label: "Terjadwal", stages: ["terjadwal"], show: true },
     { key: "berangkat", label: "Berangkat", stages: ["berangkat"], show: true },
-    { key: "dikerjakan", label: "Dikerjakan", stages: ["dikerjakan_lokasi"], show: true },
-    { key: "workshop", label: "Workshop", stages: ["barang_workshop"], show: workshopPath },
+    { key: "dikerjakan", label: locationLabel ? `Dikerjakan di Lokasi · ${locationLabel}` : "Dikerjakan di Lokasi", stages: ["dikerjakan_lokasi"], show: true },
+    { key: "workshop", label: "Barang Dibawa ke Workshop", stages: ["barang_workshop"], show: workshopPath },
     { key: "sparepart", label: "Sparepart", stages: ["menunggu_sparepart", "sparepart_datang"], show: sparepartPath },
     { key: "siap", label: "Siap Diantar", stages: ["siap_diantar"], show: workshopPath },
     { key: "antar", label: "Antar Kembali", stages: ["antar_kembali"], show: workshopPath },
-    { key: "selesai", label: "Selesai", stages: ["selesai_lokasi", "selesai"], show: true },
+    { key: "selesai", label: workshopPath ? "Selesai" : locationLabel ? `Selesai di Lokasi · ${locationLabel}` : "Selesai di Lokasi", stages: ["selesai_lokasi", "selesai"], show: true },
     { key: "invoice", label: "Invoice", stages: ["invoice_dibuat"], show: Boolean(invoice) || hasStage(["invoice_dibuat"]) },
     { key: "lunas", label: "Lunas", stages: ["lunas"], show: Boolean(invoice) || hasStage(["lunas"]) },
   ];

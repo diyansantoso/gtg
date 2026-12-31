@@ -24,6 +24,8 @@ import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNa
 import { HapusPermanenModal } from "../../components/HapusPermanenModal";
 import { StepperProgres } from "../../components/StepperProgres";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
+import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
+import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -48,7 +50,7 @@ const COLUMNS: Array<{
 ];
 
 /** Progres ringkas kartu: 4 tahap besar, sama seperti halaman Jadwal. */
-const FLOW_STEPS = ["Booking / RAB", "Terjadwal", "Dikerjakan", "Selesai"];
+const FLOW_STEPS = ["Booking / RAB", "Terjadwal Keluar", "Dikerjakan di Lokasi", "Selesai di Lokasi"];
 function flowStepIndex(flow: WorkFlowStatus): number {
   if (flow === "selesai" || flow === "invoice_dibuat") return 3;
   if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "menunggu_sparepart" || flow === "siap_diantar") return 2;
@@ -523,7 +525,11 @@ function PekerjaanInner() {
           Status sekarang:{" "}
           <strong className="text-[15px] font-extrabold text-navy-700 dark:text-slate-50">
             {w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[flow] || flow}
-          </strong>
+          </strong>{" "}
+          <SelesaiTuntasLabel info={selesaiTuntasInfo({
+            work: w, invoice: linkedInvoiceForWork(db.invoices, w.id),
+            items: db.items, payments: db.payments, schedules: db.schedules, receipts: db.receipts,
+          })} />
         </p>
         {!compact && (
           <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${FLOW_STEPS[stepIdx]} dari ${FLOW_STEPS.length}`}>
@@ -1211,7 +1217,7 @@ function PekerjaanInner() {
                 <StepperProgres work={w} events={db.workStageEvents || []}
                   invoice={invoice} payments={db.payments}
                   invoiceTotal={invoice ? invoiceSummary(db, invoice).total : 0}
-                  rab={rab} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)} />
+                  rab={rab} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)} locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null} />
               </div>
               <GarisWaktuTahap
                 work={w}
@@ -1225,6 +1231,7 @@ function PekerjaanInner() {
                 stageError={stageError}
                 profiles={db.profiles}
                 workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)}
+                locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null}
               />
               <FormActions>
                 <Btn variant="navy" className="flex-1" onClick={() => { setDetailFor(null); setEditing(w); }}>Edit Pekerjaan</Btn>

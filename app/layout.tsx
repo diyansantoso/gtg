@@ -4,6 +4,7 @@ import "./globals.css";
 import { StoreProvider } from "../lib/store";
 import { AppShell } from "../components/Shell";
 import { ServiceWorker } from "../components/ServiceWorker";
+import { RowHoverEnhancer } from "../components/RowHoverEnhancer";
 
 export const metadata: Metadata = {
   title: {
@@ -58,6 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <StoreProvider><AppShell>{children}</AppShell></StoreProvider>
         <ServiceWorker />
+        <RowHoverEnhancer />
       </body>
     </html>
   );

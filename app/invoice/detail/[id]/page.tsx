@@ -26,6 +26,8 @@ import { PAYMENT_METHODS } from "../../../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, isRefund, parseNum, todayISO } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
 import { itemKind, itemProfit, summarizeProfit } from "../../../../lib/profit";
+import { selesaiTuntasInfo } from "../../../../lib/selesai-tuntas";
+import { SelesaiTuntasLabel } from "../../../../components/SelesaiTuntasLabel";
 
 export default function NotaDetailPage() {
   const { db, user, addPayment, updatePayment, voidPayment, setInvoiceStatus, deleteInvoice, setShare } = useStore();
@@ -94,7 +96,10 @@ export default function NotaDetailPage() {
   return (
     <Shell>
       <PageTitle title={`Invoice ${invoiceNoLabel(inv.no)}`} subtitle={`${clientDisplayName(client)} · ${formatDateId(inv.issue_date)}`}
-        action={<StatusBadge status={sum.status} />} />
+        action={<span className="inline-flex flex-wrap items-center gap-2"><StatusBadge status={sum.status} /><SelesaiTuntasLabel info={selesaiTuntasInfo({
+          work: db.work.find((w) => w.id === inv.work_record_id), invoice: inv,
+          items: db.items, payments: db.payments, schedules: db.schedules, receipts: db.receipts,
+        })} /></span>} />
       {work && (
         <div className="mb-4 print:hidden">
           <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
@@ -105,7 +110,7 @@ export default function NotaDetailPage() {
             </p>
             <StepperProgres work={work} events={db.workStageEvents || []}
               invoice={inv} payments={db.payments} invoiceTotal={sum.total}
-              rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, work.id, "datang_workshop")?.description)} />
+              rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, work.id, "datang_workshop")?.description)} locationLabel={linkedScheduleForWork(db.schedules, work.id, "keluar")?.location || null} />
           </div>
         </div>
       )}

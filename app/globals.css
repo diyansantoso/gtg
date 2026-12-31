@@ -479,3 +479,22 @@ body {
   }
   html { scroll-behavior: auto; }
 }
+
+/* Baris daftar mudah dipilih (31 Dec 2026): highlight lembut GTG
+   saat kursor lewat di semua daftar tabel, baris berdetail bisa
+   diklik di mana saja, fokus keyboard jelas. */
+main tbody tr { transition: background-color 0.15s ease; }
+main tbody tr:hover { background-color: rgba(20, 184, 166, 0.08); }
+.dark main tbody tr:hover { background-color: rgba(20, 184, 166, 0.14); }
+.gtg-row-clickable { cursor: pointer; transition: background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+.gtg-row-clickable:hover { background-color: rgba(20, 184, 166, 0.08) !important; box-shadow: inset 3px 0 0 0 rgb(20, 184, 166); }
+.dark .gtg-row-clickable:hover { background-color: rgba(20, 184, 166, 0.14) !important; }
+.gtg-row-clickable:focus-visible { outline: 3px solid rgba(20, 184, 166, 0.65); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  main tbody tr, .gtg-row-clickable { transition: none; }
+}
+/* Daftar berbentuk li/kartu (Persediaan, Pengguna, Audit, Traffic):
+   highlight hover yang sama, tanpa memaksa klik bila tidak ada detail. */
+main ul.divide-y > li { transition: background-color 0.15s ease; border-radius: 0.75rem; }
+main ul.divide-y > li:hover { background-color: rgba(20, 184, 166, 0.08); }
+.dark main ul.divide-y > li:hover { background-color: rgba(20, 184, 166, 0.14); }

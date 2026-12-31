@@ -194,7 +194,14 @@ export function AnalisaDurasiPanel({ db, stageError, clientName }: {
           tahapnya langsung masuk hitungan di sini.
         </p>
       ) : (
-        <div>{analysis.perStage.map((stat) => statRow(stat))}</div>
+        <div>
+          <p className="mt-2 text-xs font-extrabold uppercase tracking-wide text-teal-700 dark:text-teal-300">Di Lokasi Pelanggan</p>
+          {analysis.perStage.filter((s) => ["terjadwal","berangkat","dikerjakan_lokasi","selesai_lokasi"].includes(s.key)).map((stat) => statRow(stat))}
+          <p className="mt-4 text-xs font-extrabold uppercase tracking-wide text-teal-700 dark:text-teal-300">Di Workshop GTG</p>
+          {analysis.perStage.filter((s) => ["barang_workshop","pelanggan_datang","dikerjakan_workshop","siap_diambil","diambil_pelanggan","siap_diantar","antar_kembali"].includes(s.key)).map((stat) => statRow(stat))}
+          <p className="mt-4 text-xs font-extrabold uppercase tracking-wide text-teal-700 dark:text-teal-300">Tahap Lain</p>
+          {analysis.perStage.filter((s) => !["terjadwal","berangkat","dikerjakan_lokasi","selesai_lokasi","barang_workshop","pelanggan_datang","dikerjakan_workshop","siap_diambil","diambil_pelanggan","siap_diantar","antar_kembali"].includes(s.key)).map((stat) => statRow(stat))}
+        </div>
       )}
 
       {(analysis.withoutEvents > 0 || analysis.backfilledExcluded > 0) && (

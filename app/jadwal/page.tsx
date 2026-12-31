@@ -30,6 +30,8 @@ import { HapusPermanenModal } from "../../components/HapusPermanenModal";
 import { StepperProgres } from "../../components/StepperProgres";
 import { SortMenu, useSortPreference } from "../../components/SortControls";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
+import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
+import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
   id uuid primary key default gen_random_uuid(),
@@ -262,7 +264,7 @@ function JadwalInner() {
   // Kartu Jadwal mengikuti status alur kartu Pekerjaan terhubung.
   // Satu tombol biru besar = tahap berikutnya; cabang workshop hanya
   // muncul saat Dikerjakan; Edit/WhatsApp/Tunda/Batalkan di titik tiga.
-  const FLOW_STEPS = ["Terjadwal", "Berangkat", "Dikerjakan", "Selesai"];
+  const flowSteps = (s: Schedule) => s.kind === "datang_workshop" ? ["Pelanggan Datang", "Dikerjakan di Workshop", "Siap Diambil", "Selesai"] : ["Terjadwal Keluar", "Berangkat", "Dikerjakan di Lokasi", "Selesai di Lokasi"];
   function flowStepIndex(s: Schedule): number {
     if (s.status === "selesai") return 3;
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
@@ -275,7 +277,7 @@ function JadwalInner() {
   }
   function currentStatusLabel(s: Schedule): string {
     if (s.status === "batal") return "Dibatalkan";
-    if (s.status === "selesai") return "Selesai";
+    if (s.status === "selesai") return s.kind === "datang_workshop" ? "Selesai di Workshop" : "Selesai di Lokasi";
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
     if (!work) return "Terjadwal Keluar";
     return WORK_FLOW_LABEL[effectiveFlow(work)] || "Terjadwal Keluar";
@@ -697,7 +699,11 @@ function JadwalInner() {
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   Status sekarang:{" "}
-                  <strong className="text-[15px] font-extrabold text-navy-700 dark:text-slate-50">{currentStatusLabel(s)}</strong>
+                  <strong className="text-[15px] font-extrabold text-navy-700 dark:text-slate-50">{currentStatusLabel(s)}</strong>{" "}
+                  {work && <SelesaiTuntasLabel info={selesaiTuntasInfo({
+                    work, invoice: linkedInvoiceForWork(db.invoices, work.id),
+                    items: db.items, payments: db.payments, schedules: db.schedules, receipts: db.receipts,
+                  })} />}
                 </p>
                 {(mulaiJam || selesaiJam) && (
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -705,8 +711,8 @@ function JadwalInner() {
                   </p>
                 )}
               </div>
-              <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${FLOW_STEPS[stepIdx]} dari ${FLOW_STEPS.length}`}>
-                {FLOW_STEPS.map((label, i) => (
+              <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${flowSteps(s)[stepIdx]} dari ${flowSteps(s).length}`}>
+                {flowSteps(s).map((label, i) => (
                   <li key={label} aria-current={i === stepIdx ? "step" : undefined} className="min-w-0">
                     <span className={cx("block h-1.5 rounded-full", s.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-teal-600 dark:bg-teal-400" : "bg-slate-300 dark:bg-slate-700")} aria-hidden />
                     <span className={cx(
@@ -758,7 +764,7 @@ function JadwalInner() {
                   invoice={linkedInvoiceForWork(db.invoices, work.id)}
                   payments={db.payments}
                   invoiceTotal={(() => { const inv = linkedInvoiceForWork(db.invoices, work.id); return inv ? invoiceSummary(db, inv).total : 0; })()}
-                  rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(s.description)} />
+                  rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(s.description)} locationLabel={s.location || displayClientName} />
               </div>
             )}
             {["barang_workshop", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow || "") && work && (() => {

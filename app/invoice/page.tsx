@@ -12,6 +12,8 @@ import { invoiceSummary, useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
 import type { Invoice } from "../../lib/types";
 import { cx, downloadCsv, formatDateId, formatRp, invoiceNoLabel } from "../../lib/utils";
+import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
+import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
 
 type Row = { inv: Invoice; sum: ReturnType<typeof invoiceSummary> };
 
@@ -79,6 +81,13 @@ export default function NotaPage() {
     </span>
   ) : null;
 
+  const tuntasBadge = (inv: Invoice) => (
+    <span className="mt-1 inline-flex"><SelesaiTuntasLabel info={selesaiTuntasInfo({
+      work: db.work.find((w) => w.id === inv.work_record_id), invoice: inv,
+      items: db.items, payments: db.payments, schedules: db.schedules, receipts: db.receipts,
+    })} /></span>
+  );
+
   const editAction = ({ inv, sum }: Row) => sum.status !== "batal" ? (
     <Link href={`/invoice/edit/${inv.id}`} aria-label={`Edit invoice ${invoiceNoLabel(inv.no)}`} title="Edit invoice"
       className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
@@ -100,7 +109,7 @@ export default function NotaPage() {
             <p className={cx("font-mono font-extrabold text-navy-700 dark:text-slate-50", big && "text-lg")}>{invoiceNoLabel(inv.no)}</p>
             <p className={cx("mt-0.5 truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{clientName(inv.client_id)}</p>
             <p className={cx("truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{formatDateId(inv.issue_date)}{inv.due_date ? ` · jatuh tempo ${formatDateId(inv.due_date)}` : ""}</p>
-            {belumTerhubungBadge(inv)}
+            {belumTerhubungBadge(inv)}{tuntasBadge(inv)}
           </Link>
           {editAction(row)}
         </div>
@@ -179,7 +188,7 @@ export default function NotaPage() {
                 <Link href={`/invoice/detail/${inv.id}`} className="min-w-0 flex-1 hover:opacity-80">
                   <p className="truncate font-mono font-extrabold text-navy-700 dark:text-slate-50">{invoiceNoLabel(inv.no)}</p>
                   <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientName(inv.client_id)} · {formatDateId(inv.issue_date)}</p>
-                  {belumTerhubungBadge(inv)}
+                  {belumTerhubungBadge(inv)}{tuntasBadge(inv)}
                 </Link>
                 <span className="hidden shrink-0 sm:block"><StatusBadge status={sum.status} /></span>
                 <div className="shrink-0 text-right">
@@ -213,7 +222,7 @@ export default function NotaPage() {
                     <td className="min-w-0 px-3 py-3 sm:px-4">
                       <Link href={`/invoice/detail/${inv.id}`} className="block break-words font-mono font-extrabold leading-snug text-navy-700 hover:underline dark:text-slate-50">{invoiceNoLabel(inv.no)}</Link>
                       <span className="block break-words text-xs text-slate-500 dark:text-slate-400">{formatDateId(inv.issue_date)}<span className="md:hidden"> · {clientName(inv.client_id)}</span></span>
-                      {belumTerhubungBadge(inv)}
+                      {belumTerhubungBadge(inv)}{tuntasBadge(inv)}
                     </td>
                     <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(inv.client_id)}</td>
                     <td className="px-2 py-3 sm:px-3"><StatusBadge status={sum.status} /></td>

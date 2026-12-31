@@ -10,7 +10,7 @@ import type { Invoice, Payment, Profile, WorkRecord, WorkStageEvent } from "../l
  * Waktu dicatat otomatis setiap transisi; Diyan tidak mengisi
  * apa pun. Data lama tanpa catatan tampil apa adanya.
  */
-export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal, stageError, profiles, workshopMode }: {
+export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal, stageError, profiles, workshopMode, locationLabel }: {
   work: WorkRecord;
   events: WorkStageEvent[];
   invoice: Invoice | null;
@@ -20,6 +20,8 @@ export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal,
   /** Nama petugas per tahap (waktu + siapa yang menekan). */
   profiles?: Profile[];
   workshopMode?: "ditunggu" | "ditinggal" | null;
+  /** Nama tempat/alamat jadwal keluar, mis. Office BVS. */
+  locationLabel?: string | null;
 }) {
   const timeline = buildCardTimeline({ work, events, invoice, payments, invoiceTotal });
 
@@ -71,7 +73,7 @@ export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal,
                     : "border-teal-600 bg-teal-50 dark:bg-teal-950"}`} />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                      <strong className="font-extrabold text-navy-700 dark:text-slate-50">{point.stage === "dikerjakan_workshop" && workshopMode === "ditunggu" ? "Dikerjakan di Workshop Ditunggu" : point.label}</strong>
+                      <strong className="font-extrabold text-navy-700 dark:text-slate-50">{point.stage === "dikerjakan_workshop" && workshopMode === "ditunggu" ? "Dikerjakan di Workshop Ditunggu" : (point.stage === "dikerjakan_lokasi" || point.stage === "selesai_lokasi") && locationLabel ? `${point.label} · ${locationLabel}` : point.label}</strong>
                       <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                         {formatDateTimeId(point.at)}
                         {point.createdBy && profiles?.find((x) => x.id === point.createdBy)

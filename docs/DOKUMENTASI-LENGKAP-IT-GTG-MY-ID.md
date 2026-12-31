@@ -3446,3 +3446,49 @@ terkonfirmasi.
   label/durasinya. Mode tersimpan sebagai baris pertama
   catatan jadwal ("Mode workshop: Ditunggu/Ditinggal"),
   aman sebelum SQL apa pun.
+
+### 27.30 Baris daftar mudah dipilih + label Selesai Tuntas (31 Desember 2026)
+
+- **Hover + klik baris (Diyan 15:10).** Semua daftar tabel
+  ter-highlight lembut teal GTG saat kursor di satu baris.
+  Baris berdetail (Invoice, RAB, Tanda Terima, Pelanggan,
+  Pembayaran, Laporan, Produk & Jasa, Jadwal ke Pekerjaan,
+  Beranda) bisa diklik/diketuk di mana saja membuka detail,
+  tidak harus judulnya. Kartu Pekerjaan klik area kosong
+  membuka Detail Kartu; baris Persediaan membuka Sesuaikan
+  Stok. Tombol/link/input di dalam baris tetap bekerja
+  sendiri tanpa ikut membuka detail. Fokus keyboard jelas,
+  Enter/Spasi membuka. Pengguna, Audit Log, Traffic, dan
+  riwayat pergerakan tidak punya detail per baris: cukup
+  highlight hover, klik tidak dipaksa. Komponen:
+  `components/RowHoverEnhancer.tsx` + CSS `gtg-row-clickable`
+  di `app/globals.css`. Backup:
+  `~/workspace/backups/it-gtg-hover-baris-20261231-1510/`
+  (restore: salin app/components/docs kembali, typecheck,
+  build salinan terpisah, push selektif).
+- **Label Selesai Tuntas (pilihan Diyan 15:11).** Hijau teal
+  centang ganda di kartu Pekerjaan, Jadwal, daftar/detail
+  Invoice hanya bila pekerjaan selesai, device sudah
+  diantar/diambil bila relevan, invoice terbit, pembayaran
+  lunas, tidak menunggu sparepart/kunjungan/jadwal aktif.
+  Kurang satu labelnya menyebut kekurangan, mis. "Selesai ·
+  Menunggu Pembayaran", "Selesai · Belum Diantar",
+  "Selesai · Belum Invoice". Invoice Belum Terhubung tidak
+  diklaim tuntas. Logika `lib/selesai-tuntas.ts`, tampilan
+  `components/SelesaiTuntasLabel.tsx`, tidak tampil ke
+  pelanggan/Print/WhatsApp.
+
+### 27.31 History eksplisit di lokasi vs workshop (31 Desember 2026)
+
+- Contoh Diyan: Jadwal Keluar instal ulang Windows di
+  Office BVS selesai di tempat. Timeline, detail kartu, dan
+  stepper beranimasi kini menyebut eksplisit **Dikerjakan
+  di Lokasi · <nama tempat/alamat jadwal>** lalu **Selesai
+  di Lokasi · <tempat>**, bukan Dikerjakan/Selesai generik.
+  Stepper mini Jadwal/Pekerjaan memakai label yang sama;
+  jalur Datang ke Workshop tetap Pelanggan Datang →
+  Dikerjakan di Workshop → Siap Diambil → Selesai, dan
+  cabang dibawa pulang berlabel Barang Dibawa ke Workshop.
+- Analisa Durasi Laporan mengelompokkan tahap **Di Lokasi
+  Pelanggan**, **Di Workshop GTG**, dan Tahap Lain, supaya
+  lama kerja di lokasi tidak tercampur lama di workshop.
