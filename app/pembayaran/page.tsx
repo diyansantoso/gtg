@@ -15,6 +15,8 @@ import { PAYMENT_METHODS, type Payment } from "../../lib/types";
 import {
   cashAmount, cx, formatDateId, formatRp, invoiceNoLabel, isRefund, parseNum, todayISO,
 } from "../../lib/utils";
+import { SortMenu, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
 /**
  * Halaman kas Pembayaran (Tahap C), khusus admin.
@@ -122,7 +124,16 @@ export default function PembayaranPage() {
     return clientName(p.client_id) || p.payer_name || "Tanpa nama";
   };
 
-  const daftar = useMemo(() => {
+  const sortColumns: SortColumn<Payment>[] = [
+    { key: "tanggal", label: "Tanggal Bayar", kind: "tanggal", value: (p) => p.paid_at },
+    { key: "pelanggan", label: "Pelanggan / Pembayar", value: (p) => payerLabel(p) },
+    { key: "jumlah", label: "Jumlah", kind: "angka", alignRight: true, ascLabel: "Refund terbesar dulu", descLabel: "Masuk terbesar dulu", value: (p) => cashAmount(p) },
+    { key: "metode", label: "Metode", value: (p) => p.method },
+    { key: "invoice", label: "Nomor Invoice", kind: "angka", value: (p) => p.invoice_id ? invoiceById.get(p.invoice_id)?.no ?? null : null },
+    { key: "verifikasi", label: "Status Verifikasi", ascLabel: "Belum diverifikasi dulu", descLabel: "Dibatalkan dulu", value: (p) => statusRank(["belum", "terverifikasi", "batal"], p.voided_at ? "batal" : p.verified_at ? "terverifikasi" : "belum") },
+  ];
+  const sortPref = useSortPreference("pembayaran", sortColumns);
+  const daftarBawaan = useMemo(() => {
     const q = cari.trim().toLowerCase();
     return db.payments
       .filter((p) => {
@@ -136,6 +147,9 @@ export default function PembayaranPage() {
       .sort((a, b) => b.paid_at.localeCompare(a.paid_at) || String(b.created_at).localeCompare(String(a.created_at)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db.payments, range, rangeValid, cari, invoiceById, db.clients]);
+  // Bawaan daftar = pembayaran terbaru dulu seperti sekarang;
+  // sort pilihan diterapkan sesudah periode + pencarian.
+  const daftar = sortRows(daftarBawaan, sortColumns, sortPref.sort);
 
   function setNotice(key: string, notice: Notice) {
     setNotices((prev) => ({ ...prev, [key]: notice }));
@@ -555,13 +569,18 @@ export default function PembayaranPage() {
         <CardHeader
           title={`Daftar Pembayaran · ${range.label}`}
           subtitle="Terhubung ke invoice/pelanggan. Refund tampil mengurangi kas, yang dibatalkan tampil coret untuk audit."
-          action={
-            <label className="relative block w-full min-w-0 sm:w-64">
+          action={(
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+            <SortMenu label="Daftar Pembayaran" columns={sortColumns} sort={sortPref.sort}
+              onToggle={sortPref.toggle} onReset={sortPref.reset}
+              notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
+            <label className="relative block min-w-0 flex-1 sm:w-64 sm:flex-none">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari pelanggan / invoice…"
                 aria-label="Cari pembayaran" className={cx(inputCls, "pl-9")} />
             </label>
-          }
+            </div>
+          )}
         />
         <CardBody>
           {daftar.length === 0

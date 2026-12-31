@@ -6,6 +6,8 @@ import { ArrowRight, MessageCircle, Pencil, Plus, Search, TriangleAlert } from "
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, FilterBar, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
+import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { useStore } from "../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../lib/client";
 import { RECEIPT_STATUS_OPTIONS, type Receipt } from "../../lib/types";
@@ -20,13 +22,25 @@ export default function TandaTerimaPage() {
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("tanda-terima");
   const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
-  const rows = useMemo(() => db.receipts.filter((r) => {
+  const sortColumns: SortColumn<Receipt>[] = [
+    { key: "nomor", label: "Nomor Tanda Terima", kind: "angka", value: (r) => r.no },
+    { key: "barang", label: "Barang", value: (r) => r.item_name },
+    { key: "pelanggan", label: "Pelanggan", value: (r) => clientName(r.client_id) === "-" ? null : clientName(r.client_id) },
+    { key: "diterima", label: "Tanggal Diterima", kind: "tanggal", value: (r) => r.received_date },
+    { key: "estimasi", label: "Estimasi Selesai", kind: "tanggal", value: (r) => r.estimated_done },
+    { key: "status", label: "Status", ascLabel: "Tahap awal dulu", descLabel: "Tahap akhir dulu", value: (r) => statusRank(RECEIPT_STATUS_OPTIONS.map((o) => o.value), r.status) },
+  ];
+  const sortPref = useSortPreference("tanda-terima", sortColumns);
+  const filteredRows = useMemo(() => db.receipts.filter((r) => {
     if (status && r.status !== status) return false;
     const q = search.trim().toLowerCase();
     return !q || [receiptNoLabel(r.no), String(r.no), r.item_name, clientName(r.client_id), r.complaint || ""]
       .join(" ").toLowerCase().includes(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [db, search, status]);
+  const rows = useMemo(() => sortRows(filteredRows, sortColumns, sortPref.sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredRows, sortPref.sort]);
 
   // Tombol cepat: lanjut tahap berikutnya + kirim WA tautan yang sama.
   const quickActions = (r: Receipt) => {
@@ -59,10 +73,10 @@ export default function TandaTerimaPage() {
     );
   };
 
-  const editAction = (r: Receipt, compact = false) => (
-    <Link href={`/tanda-terima/edit/${r.id}`} aria-label={`Edit tanda terima ${receiptNoLabel(r.no)}`} title="Edit"
+  const editAction = (r: Receipt) => (
+    <Link href={`/tanda-terima/edit/${r.id}`} aria-label={`Edit tanda terima ${receiptNoLabel(r.no)}`} title={`Edit tanda terima ${receiptNoLabel(r.no)}`}
       className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
-      <Pencil className="h-4 w-4" />{!compact && " Edit"}
+      <Pencil className="h-4 w-4" /> Edit
     </Link>
   );
 
@@ -123,6 +137,9 @@ export default function TandaTerimaPage() {
             <option value="">Semua status</option>
             {RECEIPT_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
+          <SortMenu label="Tanda Terima" columns={sortColumns} sort={sortPref.sort}
+            onToggle={sortPref.toggle} onReset={sortPref.reset}
+            notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
           <ViewModePicker mode={viewMode} onChange={setViewMode} label="Tanda Terima" />
         </div>
       </FilterBar>
@@ -143,7 +160,7 @@ export default function TandaTerimaPage() {
               </Link>
               <span className="hidden shrink-0 sm:block"><StatusBadge status={r.status} /></span>
               {quickActions(r)}
-              {editAction(r, true)}
+              {editAction(r)}
             </div>
           ))}
           {rows.length === 0 && <Empty text={emptyText} />}
@@ -154,10 +171,10 @@ export default function TandaTerimaPage() {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-                <th className="w-[36%] px-3 py-3 font-extrabold sm:px-4">Tanda Terima</th>
-                <th className="hidden w-[22%] px-3 py-3 font-extrabold md:table-cell">Pelanggan</th>
-                <th className="w-[24%] px-2 py-3 font-extrabold sm:px-3">Status</th>
-                <th className="hidden w-[18%] px-3 py-3 font-extrabold lg:table-cell">Estimasi</th>
+                <SortableTh column={{ ...sortColumns[0], label: "Tanda Terima" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[36%]" />
+                <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[22%] md:table-cell" />
+                <SortableTh column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[24%]" />
+                <SortableTh column={{ ...sortColumns[4], label: "Estimasi" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[18%] lg:table-cell" />
                 <th className="w-[190px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
@@ -171,7 +188,7 @@ export default function TandaTerimaPage() {
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(r.client_id)}</td>
                   <td className="px-2 py-3 sm:px-3"><StatusBadge status={r.status} /></td>
                   <td className="hidden px-3 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{r.estimated_done ? formatDateId(r.estimated_done) : "-"}</td>
-                  <td className="px-3 py-3 sm:px-4"><div className="flex flex-wrap justify-end gap-2">{quickActions(r)}{editAction(r, true)}</div></td>
+                  <td className="px-3 py-3 sm:px-4"><div className="flex flex-wrap justify-end gap-2">{quickActions(r)}{editAction(r)}</div></td>
                 </tr>
               ))}
             </tbody>

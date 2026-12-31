@@ -21,6 +21,8 @@ import { ServiceForm } from "./ServiceForm";
 import { CatalogMasterManager } from "./CatalogMasterManager";
 import { Btn, Card, CardBody, Empty, ErrorBox, inputCls, Modal, PageTitle } from "./ui";
 import { ViewModePicker, useViewMode } from "./ViewMode";
+import { SortMenu, SortableTh, useSortPreference } from "./SortControls";
+import { sortRows, statusRank, type SortColumn } from "../lib/sort";
 import { useStore } from "../lib/store";
 import type { Product, Service } from "../lib/types";
 import { cx, formatRp } from "../lib/utils";
@@ -77,7 +79,16 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
     jasa: db.services.length,
   }), [db.products.length, db.services.length]);
 
-  const rows = useMemo<CatalogItem[]>(() => {
+  const sortColumns: SortColumn<CatalogItem>[] = [
+    { key: "nama", label: "Nama Produk / Jasa", value: (i) => i.kind === "produk" ? i.product.name : i.service.name },
+    { key: "jenis", label: "Jenis", ascLabel: "Produk dulu", descLabel: "Jasa dulu", value: (i) => statusRank(["produk", "jasa"], i.kind) },
+    { key: "kategori", label: "Kategori", value: (i) => i.kind === "produk" ? i.product.category : i.service.category },
+    { key: "harga", label: "Harga", kind: "angka", alignRight: true, value: (i) => i.kind === "produk" ? i.product.sell_price : i.service.price },
+    { key: "stok", label: "Stok", kind: "angka", ascLabel: "Stok paling sedikit dulu", descLabel: "Stok paling banyak dulu", value: (i) => i.kind === "produk" && i.product.track_stock ? i.product.stock : null },
+    { key: "status", label: "Status", ascLabel: "Aktif dulu", descLabel: "Nonaktif dulu", value: (i) => statusRank(["aktif", "nonaktif"], (i.kind === "produk" ? i.product.is_active : i.service.is_active) ? "aktif" : "nonaktif") },
+  ];
+  const sortPref = useSortPreference("produk-jasa", sortColumns);
+  const filteredRows = useMemo<CatalogItem[]>(() => {
     const q = search.trim().toLowerCase();
     const matchStatus = (active: boolean) => !status || (status === "aktif") === active;
     const matchCategory = (cat: string) => !category || cat.trim() === category;
@@ -106,6 +117,11 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
     }
     return all;
   }, [tab, search, category, status, stock, db.products, db.services]);
+  // Bawaan tab Semua = nama A-Z seperti sekarang; sort pilihan
+  // pengguna diterapkan sesudah filter tab/kategori/status/stok.
+  const rows = useMemo(() => sortRows(filteredRows, sortColumns, sortPref.sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredRows, sortPref.sort]);
 
   async function removeProduct(p: Product) {
     const stockNote = p.track_stock && p.stock > 0 ? ` Stok tercatat ${p.stock} ${p.unit} ikut terhapus.` : "";
@@ -154,42 +170,46 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
   const actionBtn = "inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800";
   const dangerBtn = "inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40";
 
-  const actions = (item: CatalogItem, compact = false) => {
+  // Label teks aksi selalu tampil (kartu/daftar/tabel): ikon saja
+  // membingungkan, cth. ikon dokumen tanpa kata Buat Invoice.
+  const actions = (item: CatalogItem) => {
     if (item.kind === "produk") {
       const p = item.product;
       return (
-        <div className={cx("flex flex-wrap gap-2", compact && "flex-nowrap")}>
-          <button type="button" onClick={() => setEditingProduct(p)} aria-label={`Edit ${p.name}`} title="Edit" className={actionBtn}>
-            <Pencil className="h-3.5 w-3.5" />{!compact && " Edit"}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setEditingProduct(p)} aria-label={`Edit produk ${p.name}`} title={`Edit produk ${p.name}`} className={actionBtn}>
+            <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
-          <button type="button" onClick={() => void saveProduct({ ...p, is_active: !p.is_active })}
-            aria-label={`${p.is_active ? "Nonaktifkan" : "Aktifkan"} ${p.name}`} title={p.is_active ? "Nonaktifkan" : "Aktifkan"} className={actionBtn}>
-            {p.is_active ? <><PackageX className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><PackageCheck className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+          <button type="button" onClick={() => { if (!p.is_active || confirm(`Nonaktifkan produk "${p.name}"? Produk nonaktif tidak tampil untuk dipilih di invoice/RAB baru, data lama tetap utuh.`)) void saveProduct({ ...p, is_active: !p.is_active }); }}
+            aria-label={`${p.is_active ? "Nonaktifkan" : "Aktifkan"} produk ${p.name}`} title={p.is_active ? `Nonaktifkan produk ${p.name}` : `Aktifkan produk ${p.name}`} className={actionBtn}>
+            {p.is_active ? <><PackageX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><PackageCheck className="h-3.5 w-3.5" /> Aktifkan</>}
           </button>
-          <button type="button" onClick={() => void removeProduct(p)} aria-label={`Hapus ${p.name}`} title="Hapus" className={dangerBtn}>
-            <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
+          <button type="button" onClick={() => void removeProduct(p)} aria-label={`Hapus produk ${p.name}`} title={`Hapus produk ${p.name}`} className={dangerBtn}>
+            <Trash2 className="h-3.5 w-3.5" /> Hapus
           </button>
         </div>
       );
     }
     const s = item.service;
     return (
-      <div className={cx("flex flex-wrap gap-2", compact && "flex-nowrap")}>
+      <div className="flex flex-wrap gap-2">
         {s.is_active && (
-          <Link href={`/invoice/baru?service=${s.id}`} aria-label={`Buat invoice dari ${s.name}`} title="Buat Invoice"
+          <Link href={`/invoice/baru?service=${s.id}`}
+            aria-label={`Buat invoice baru dari jasa ${s.name}`}
+            title={`Buat invoice baru dari jasa ${s.name} — form terbuka dengan item ini terisi, pilih pelanggan lalu simpan. Invoice tidak langsung tersimpan.`}
             className="inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-navy-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-600">
-            <FileText className="h-3.5 w-3.5" />{!compact && " Buat Invoice"}
+            <FileText className="h-3.5 w-3.5" /> Buat Invoice
           </Link>
         )}
-        <button type="button" onClick={() => setEditingService(s)} aria-label={`Edit ${s.name}`} title="Edit" className={actionBtn}>
-          <Pencil className="h-3.5 w-3.5" />{!compact && " Edit"}
+        <button type="button" onClick={() => setEditingService(s)} aria-label={`Edit jasa ${s.name}`} title={`Edit jasa ${s.name}`} className={actionBtn}>
+          <Pencil className="h-3.5 w-3.5" /> Edit
         </button>
-        <button type="button" onClick={() => void saveService({ ...s, is_active: !s.is_active })}
-          aria-label={`${s.is_active ? "Nonaktifkan" : "Aktifkan"} ${s.name}`} title={s.is_active ? "Nonaktifkan" : "Aktifkan"} className={actionBtn}>
-          {s.is_active ? <><Ban className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><Wrench className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+        <button type="button" onClick={() => { if (!s.is_active || confirm(`Nonaktifkan jasa "${s.name}"? Jasa nonaktif tidak tampil untuk dipilih di invoice/RAB baru, data lama tetap utuh.`)) void saveService({ ...s, is_active: !s.is_active }); }}
+          aria-label={`${s.is_active ? "Nonaktifkan" : "Aktifkan"} jasa ${s.name}`} title={s.is_active ? `Nonaktifkan jasa ${s.name}` : `Aktifkan jasa ${s.name}`} className={actionBtn}>
+          {s.is_active ? <><Ban className="h-3.5 w-3.5" /> Nonaktifkan</> : <><Wrench className="h-3.5 w-3.5" /> Aktifkan</>}
         </button>
-        <button type="button" onClick={() => void removeService(s)} aria-label={`Hapus ${s.name}`} title="Hapus" className={dangerBtn}>
-          <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
+        <button type="button" onClick={() => void removeService(s)} aria-label={`Hapus jasa ${s.name}`} title={`Hapus jasa ${s.name}`} className={dangerBtn}>
+          <Trash2 className="h-3.5 w-3.5" /> Hapus
         </button>
       </div>
     );
@@ -303,7 +323,10 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
             <option value="rendah">Stok rendah</option>
             <option value="habis">Stok habis</option>
           </select>
-          <div className="flex items-center justify-end">
+          <div className="flex items-center justify-end gap-2">
+            <SortMenu label="Produk & Jasa" columns={sortColumns} sort={sortPref.sort}
+              onToggle={sortPref.toggle} onReset={sortPref.reset}
+              notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
             <ViewModePicker mode={viewMode} onChange={setViewMode} label="Produk & Jasa" />
           </div>
         </div>
@@ -340,7 +363,7 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
               <p className="shrink-0 whitespace-nowrap text-sm font-extrabold tabular-nums text-navy-700 dark:text-slate-50">
                 {formatRp(itemPrice(item))}<span className="text-xs font-semibold text-slate-400"> /{itemUnit(item)}</span>
               </p>
-              <div className="shrink-0">{actions(item, true)}</div>
+              <div className="shrink-0">{actions(item)}</div>
             </div>
           ))}
         </CardBody></Card>
@@ -350,13 +373,13 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-navy-700 text-xs uppercase tracking-wide text-white dark:border-slate-800">
-                <th className="px-4 py-3 font-extrabold">Nama</th>
-                <th className="px-3 py-3 font-extrabold">Jenis</th>
-                <th className="px-3 py-3 font-extrabold">Kategori</th>
-                <th className="px-3 py-3 text-right font-extrabold">Harga</th>
+                <SortableTh darkHeader column={{ ...sortColumns[0], label: "Nama" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="px-3" />
+                <SortableTh darkHeader column={sortColumns[1]} sort={sortPref.sort} onToggle={sortPref.toggle} />
+                <SortableTh darkHeader column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} />
+                <SortableTh darkHeader column={sortColumns[3]} sort={sortPref.sort} onToggle={sortPref.toggle} className="text-right" />
                 <th className="px-3 py-3 font-extrabold">Satuan</th>
-                <th className="px-3 py-3 font-extrabold">Stok</th>
-                <th className="px-3 py-3 font-extrabold">Status</th>
+                <SortableTh darkHeader column={sortColumns[4]} sort={sortPref.sort} onToggle={sortPref.toggle} />
+                <SortableTh darkHeader column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} />
                 <th className="px-4 py-3 text-right font-extrabold">Aksi</th>
               </tr>
             </thead>
@@ -381,7 +404,7 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
                     {item.kind === "produk" ? stockBadge(item.product) : <span className="text-slate-400 dark:text-slate-500">—</span>}
                   </td>
                   <td className="px-3 py-3">{statusBadge(itemActive(item))}</td>
-                  <td className="px-4 py-3"><div className="flex justify-end">{actions(item, true)}</div></td>
+                  <td className="px-4 py-3"><div className="flex justify-end">{actions(item)}</div></td>
                 </tr>
               ))}
             </tbody>

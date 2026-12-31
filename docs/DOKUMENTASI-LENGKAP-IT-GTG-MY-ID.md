@@ -3191,3 +3191,111 @@ terkonfirmasi.
   invoice tidak berubah. Uji logika kasus INV/00092 (terhubung →
   riwayat dihapus → Belum Terhubung, klik ulang Lengkapi Riwayat
   idempoten) lulus.
+
+### 27.29 Sort Setiap Halaman + Label Aksi Katalog (31 Desember 2026, Tahap J)
+
+- **Permintaan Diyan (14:15–14:16 WITA).** Setiap halaman bisa
+  diurutkan seperti File Explorer Windows, dengan UI modern 2026
+  identitas GTG: Inter, navy/royal blue/teal, ikon SVG bukan
+  emoji, kartu bersih, target sentuh besar, animasi proses halus
+  dekat tombol, HP aplikasi modern (hamburger + drawer + bottom
+  menu it.gtg pengecualian), desktop lebar maksimal tanpa rusak,
+  dark/light terbaca.
+- **Satu pola bersama** (`lib/sort.ts` logika murni +
+  `components/SortControls.tsx`): tiap halaman mendefinisikan
+  kolomnya sekali, dipakai dua permukaan. **Desktop tabel:**
+  klik judul kolom urut naik, klik lagi membalik turun, panah
+  SVG jelas, kolom aktif berwarna aksen, `aria-sort` terpasang,
+  tombol asli sehingga keyboard bisa. **HP kartu/daftar/papan:**
+  menu **Urutkan** ringkas di bilah filter, pilihan kolom yang
+  sama, ketuk kolom naik, ketuk lagi membalik, aktif ditandai
+  centang + panah + label arah bahasa sederhana (Terbaru dulu,
+  Terbesar dulu, A ke Z). Notice hasil ("Diurutkan: Total
+  (terbesar dulu). Tersimpan untuk akun ini.") muncul dekat
+  tombol Urutkan dengan animasi halus, mati saat
+  prefers-reduced-motion.
+- **Bawaan tidak berubah diam-diam.** Pilihan pertama menu selalu
+  **Urutan bawaan** = urutan kerja halaman sekarang (antrean
+  Pekerjaan, kelompok tanggal Jadwal, terbaru dulu kas, nama A-Z
+  katalog/persediaan, kronologis 12 bulan Laporan). Sort hanya
+  berubah bila Diyan memilih; kembali lewat Urutan bawaan.
+- **Sort sesudah filter.** Pencarian, filter status/kategori/
+  stok, periode kas, dan saringan kalender tetap jalan; sort
+  diterapkan pada hasil filter. Kelompok yang bermakna
+  dipertahankan dan dijelaskan di menu: **Jadwal** kelompok
+  Terlewat/Hari Ini/Besok/tanggal berikutnya tetap, urutan
+  berlaku di dalam tiap kelompok; **Pekerjaan** papan urutan
+  berlaku di dalam kolom Menunggu/Proses/Selesai, sedangkan
+  daftar/tabel/kartu besar mengurutkan seluruh hasil filter.
+  Nilai kosong (jatuh tempo/estimasi/modal/stok belum dilacak/
+  pelanggan kosong) selalu di belakang, naik maupun turun.
+  Teks dibandingkan bahasa Indonesia dengan angka di dalam teks
+  sebagai angka; status mengikuti urutan alur kerja, bukan abjad;
+  nilai setara mempertahankan urutan bawaan (stabil).
+- **Halaman + kolom terbukti di kode:**
+  - Pekerjaan: Pekerjaan, Pelanggan, Tanggal, Status, Harga
+    RAB/Invoice.
+  - Jadwal: Tanggal & Jam, Judul Jadwal, Pelanggan (termasuk
+    Pelanggan Umum), Jenis Jadwal, Status, Lokasi.
+  - Pelanggan: Nama Pelanggan, Perusahaan/Tempat, WhatsApp,
+    Riwayat, Sisa Tagihan, Tanggal Terdaftar.
+  - Tanda Terima: Nomor, Barang, Pelanggan, Tanggal Diterima,
+    Estimasi Selesai, Status.
+  - RAB: Nomor, Perihal, Pelanggan, Tanggal Terbit, Berlaku
+    Sampai, Status, Total.
+  - Invoice: Nomor, Pelanggan, Tanggal Terbit, Jatuh Tempo,
+    Status, Total, Sisa.
+  - Produk & Jasa: Nama, Jenis, Kategori, Harga, Stok (jasa dan
+    produk tanpa stok di belakang), Status.
+  - Persediaan: daftar stok Nama, Kategori, Stok, Harga Jual,
+    Modal Terakhir, Status Stok; Riwayat Pergerakan Stok
+    Tanggal, Nama Produk, Perubahan Stok, Sisa Stok.
+  - Pembayaran/kas: Daftar Pembayaran Tanggal Bayar,
+    Pelanggan/Pembayar, Jumlah (refund negatif), Metode, Nomor
+    Invoice, Status Verifikasi. Daftar DP Belum Teralokasi
+    tetap terbaru dulu agar yang menunggu ditempel tidak hilang.
+  - Laporan: tabel Keuntungan Nyata 12 Bulan Terakhir — Bulan,
+    Uang Masuk, Modal, Untung Produk, Untung Jasa, Keuntungan
+    Nyata. Daftar peringkat terbesar dan Analisa Durasi sudah
+    terurut menurut nilainya sendiri, tidak diubah.
+- **Diingat per akun.** Pilihan sort tiap halaman tersimpan di
+  kolom jsonb `sort_preferences` pada tabel `user_preferences`
+  yang sudah live (Tahap F, RLS baris sendiri), plus salinan
+  cepat localStorage per akun. Satu SQL idempoten baru
+  `supabase/sort-preferensi-per-akun.sql` hanya menambah kolom
+  itu; SQL preferensi lama yang sudah sukses **tidak diulang**.
+  Sebelum SQL baru dijalankan UI aman: pilihan tersimpan di
+  perangkat ini dan menu Urutkan menyebut sinkron
+  antarperangkat belum aktif; gagal server tidak menghilangkan
+  pilihan. Dokumen pelanggan, Print/Unduh, tautan publik, dan
+  pesan WhatsApp tidak berubah.
+- **Label aksi katalog (screenshot Diyan 14:23).** Ikon dokumen
+  di baris jasa ternyata tombol Buat Invoice yang labelnya
+  disembunyikan pada tampilan daftar/tabel. Sekarang label teks
+  aksi **selalu tampil** di kartu, daftar, dan tabel: **Buat
+  Invoice**, Edit, Nonaktifkan/Aktifkan, Hapus — di Produk &
+  Jasa, Invoice, RAB, Tanda Terima, dan Pelanggan. Tooltip dan
+  aria-label menyebut objeknya (cth. "Buat invoice baru dari
+  jasa … — form terbuka dengan item ini terisi, pilih pelanggan
+  lalu simpan. Invoice tidak langsung tersimpan."). Buat Invoice
+  dari katalog hanya membuka form terisi item jasa itu, belum
+  ada pelanggan/kartu dan belum tersimpan, jadi tidak membuat
+  invoice dobel; aturan satu kartu satu invoice aktif tetap
+  dijaga halaman buat invoice dari kartu. Nonaktifkan produk/
+  jasa/pelanggan kini berkonfirmasi jelas, Hapus tetap
+  berkonfirmasi menyebut namanya, menu titik tiga Pekerjaan/
+  Jadwal bertooltip "Menu lain: …".
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-sort-setiap-halaman-20261231-0621/`
+  (12 file lokal = remote Tahap I 074be49c terverifikasi blob +
+  README-RESTORE.txt). Uji logika sort 18 asersi lulus (naik/
+  turun, teks Indonesia + angka dalam teks, angka, tanggal,
+  kosong/invalid terakhir dua arah, bawaan utuh, stabil,
+  preferensi rusak dibersihkan).
+- Belum terbukti sampai Diyan mengecek: jalankan SQL
+  sort-preferensi-per-akun sekali (screenshot select buktinya:
+  kolom_sort_ada true), pilih urutan di satu halaman lalu buka
+  akun sama di perangkat/browser lain, klik judul kolom tabel
+  desktop + menu Urutkan HP di tiap halaman, label Buat Invoice
+  jasa terlihat di daftar/tabel, dan tampilan HP/desktop
+  ukuran nyata termasuk dark/light.

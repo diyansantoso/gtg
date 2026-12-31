@@ -6,6 +6,8 @@ import { Pencil, Plus, Search } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
+import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { invoiceSummary, useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
 import type { Invoice } from "../../lib/types";
@@ -19,23 +21,37 @@ export default function NotaPage() {
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("invoice");
   const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
-  const rows = useMemo<Row[]>(() => db.invoices
+  const sortColumns: SortColumn<Row>[] = [
+    { key: "nomor", label: "Nomor Invoice", kind: "angka", value: ({ inv }) => inv.no },
+    { key: "pelanggan", label: "Pelanggan", value: ({ inv }) => clientName(inv.client_id) === "-" ? null : clientName(inv.client_id) },
+    { key: "tanggal", label: "Tanggal Terbit", kind: "tanggal", value: ({ inv }) => inv.issue_date },
+    { key: "jatuh-tempo", label: "Jatuh Tempo", kind: "tanggal", value: ({ inv }) => inv.due_date },
+    { key: "status", label: "Status", ascLabel: "Belum lunas dulu", descLabel: "Batal dulu", value: ({ sum }) => statusRank(["belum_lunas", "dp", "lunas", "batal"], sum.status) },
+    { key: "total", label: "Total", kind: "angka", alignRight: true, value: ({ sum }) => sum.total },
+    { key: "sisa", label: "Sisa", kind: "angka", alignRight: true, value: ({ sum }) => sum.status === "batal" ? null : sum.remaining },
+  ];
+  const sortPref = useSortPreference("invoice", sortColumns);
+  const filteredRows = useMemo<Row[]>(() => db.invoices
     .map((inv) => ({ inv, sum: invoiceSummary(db, inv) }))
     .filter(({ inv, sum }) => {
       if (status && sum.status !== status) return false;
       const q = search.trim().toLowerCase();
       return !q || [invoiceNoLabel(inv.no), String(inv.no), clientName(inv.client_id)].join(" ").toLowerCase().includes(q);
     }), [db, search, status]);
+  // Sort sesudah filter/pencarian; bawaan = urutan sekarang.
+  const rows = useMemo(() => sortRows(filteredRows, sortColumns, sortPref.sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredRows, sortPref.sort]);
 
-  const editAction = ({ inv, sum }: Row, compact = false) => sum.status !== "batal" ? (
+  const editAction = ({ inv, sum }: Row) => sum.status !== "batal" ? (
     <Link href={`/invoice/edit/${inv.id}`} aria-label={`Edit invoice ${invoiceNoLabel(inv.no)}`} title="Edit invoice"
       className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
-      <Pencil className="h-4 w-4" />{!compact && " Edit"}
+      <Pencil className="h-4 w-4" /> Edit
     </Link>
   ) : (
     <span title="Aktifkan invoice dulu untuk mengedit" aria-label={`Invoice ${invoiceNoLabel(inv.no)} batal, aktifkan dulu untuk mengedit`}
       className="inline-flex min-h-[44px] shrink-0 cursor-not-allowed items-center gap-1.5 rounded-2xl border border-slate-200 px-3.5 py-2 text-sm font-bold text-slate-400 opacity-60 dark:border-slate-700 dark:text-slate-500">
-      <Pencil className="h-4 w-4" />{!compact && " Edit"}
+      <Pencil className="h-4 w-4" /> Edit
     </span>
   );
 
@@ -77,6 +93,9 @@ export default function NotaPage() {
             <option value="lunas">Lunas</option><option value="dp">DP</option>
             <option value="belum_lunas">Belum Lunas</option><option value="batal">Batal</option>
           </select>
+          <SortMenu label="Invoice" columns={sortColumns} sort={sortPref.sort}
+            onToggle={sortPref.toggle} onReset={sortPref.reset}
+            notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
           <ViewModePicker mode={viewMode} onChange={setViewMode} label="Invoice" />
         </div>
       </div>
@@ -102,7 +121,7 @@ export default function NotaPage() {
                   <p className="whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</p>
                   {sum.remaining > 0 && sum.status !== "batal" && <p className="whitespace-nowrap text-xs font-semibold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</p>}
                 </div>
-                {editAction(row, true)}
+                {editAction(row)}
               </div>
             );
           })}
@@ -114,10 +133,10 @@ export default function NotaPage() {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-                <th className="w-[30%] px-3 py-3 font-extrabold sm:px-4">Invoice</th>
-                <th className="hidden w-[20%] px-3 py-3 font-extrabold md:table-cell">Pelanggan</th>
-                <th className="w-[22%] px-2 py-3 font-extrabold sm:px-3">Status</th>
-                <th className="w-[24%] px-2 py-3 text-right font-extrabold sm:px-3">Total</th>
+                <SortableTh column={{ ...sortColumns[0], label: "Invoice" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[30%]" />
+                <SortableTh column={sortColumns[1]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[20%] md:table-cell" />
+                <SortableTh column={sortColumns[4]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[22%]" />
+                <SortableTh column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[24%] text-right" />
                 <th className="w-[60px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
@@ -136,7 +155,7 @@ export default function NotaPage() {
                       <span className="block whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</span>
                       {sum.remaining > 0 && sum.status !== "batal" && <span className="block whitespace-nowrap text-xs font-semibold text-red-600 dark:text-red-400">sisa {formatRp(sum.remaining)}</span>}
                     </td>
-                    <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(row, true)}</div></td>
+                    <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(row)}</div></td>
                   </tr>
                 );
               })}

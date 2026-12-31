@@ -18,6 +18,8 @@ import { cashAmount, formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receipt
 import { lateDays, lateLabel } from "../../lib/terlewat";
 import { GarisWaktuTahap } from "../../components/GarisWaktuTahap";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -173,6 +175,14 @@ function PekerjaanInner() {
     // tetap tersimpan dan tampil sebagai riwayat di form Edit.
     return { amount: null, label: "Harga via RAB / Invoice" };
   }
+  const sortColumns: SortColumn<WorkRecord>[] = [
+    { key: "pekerjaan", label: "Pekerjaan", value: (w) => w.description },
+    { key: "pelanggan", label: "Pelanggan", value: (w) => workClientName(w) === "-" ? null : workClientName(w) },
+    { key: "tanggal", label: "Tanggal", kind: "tanggal", value: (w) => w.work_date },
+    { key: "status", label: "Status", ascLabel: "Menunggu dulu", descLabel: "Batal dulu", value: (w) => statusRank(["menunggu", "proses", "selesai", "batal"], w.status) },
+    { key: "harga", label: "Harga RAB/Invoice", kind: "angka", alignRight: true, value: (w) => linkedPrice(w).amount },
+  ];
+  const sortPref = useSortPreference("pekerjaan", sortColumns);
   const filtered = useMemo(() => db.work.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -183,15 +193,23 @@ function PekerjaanInner() {
   const byStatus = useMemo(() => {
     const map: Record<WorkStatus, WorkRecord[]> = { menunggu: [], proses: [], selesai: [], batal: [] };
     filtered.forEach((w) => { (map[w.status] || map.menunggu).push(w); });
-    // Antrean: yang paling lama menunggu/proses di atas; selesai: terbaru di atas.
+    // Bawaan antrean: yang paling lama menunggu/proses di atas;
+    // selesai: terbaru di atas. Pilihan Urutkan berlaku DI DALAM
+    // kolom status papan, kelompok Menunggu/Proses/Selesai tetap.
     const asc = (a: WorkRecord, b: WorkRecord) =>
       a.work_date.localeCompare(b.work_date) || a.created_at.localeCompare(b.created_at);
     map.menunggu.sort(asc);
     map.proses.sort(asc);
     map.selesai.sort((a, b) => -asc(a, b));
     map.batal.sort((a, b) => -asc(a, b));
+    if (sortPref.sort) {
+      (Object.keys(map) as WorkStatus[]).forEach((status) => {
+        map[status] = sortRows(map[status], sortColumns, sortPref.sort);
+      });
+    }
     return map;
-  }, [filtered]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtered, sortPref.sort]);
 
   async function move(w: WorkRecord, status: WorkStatus) {
     if (w.status === status || movingId) return;
@@ -367,7 +385,7 @@ function PekerjaanInner() {
     const itemCls = "flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800";
     return (
       <div className="relative shrink-0">
-        <button type="button" aria-label={`Menu lain untuk pekerjaan ${w.description}`} aria-haspopup="menu" aria-expanded={openMenuId === w.id}
+        <button type="button" aria-label={`Menu lain untuk pekerjaan ${w.description}`} title="Menu lain: edit, dokumen, hapus" aria-haspopup="menu" aria-expanded={openMenuId === w.id}
           onClick={() => setOpenMenuId(openMenuId === w.id ? "" : w.id)}
           className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
           <MoreVertical className="h-5 w-5" aria-hidden />
@@ -658,7 +676,11 @@ function PekerjaanInner() {
     );
   }
 
-  const allRows = [...byStatus.menunggu, ...byStatus.proses, ...byStatus.selesai, ...byStatus.batal];
+  // Daftar/tabel/kartu besar: bawaan urutan kelompok status;
+  // pilihan Urutkan mengurutkan seluruh hasil filter.
+  const allRows = sortPref.sort
+    ? sortRows(filtered, sortColumns, sortPref.sort)
+    : [...byStatus.menunggu, ...byStatus.proses, ...byStatus.selesai, ...byStatus.batal];
 
   function rowActions(w: WorkRecord) {
     const flow = effectiveFlow(w);
@@ -738,6 +760,10 @@ function PekerjaanInner() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari pekerjaan, pelanggan, perangkat…" className={`${inputCls} pl-9`} />
           </label>
+          <SortMenu label="Pekerjaan" columns={sortColumns} sort={sortPref.sort}
+            onToggle={sortPref.toggle} onReset={sortPref.reset}
+            hint="Di papan, urutan berlaku di dalam kolom Menunggu, Proses, dan Selesai."
+            notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
           <ViewModePicker mode={viewMode} onChange={setViewMode} label="Pekerjaan" modes={PEKERJAAN_VIEW_MODES} />
         </div>
         {/* Pilihan tampilan kartu papan: Kartu lengkap atau Ringkas pendek */}
@@ -795,11 +821,11 @@ function PekerjaanInner() {
           <table className="w-full table-fixed text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-left text-[11px] font-extrabold uppercase tracking-wide text-slate-400 dark:border-slate-700 dark:text-slate-500">
-                <th className="px-4 py-3">Pekerjaan</th>
-                <th className="hidden w-[18%] px-4 py-3 md:table-cell">Pelanggan</th>
-                <th className="hidden w-[13%] px-4 py-3 lg:table-cell">Tanggal</th>
-                <th className="w-[18%] px-4 py-3 sm:w-[14%]">Status</th>
-                <th className="w-[22%] px-4 py-3 text-right sm:w-[15%]">Harga RAB/Invoice</th>
+                <SortableTh column={sortColumns[0]} sort={sortPref.sort} onToggle={sortPref.toggle} className="px-3" />
+                <SortableTh column={sortColumns[1]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[18%] md:table-cell" />
+                <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[13%] lg:table-cell" />
+                <SortableTh column={sortColumns[3]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[18%] sm:w-[14%]" />
+                <SortableTh column={sortColumns[4]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[22%] text-right sm:w-[15%]" />
                 <th className="w-[30%] px-4 py-3 text-right sm:w-[24%]">Aksi</th>
               </tr>
             </thead>

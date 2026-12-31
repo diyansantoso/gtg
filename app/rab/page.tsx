@@ -6,6 +6,8 @@ import { Pencil, Plus, Search, TriangleAlert } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, PageTitle, StatusBadge, inputCls } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
+import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { rabSummary, useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
 import type { RabDocument } from "../../lib/types";
@@ -19,18 +21,31 @@ export default function RabPage() {
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("rab");
   const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
-  const rows = useMemo<Row[]>(() => db.rabs
+  const sortColumns: SortColumn<Row>[] = [
+    { key: "nomor", label: "Nomor RAB", kind: "angka", value: ({ rab }) => rab.no },
+    { key: "perihal", label: "Perihal", value: ({ rab }) => rab.title },
+    { key: "pelanggan", label: "Pelanggan", value: ({ rab }) => clientName(rab.client_id) === "-" ? null : clientName(rab.client_id) },
+    { key: "tanggal", label: "Tanggal Terbit", kind: "tanggal", value: ({ rab }) => rab.issue_date },
+    { key: "berlaku", label: "Berlaku Sampai", kind: "tanggal", value: ({ rab }) => rab.valid_until },
+    { key: "status", label: "Status", ascLabel: "Draft dulu", descLabel: "Batal dulu", value: ({ rab }) => statusRank(["draft", "terkirim", "disetujui", "batal"], rab.status) },
+    { key: "total", label: "Total", kind: "angka", alignRight: true, value: ({ sum }) => sum.total },
+  ];
+  const sortPref = useSortPreference("rab", sortColumns);
+  const filteredRows = useMemo<Row[]>(() => db.rabs
     .map((rab) => ({ rab, sum: rabSummary(db, rab) }))
     .filter(({ rab }) => {
       if (status && rab.status !== status) return false;
       const q = search.trim().toLowerCase();
       return !q || [rabNoLabel(rab.no), String(rab.no), rab.title, clientName(rab.client_id)].join(" ").toLowerCase().includes(q);
     }), [db, search, status]);
+  const rows = useMemo(() => sortRows(filteredRows, sortColumns, sortPref.sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredRows, sortPref.sort]);
 
-  const editAction = (rab: RabDocument, compact = false) => (
+  const editAction = (rab: RabDocument) => (
     <Link href={`/rab/edit/${rab.id}`} aria-label={`Edit RAB ${rabNoLabel(rab.no)}`} title="Edit RAB"
       className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
-      <Pencil className="h-4 w-4" />{!compact && " Edit"}
+      <Pencil className="h-4 w-4" /> Edit
     </Link>
   );
 
@@ -77,6 +92,9 @@ export default function RabPage() {
             <option value="draft">Draft</option><option value="terkirim">Terkirim</option>
             <option value="disetujui">Disetujui</option><option value="batal">Batal</option>
           </select>
+          <SortMenu label="RAB" columns={sortColumns} sort={sortPref.sort}
+            onToggle={sortPref.toggle} onReset={sortPref.reset}
+            notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
           <ViewModePicker mode={viewMode} onChange={setViewMode} label="RAB" />
         </div>
       </div>
@@ -97,7 +115,7 @@ export default function RabPage() {
               </Link>
               <span className="hidden shrink-0 sm:block"><StatusBadge status={rab.status} /></span>
               <p className="shrink-0 whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50">{formatRp(sum.total)}</p>
-              {editAction(rab, true)}
+              {editAction(rab)}
             </div>
           ))}
           {rows.length === 0 && <Empty text={emptyText} />}
@@ -108,10 +126,10 @@ export default function RabPage() {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-                <th className="w-[34%] px-3 py-3 font-extrabold sm:px-4">RAB</th>
-                <th className="hidden w-[20%] px-3 py-3 font-extrabold md:table-cell">Pelanggan</th>
-                <th className="w-[22%] px-2 py-3 font-extrabold sm:px-3">Status</th>
-                <th className="w-[24%] px-2 py-3 text-right font-extrabold sm:px-3">Total</th>
+                <SortableTh column={{ ...sortColumns[0], label: "RAB" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[34%]" />
+                <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[20%] md:table-cell" />
+                <SortableTh column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[22%]" />
+                <SortableTh column={sortColumns[6]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[24%] text-right" />
                 <th className="w-[60px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
@@ -125,7 +143,7 @@ export default function RabPage() {
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(rab.client_id)}</td>
                   <td className="px-2 py-3 sm:px-3"><StatusBadge status={rab.status} /></td>
                   <td className="whitespace-nowrap px-2 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50 sm:px-3">{formatRp(sum.total)}</td>
-                  <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(rab, true)}</div></td>
+                  <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(rab)}</div></td>
                 </tr>
               ))}
             </tbody>

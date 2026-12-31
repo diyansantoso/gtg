@@ -23,6 +23,8 @@ import {
 } from "../../lib/terlewat";
 import { linkedInvoiceForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 import { invoiceNoLabel } from "../../lib/utils";
+import { SortMenu, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
   id uuid primary key default gen_random_uuid(),
@@ -122,6 +124,21 @@ function JadwalInner() {
   }, [params, schedulesError]);
 
   const clientOf = (id: string | null) => db.clients.find((c) => c.id === id);
+  const scheduleClientName = (s: Schedule): string | null => {
+    const client = clientOf(s.client_id);
+    if (client) return clientDisplayName(client, "") || client.name;
+    const guest = resolveScheduleGuest(s).guest;
+    return guest ? `${guest.name} (Pelanggan Umum)` : null;
+  };
+  const sortColumns: SortColumn<Schedule>[] = [
+    { key: "tanggal-jam", label: "Tanggal & Jam", kind: "tanggal", value: (s) => `${s.scheduled_date}T${s.start_time || "00:00:00"}` },
+    { key: "judul", label: "Judul Jadwal", value: (s) => s.title },
+    { key: "pelanggan", label: "Pelanggan", value: (s) => scheduleClientName(s) },
+    { key: "jenis", label: "Jenis Jadwal", value: (s) => SCHEDULE_KIND_LABEL[s.kind || "keluar"] || s.kind },
+    { key: "status", label: "Status", ascLabel: "Terjadwal dulu", descLabel: "Batal dulu", value: (s) => statusRank(["terjadwal", "selesai", "batal"], s.status) },
+    { key: "lokasi", label: "Lokasi", value: (s) => s.location },
+  ];
+  const sortPref = useSortPreference("jadwal", sortColumns);
   const sorted = useMemo(() => sortSchedules(db.schedules), [db.schedules]);
   const active = sorted.filter((s) => s.status === "terjadwal");
   const overdue = active.filter((s) => s.scheduled_date < today);
@@ -144,7 +161,7 @@ function JadwalInner() {
   const sections = useMemo<Section[]>(() => {
     if (selectedDate) {
       const rows = sorted.filter((s) => s.scheduled_date === selectedDate && (showCancelled || s.status !== "batal"));
-      return [{ key: selectedDate, title: formatDateLongId(selectedDate), subtitle: "Hasil saringan kalender", rows }];
+      return [{ key: selectedDate, title: formatDateLongId(selectedDate), subtitle: "Hasil saringan kalender", rows: sortRows(rows, sortColumns, sortPref.sort) }];
     }
     const visible = sorted.filter((s) => s.status !== "batal");
     const result: Section[] = [];
@@ -174,9 +191,14 @@ function JadwalInner() {
       const cancelled = sorted.filter((s) => s.status === "batal");
       if (cancelled.length) result.push({ key: "batal", title: "Dibatalkan", subtitle: "Jadwal yang dibatalkan", rows: cancelled, tone: "muted" });
     }
+    // Kelompok tanggal (Terlewat/Hari Ini/Besok/dst) dipertahankan;
+    // pilihan Urutkan berlaku di dalam tiap kelompok.
+    if (sortPref.sort) {
+      result.forEach((sec) => { sec.rows = sortRows(sec.rows, sortColumns, sortPref.sort); });
+    }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sorted, selectedDate, showCancelled, today, tomorrow, next7End]);
+  }, [sorted, selectedDate, showCancelled, today, tomorrow, next7End, sortPref.sort]);
 
   const dotsByDate = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -552,7 +574,7 @@ function JadwalInner() {
 
     const menu = (
       <div className="relative shrink-0">
-        <button type="button" aria-label={`Menu lain untuk jadwal ${s.title}`} aria-haspopup="menu" aria-expanded={openMenuId === s.id}
+        <button type="button" aria-label={`Menu lain untuk jadwal ${s.title}`} title="Menu lain: edit, jadwalkan ulang, hapus" aria-haspopup="menu" aria-expanded={openMenuId === s.id}
           onClick={() => setOpenMenuId(openMenuId === s.id ? "" : s.id)}
           className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
           <MoreVertical className="h-5 w-5" aria-hidden />
@@ -930,6 +952,10 @@ function JadwalInner() {
             className="h-5 w-5 rounded border-slate-300 dark:border-slate-600 accent-[#2563eb]" />
           Tampilkan jadwal dibatalkan
         </label>
+        <SortMenu label="Jadwal" columns={sortColumns} sort={sortPref.sort}
+          onToggle={sortPref.toggle} onReset={sortPref.reset}
+          hint="Kelompok Terlewat, Hari Ini, Besok, dan tanggal berikutnya tetap; urutan berlaku di dalam tiap kelompok."
+          notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
         {selectedDate && (
           <button type="button" onClick={() => setSelectedDate(null)}
             className="inline-flex items-center gap-1.5 rounded-full bg-navy-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-600">

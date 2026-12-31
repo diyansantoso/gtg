@@ -6,6 +6,8 @@ import { Lock, Pencil, Plus, Search, Settings2, Trash2, UserX, UserCheck, Users,
 import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { ViewModePicker, useViewMode } from "../../components/ViewMode";
+import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { sortRows, type SortColumn } from "../../lib/sort";
 import { ClientSharingBadge, ClientSharingField } from "../../components/ClientSharingField";
 import { ClientSalutationField } from "../../components/ClientSalutationField";
 import { ClientSalutationMasterManager } from "../../components/ClientSalutationMasterManager";
@@ -30,7 +32,16 @@ export default function PelangganPage() {
   const [viewMode, setViewMode] = useViewMode("pelanggan");
   const [managingSalutations, setManagingSalutations] = useState(false);
 
-  const rows = useMemo<Row[]>(() => db.clients
+  const sortColumns: SortColumn<Row>[] = [
+    { key: "nama", label: "Nama Pelanggan", value: ({ c }) => c.name },
+    { key: "perusahaan", label: "Perusahaan / Tempat", value: ({ c }) => clientCompanyName(c) },
+    { key: "whatsapp", label: "WhatsApp", value: ({ c }) => c.whatsapp },
+    { key: "riwayat", label: "Riwayat", kind: "angka", ascLabel: "Paling sedikit dulu", descLabel: "Paling banyak dulu", value: ({ workCount, invoiceCount }) => workCount + invoiceCount },
+    { key: "sisa", label: "Sisa Tagihan", kind: "angka", alignRight: true, value: ({ remaining }) => remaining },
+    { key: "terdaftar", label: "Tanggal Terdaftar", kind: "tanggal", value: ({ c }) => c.created_at },
+  ];
+  const sortPref = useSortPreference("pelanggan", sortColumns);
+  const filteredRows = useMemo<Row[]>(() => db.clients
     // Teknisi melihat pelanggan buatannya sendiri + yang dibagikan
     // admin (bawaan dibagikan). Yang hanya admin tidak tampil.
     .filter((c) => !user || user.role === "admin" || c.created_by === undefined || c.created_by === user.id || c.shared_with_technicians !== false)
@@ -47,6 +58,9 @@ export default function PelangganPage() {
       }, 0);
       return { c, workCount: db.work.filter((w) => w.client_id === c.id).length, invoiceCount: invoices.length, remaining };
     }), [db, user, search, showInactive]);
+  const rows = useMemo(() => sortRows(filteredRows, sortColumns, sortPref.sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredRows, sortPref.sort]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -108,22 +122,22 @@ export default function PelangganPage() {
       aria-label={`Pilih ${clientDisplayName(c)}`} className="h-5 w-5 shrink-0 cursor-pointer accent-sky-600" />
   ) : null;
 
-  const actions = (c: Client, compact = false) => !canManage(c) ? (
+  const actions = (c: Client) => !canManage(c) ? (
     <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">Dibagikan admin</span>
   ) : (
     <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${clientDisplayName(c)}`} title="Edit"
+      <button type="button" onClick={() => setEditing(c)} aria-label={`Edit pelanggan ${clientDisplayName(c)}`} title={`Edit pelanggan ${clientDisplayName(c)}`}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-        <Pencil className="h-3.5 w-3.5" />{!compact && " Edit"}
+        <Pencil className="h-3.5 w-3.5" /> Edit
       </button>
-      <button type="button" onClick={() => void saveClient({ ...c, is_active: !c.is_active })}
-        aria-label={`${c.is_active ? "Nonaktifkan" : "Aktifkan"} ${clientDisplayName(c)}`} title={c.is_active ? "Nonaktifkan" : "Aktifkan"}
+      <button type="button" onClick={() => { if (!c.is_active || confirm(`Nonaktifkan pelanggan "${clientDisplayName(c)}"? Pelanggan nonaktif disembunyikan dari daftar bawaan, riwayat dokumennya tetap utuh.`)) void saveClient({ ...c, is_active: !c.is_active }); }}
+        aria-label={`${c.is_active ? "Nonaktifkan" : "Aktifkan"} ${clientDisplayName(c)}`} title={c.is_active ? `Nonaktifkan pelanggan ${clientDisplayName(c)}` : `Aktifkan pelanggan ${clientDisplayName(c)}`}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-        {c.is_active ? <><UserX className="h-3.5 w-3.5" />{!compact && " Nonaktifkan"}</> : <><UserCheck className="h-3.5 w-3.5" />{!compact && " Aktifkan"}</>}
+        {c.is_active ? <><UserX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><UserCheck className="h-3.5 w-3.5" /> Aktifkan</>}
       </button>
-      <button type="button" onClick={() => void remove(c)} aria-label={`Hapus ${clientDisplayName(c)}`} title="Hapus"
+      <button type="button" onClick={() => void remove(c)} aria-label={`Hapus pelanggan ${clientDisplayName(c)}`} title={`Hapus pelanggan ${clientDisplayName(c)}`}
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
-        <Trash2 className="h-3.5 w-3.5" />{!compact && " Hapus"}
+        <Trash2 className="h-3.5 w-3.5" /> Hapus
       </button>
     </div>
   );
@@ -172,6 +186,9 @@ export default function PelangganPage() {
             <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4" />
             Tampilkan nonaktif
           </label>
+          <SortMenu label="Pelanggan" columns={sortColumns} sort={sortPref.sort}
+            onToggle={sortPref.toggle} onReset={sortPref.reset}
+            notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
           <ViewModePicker mode={viewMode} onChange={setViewMode} label="Pelanggan" />
         </div>
       </div>
@@ -219,7 +236,7 @@ export default function PelangganPage() {
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientCompanyName(c) ? `${clientCompanyName(c)} · ` : ""}{c.whatsapp || "-"} · {workCount} pekerjaan · {invoiceCount} invoice</p>
               </div>
               {remaining > 0 && <p className="shrink-0 whitespace-nowrap text-sm font-bold text-red-600 dark:text-red-400">sisa {formatRp(remaining)}</p>}
-              <div className="shrink-0">{actions(c, true)}</div>
+              <div className="shrink-0">{actions(c)}</div>
             </div>
           ))}
           {rows.length === 0 && <Empty text="Tidak ada pelanggan yang cocok." />}
@@ -230,10 +247,10 @@ export default function PelangganPage() {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-                <th className="w-[34%] px-3 py-3 font-extrabold sm:px-4">Pelanggan</th>
-                <th className="hidden w-[20%] px-3 py-3 font-extrabold md:table-cell">WhatsApp</th>
-                <th className="w-[20%] px-2 py-3 font-extrabold sm:px-3">Riwayat</th>
-                <th className="w-[20%] px-2 py-3 text-right font-extrabold sm:px-3">Sisa</th>
+                <SortableTh column={{ ...sortColumns[0], label: "Pelanggan" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[34%]" />
+                <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[20%] md:table-cell" />
+                <SortableTh column={sortColumns[3]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[20%]" />
+                <SortableTh column={{ ...sortColumns[4], label: "Sisa" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[20%] text-right" />
                 <th className="w-[148px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
@@ -252,7 +269,7 @@ export default function PelangganPage() {
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{c.whatsapp || "-"}</td>
                   <td className="break-words px-2 py-3 text-slate-600 dark:text-slate-300 sm:px-3">{workCount} kerja · {invoiceCount} inv</td>
                   <td className="whitespace-nowrap px-2 py-3 text-right font-bold text-red-600 dark:text-red-400 sm:px-3">{remaining > 0 ? formatRp(remaining) : "-"}</td>
-                  <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{actions(c, true)}</div></td>
+                  <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{actions(c)}</div></td>
                 </tr>
               ))}
             </tbody>

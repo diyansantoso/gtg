@@ -440,8 +440,15 @@ body {
 .chart-bar-in { transform-origin: left center; animation: chart-grow 0.7s ease-out both; }
 .chart-donut-in { animation: chart-pop 0.6s ease-out both; }
 .rise-in { animation: rise-in 0.55s ease-out both; }
+/* Menu Urutkan + notice hasil sort (Tahap J): muncul halus dekat
+   tombolnya, bukan lompat. Mati saat prefers-reduced-motion. */
+@keyframes sort-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.sort-pop { transform-origin: top right; animation: sort-pop 0.18s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
-  .chart-line-in, .chart-area-in, .chart-bar-in, .chart-donut-in, .rise-in {
+  .chart-line-in, .chart-area-in, .chart-bar-in, .chart-donut-in, .rise-in, .sort-pop {
     animation: none;
   }
   /* Background 3D layar sambutan diam total, tampilannya tetap utuh */

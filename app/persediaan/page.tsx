@@ -10,7 +10,9 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, CardBody, CardHeader, Empty, ErrorBox, Field, Modal, PageTitle, inputCls } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { cx, formatDateTimeId, formatRp } from "../../lib/utils";
-import type { Product } from "../../lib/types";
+import { SortMenu, useSortPreference } from "../../components/SortControls";
+import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
+import type { Product, StockMovement } from "../../lib/types";
 
 const REASON_OPTIONS = [
   "Stok awal",
@@ -50,11 +52,30 @@ export default function PersediaanPage() {
   const empty = tracked.filter((p) => p.stock <= 0);
   const stockValue = tracked.reduce((sum, p) => sum + Math.max(p.stock, 0) * (p.cost_price ?? 0), 0);
 
-  const visible = products.filter((p) => {
+  const sortColumns: SortColumn<Product>[] = [
+    { key: "nama", label: "Nama Produk", value: (p) => p.name },
+    { key: "kategori", label: "Kategori", value: (p) => p.category },
+    { key: "stok", label: "Stok", kind: "angka", ascLabel: "Stok paling sedikit dulu", descLabel: "Stok paling banyak dulu", value: (p) => p.track_stock ? p.stock : null },
+    { key: "harga-jual", label: "Harga Jual", kind: "angka", alignRight: true, value: (p) => p.sell_price },
+    { key: "modal", label: "Modal Terakhir", kind: "angka", alignRight: true, value: (p) => p.cost_price },
+    { key: "status-stok", label: "Status Stok", ascLabel: "Habis dulu", descLabel: "Ada dulu", value: (p) => statusRank(["habis", "menipis", "ada", "belum"], stockState(p).key) },
+  ];
+  const sortPref = useSortPreference("persediaan", sortColumns);
+  const movementColumns: SortColumn<StockMovement>[] = [
+    { key: "tanggal", label: "Tanggal Pergerakan", kind: "tanggal", value: (m) => m.created_at },
+    { key: "produk", label: "Nama Produk", value: (m) => m.product_name },
+    { key: "perubahan", label: "Perubahan Stok", kind: "angka", ascLabel: "Keluar terbesar dulu", descLabel: "Masuk terbesar dulu", value: (m) => m.delta },
+    { key: "sisa", label: "Sisa Stok", kind: "angka", value: (m) => m.balance_after },
+  ];
+  const movementSortPref = useSortPreference("persediaan-riwayat", movementColumns);
+  const filteredVisible = products.filter((p) => {
     if (filter !== "semua" && stockState(p).key !== filter) return false;
     const q = search.trim().toLowerCase();
     return !q || `${p.name} ${p.sku || ""} ${p.category}`.toLowerCase().includes(q);
   });
+  // Bawaan daftar stok = nama A-Z seperti sekarang.
+  const visible = sortRows(filteredVisible, sortColumns, sortPref.sort);
+  const visibleMovements = sortRows(movements, movementColumns, movementSortPref.sort);
 
   if (user && user.role !== "admin") {
     return (
@@ -128,6 +149,10 @@ export default function PersediaanPage() {
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, kode, kategori…"
                 aria-label="Cari produk" className={cx(inputCls, "pl-10")} />
             </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+            <SortMenu label="Persediaan" columns={sortColumns} sort={sortPref.sort}
+              onToggle={sortPref.toggle} onReset={sortPref.reset}
+              notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter stok">
               {([
                 ["semua", "Semua"], ["ada", "Ada"], ["menipis", "Menipis"], ["habis", "Habis"], ["belum", "Belum dilacak"],
@@ -142,6 +167,7 @@ export default function PersediaanPage() {
                   {label}
                 </button>
               ))}
+            </div>
             </div>
           </div>
 
@@ -191,7 +217,12 @@ export default function PersediaanPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Riwayat Pergerakan Stok" subtitle="500 pergerakan terakhir: penyesuaian manual dan keluar/kembali dari invoice." />
+        <CardHeader title="Riwayat Pergerakan Stok" subtitle="500 pergerakan terakhir: penyesuaian manual dan keluar/kembali dari invoice."
+          action={(
+            <SortMenu label="Riwayat Pergerakan Stok" columns={movementColumns} sort={movementSortPref.sort}
+              onToggle={movementSortPref.toggle} onReset={movementSortPref.reset}
+              notice={movementSortPref.notice} syncStatus={movementSortPref.syncStatus} />
+          )} />
         <CardBody>
           {movements.length === 0 ? (
             <Empty text={stockError
@@ -199,7 +230,7 @@ export default function PersediaanPage() {
               : "Belum ada pergerakan stok tercatat. Penyesuaian manual pertamamu akan tampil di sini."} />
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {movements.map((m) => (
+              {visibleMovements.map((m) => (
                 <li key={m.id} className="flex min-w-0 items-start gap-3 py-3">
                   {m.delta > 0
                     ? <ArrowUpCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />

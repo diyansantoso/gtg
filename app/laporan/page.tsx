@@ -20,6 +20,8 @@ import type { Invoice, InvoiceItem } from "../../lib/types";
 import type { DB } from "../../lib/demo";
 import { itemKind, itemProfit, summarizeProfit } from "../../lib/profit";
 import { AnalisaDurasiPanel } from "../../components/AnalisaDurasiPanel";
+import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { sortRows, type SortColumn } from "../../lib/sort";
 
 type Periode = "harian" | "mingguan" | "bulanan" | "tahunan";
 type Metrik = "pendapatan" | "invoice" | "pekerjaan";
@@ -469,6 +471,19 @@ function KeuntunganPanel({ db, notaValid, itemsByInvoice, today }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [today, notaValid, itemsByInvoice, db.payments]);
 
+  type BulanRow = (typeof duaBelasBulan)[number];
+  const sortColumns: SortColumn<BulanRow>[] = [
+    { key: "bulan", label: "Bulan", kind: "tanggal", value: (b) => `${b.ym}-01` },
+    { key: "uang-masuk", label: "Uang Masuk", kind: "angka", alignRight: true, value: (b) => b.uangMasuk },
+    { key: "modal", label: "Modal", kind: "angka", alignRight: true, value: (b) => b.modal },
+    { key: "untung-produk", label: "Untung Produk", kind: "angka", alignRight: true, value: (b) => b.profitProduk },
+    { key: "untung-jasa", label: "Untung Jasa", kind: "angka", alignRight: true, value: (b) => b.profitJasa },
+    { key: "keuntungan", label: "Keuntungan Nyata", kind: "angka", alignRight: true, value: (b) => b.profit },
+  ];
+  const sortPref = useSortPreference("laporan-keuntungan", sortColumns);
+  // Bawaan tabel = kronologis 12 bulan seperti sekarang.
+  const duaBelasBulanTerurut = sortRows(duaBelasBulan, sortColumns, sortPref.sort);
+
   const kartu: Array<[string, string, string]> = [
     ["Uang Masuk", formatRp(hasil.uangMasuk), "Pembayaran diterima bulan ini"],
     ["Nilai Invoice", formatRp(hasil.nilaiInvoice), `${hasil.nota} invoice terbit`],
@@ -523,21 +538,26 @@ function KeuntunganPanel({ db, notaValid, itemsByInvoice, today }: {
         </div>
       </div>
 
-      <h3 className="mb-2 text-sm font-extrabold text-navy-700 dark:text-slate-50">12 Bulan Terakhir</h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-extrabold text-navy-700 dark:text-slate-50">12 Bulan Terakhir</h3>
+        <SortMenu label="Keuntungan 12 Bulan" columns={sortColumns} sort={sortPref.sort}
+          onToggle={sortPref.toggle} onReset={sortPref.reset}
+          notice={sortPref.notice} syncStatus={sortPref.syncStatus} />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-700 dark:text-slate-500">
-              <th className="py-2 pr-3 font-bold">Bulan</th>
-              <th className="py-2 pr-3 text-right font-bold">Uang Masuk</th>
-              <th className="py-2 pr-3 text-right font-bold">Modal</th>
-              <th className="py-2 pr-3 text-right font-bold">Untung Produk</th>
-              <th className="py-2 pr-3 text-right font-bold">Untung Jasa</th>
-              <th className="py-2 text-right font-bold">Keuntungan Nyata</th>
+              <SortableTh column={sortColumns[0]} sort={sortPref.sort} onToggle={sortPref.toggle} className="pr-2" />
+              <SortableTh column={sortColumns[1]} sort={sortPref.sort} onToggle={sortPref.toggle} className="pr-2 text-right" />
+              <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="pr-2 text-right" />
+              <SortableTh column={sortColumns[3]} sort={sortPref.sort} onToggle={sortPref.toggle} className="pr-2 text-right" />
+              <SortableTh column={sortColumns[4]} sort={sortPref.sort} onToggle={sortPref.toggle} className="pr-2 text-right" />
+              <SortableTh column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} className="text-right" />
             </tr>
           </thead>
           <tbody>
-            {duaBelasBulan.map((b) => (
+            {duaBelasBulanTerurut.map((b) => (
               <tr key={b.ym} className={`border-b border-slate-100 last:border-0 dark:border-slate-800 ${b.ym === bulan ? "bg-teal-50/70 font-bold dark:bg-teal-950/30" : ""}`}>
                 <td className="py-2 pr-3">
                   <button type="button" onClick={() => setBulan(b.ym)} className="font-bold text-brand hover:underline">{b.label}</button>
