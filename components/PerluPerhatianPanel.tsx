@@ -58,7 +58,7 @@ export function PerluPerhatianPanel({
     <Card className={`overflow-hidden ${className || ""}`}>
       <CardHeader
         title="Perlu Perhatian"
-        subtitle="Jadwal hari ini, estimasi lewat, dan dokumen yang perlu tindak lanjut. Ketuk baris untuk membuka kartunya."
+        subtitle="Jadwal hari ini, estimasi yang sudah lewat, dan dokumen yang perlu tindak lanjut. Pengingat saja, tidak mengunci apa pun. Ketuk baris untuk membuka kartunya."
         action={
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> {items.length}

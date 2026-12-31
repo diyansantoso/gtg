@@ -7,7 +7,7 @@ import { ClientPicker } from "./ClientPicker";
 import { useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
 import { SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
-import { addDaysISO, formatDurationMinutes, todayISO } from "../lib/utils";
+import { addDaysISO, formatDateId, formatDurationMinutes, todayISO } from "../lib/utils";
 import {
   resolveScheduleGuest, scheduleGuestDisplayName, scheduleLocationRequired, WORKSHOP_LOCATION,
 } from "../lib/schedule-guest";
@@ -28,9 +28,11 @@ function minutesOf(time: string | null | undefined): number | null {
   return Number.isNaN(h) || Number.isNaN(m) ? null : h * 60 + m;
 }
 
-export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSaved }: {
+export function ScheduleForm({ initial, reactivateOnSave = false, rescheduleFrom = null, onClose, onSaved }: {
   initial: Partial<Schedule>;
   reactivateOnSave?: boolean;
+  /** Tanggal rencana lama bila form ini Jadwalkan Ulang (Tahap H). */
+  rescheduleFrom?: string | null;
   onClose: () => void;
   onSaved?: (id: string) => void;
 }) {
@@ -160,11 +162,21 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
     onClose();
   }
 
-  const title = reactivateOnSave ? "Jadwalkan Ulang" : form.id ? "Edit Jadwal" : "Tambah Jadwal";
+  const title = rescheduleFrom || reactivateOnSave ? "Jadwalkan Ulang" : form.id ? "Edit Jadwal" : "Tambah Jadwal";
+  const initialOverdue = Boolean(form.id && initial.scheduled_date && initial.scheduled_date < todayISO());
 
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-4">
+        {rescheduleFrom ? (
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            Rencana lama {formatDateId(rescheduleFrom)}. Pilih tanggal baru di bawah; rencana lama tidak berubah sampai kamu menekan Simpan.
+          </p>
+        ) : initialOverdue && (
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            Tanggal rencana {formatDateId(initial.scheduled_date)} sudah lewat. Boleh disimpan apa adanya, atau ubah tanggalnya sendiri — tidak dipaksa besok.
+          </p>
+        )}
         <Field label="Judul / jenis pekerjaan *">
           <input required list="saran-judul-jadwal" value={form.title || ""}
             onChange={(e) => setForm({ ...form, title: e.target.value })}

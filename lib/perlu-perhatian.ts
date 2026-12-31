@@ -10,7 +10,8 @@
  * Isi panel:
  * - jadwal hari ini yang belum berangkat (+ jadwal lama yang masih
  *   terjadwal, agar tidak hilang dari Beranda),
- * - sparepart lewat estimasi datang,
+ * - sparepart yang estimasi datangnya sudah lewat (pengingat saja,
+ *   tidak mengunci: tetap bisa diperbarui/ditandai datang),
  * - invoice yang tanggal jatuh temponya tiba/terlewati dan belum
  *   lunas — ditampilkan netral dengan tanggal jatuh temponya,
  *   TANPA label lewat jatuh tempo yang belum disetujui Diyan,
@@ -24,6 +25,7 @@ import { clientDisplayName } from "./client";
 import { guestForWork, scheduleGuestDisplayName } from "./schedule-guest";
 import { effectiveFlow, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type RabDocument, type Receipt, type Schedule, type WorkRecord } from "./types";
 import { deriveStatus, formatDateId, formatRp, invoiceNoLabel, invoiceTotal, paidTotal, rabNoLabel, receiptNoLabel } from "./utils";
+import { lateDays, lateLabel } from "./terlewat";
 
 export type PerluPerhatianKind =
   | "jadwal_hari_ini"
@@ -98,7 +100,7 @@ export function buildPerluPerhatian(
       title: s.scheduled_date === today
         ? "Jadwal hari ini belum berangkat"
         : "Jadwal belum berangkat",
-      detail: `${jamLabel(s.start_time)} · ${s.title} (${scheduleClientName(s)})${s.scheduled_date === today ? "" : ` · ${formatDateId(s.scheduled_date)}`}`,
+      detail: `${jamLabel(s.start_time)} · ${s.title} (${scheduleClientName(s)})${s.scheduled_date === today ? "" : ` · ${formatDateId(s.scheduled_date)} · ${lateLabel(lateDays(s.scheduled_date, today))}, bisa diproses dari kartu Jadwal`}`,
       href: `/jadwal?tanggal=${s.scheduled_date}`,
     };
     (s.scheduled_date === today ? jadwalHariIni : jadwalTerlewat).push(item);
@@ -114,8 +116,8 @@ export function buildPerluPerhatian(
       sparepart.push({
         id: `sparepart-${w.id}`,
         kind: "sparepart",
-        title: "Sparepart lewat estimasi datang",
-        detail: `${w.sparepart_name || "Sparepart"} untuk ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.sparepart_eta)}`,
+        title: "Estimasi datang sparepart sudah lewat",
+        detail: `${w.sparepart_name || "Sparepart"} untuk ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.sparepart_eta)}. Tetap bisa diperbarui atau ditandai datang dari kartunya.`,
         href: `/pekerjaan?kartu=${w.id}`,
       });
     }
@@ -127,7 +129,7 @@ export function buildPerluPerhatian(
         rab.push({
           id: `rab-${w.id}`,
           kind: "rab",
-          title: "RAB menunggu persetujuan, masa berlaku lewat",
+          title: "RAB menunggu persetujuan, masa berlaku sudah lewat",
           detail: `${rabNoLabel(linked.no)} · ${w.description} (${workClientName(w)}), berlaku sampai ${formatDateId(linked.valid_until)}`,
           href: `/rab/detail/${linked.id}`,
         });
@@ -137,8 +139,8 @@ export function buildPerluPerhatian(
       siapDiantar.push({
         id: `antar-${w.id}`,
         kind: "siap_diantar",
-        title: "Siap diantar lewat estimasi",
-        detail: `${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.estimated_done)}`,
+        title: "Siap diantar, estimasi sudah lewat",
+        detail: `${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.estimated_done)}. Tetap bisa diantar dan estimasinya diperbarui dari kartunya.`,
         href: `/pekerjaan?kartu=${w.id}`,
       });
     }
@@ -174,8 +176,8 @@ export function buildPerluPerhatian(
     .map((r) => ({
       id: `tt-${r.id}`,
       kind: "tanda_terima" as const,
-      title: "Tanda terima lewat estimasi",
-      detail: `${receiptNoLabel(r.no)} · ${r.item_name} (${clientName(r.client_id)}), estimasi ${formatDateId(r.estimated_done)}`,
+      title: "Tanda terima, estimasi sudah lewat",
+      detail: `${receiptNoLabel(r.no)} · ${r.item_name} (${clientName(r.client_id)}), estimasi ${formatDateId(r.estimated_done)}. Tetap bisa diperbarui dari tanda terimanya.`,
       href: `/tanda-terima/detail/${r.id}`,
     }));
 

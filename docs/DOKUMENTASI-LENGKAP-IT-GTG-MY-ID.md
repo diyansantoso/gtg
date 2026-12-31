@@ -2984,3 +2984,71 @@ terkonfirmasi.
   label menjadi Terhubung, menekan lagi tidak dobel), menjalankan
   SQL `lengkapi-riwayat-invoice`, dan tampilan kartu Riwayat
   Pekerjaan di HP dan desktop.
+
+### 27.27 Terlewat Bisa Diproses Nyata (31 Desember 2026, Tahap H)
+
+- **Keluhan dan keputusan Diyan.** Jadwal/pekerjaan yang terlewat
+  sebelumnya terasa tidak bisa diproses dan tidak nyata. Sesuai
+  penegasan kesederhanaan 13:53, tombol utama langsung terlihat di
+  kartu tanpa masuk menu titik tiga, satu layar satu keputusan utama,
+  bahasa sederhana, notice hasil jelas dekat tombol.
+- **Kartu Jadwal terlewat** (masih terjadwal, tanggal rencana sudah
+  lewat, belum berangkat): empat pilihan sejajar langsung di kartu —
+  **Berangkat Sekarang**, **Sudah Dikerjakan**, **Jadwalkan Ulang**,
+  **Batal** (grid 2x2 di HP, target sentuh minimal 56px). Keterangan
+  netral "Terlambat N hari dari rencana" (amber, tidak menyalahkan);
+  ringkasan Terlewat berbunyi "bisa diproses dari kartunya".
+  - **Berangkat Sekarang** mencatat waktu berangkat nyata sekarang
+    (`started_at` kartu pekerjaan; kartu dibuat+terhubung bila belum
+    ada). Tanggal rencana lama tidak diubah.
+  - **Sudah Dikerjakan** membuka satu konfirmasi ringkas di kartu:
+    tanggal+jam selesai nyata bawaan sekarang, bisa dimundurkan
+    lewat bagian **Ubah** terlipat (tidak boleh masa depan). Simpan
+    menandai kartu pekerjaan selesai dengan `completed_at` waktu
+    nyata itu dan jadwal selesai; tanggal rencana lama tetap apa
+    adanya. Kegagalan di tengah dilaporkan apa adanya dan bisa
+    ditekan lagi (kartu sudah selesai tetapi jadwal belum tertandai:
+    kartu terlewat menampilkan **Tandai Jadwal Selesai**).
+  - **Jadwalkan Ulang** membuka form tanggal baru berjudul
+    Jadwalkan Ulang dengan keterangan rencana lama; rencana lama
+    tidak berubah sampai Simpan ditekan.
+  - **Batal** berkonfirmasi ringkas di kartu (Ya, Batalkan/Kembali);
+    kartu pekerjaan terhubung tidak dihapus.
+  - Kartu terlewat yang sudah bergerak (berangkat/dikerjakan/
+    menunggu sparepart/dst.) mengikuti langkah berikutnya yang biasa
+    agar status tidak mundur, dengan **Jadwalkan Ulang** dan **Batal**
+    tetap terlihat sejajar. Notice progres/sukses/gagal beserta
+    sebabnya tampil di dekat tombol dan tombol terkunci selama
+    proses; hasil selesai/batal yang kartunya hilang dari daftar
+    bertahan sebagai notice di atas agenda sampai ditutup.
+- **Edit tidak memaksa besok.** Edit Jadwal menampilkan tanggal
+  rencana lama apa adanya dengan keterangan boleh disimpan apa
+  adanya atau diubah sendiri. Yang menyarankan besok hanya form
+  Jadwalkan Ulang, sebagai saran yang tetap bisa diubah.
+- **Pekerjaan/estimasi lewat tetap jalan.** Estimasi datang
+  sparepart yang sudah lewat tampil netral di kartu Jadwal dan
+  Pekerjaan dengan tombol **Ubah Sparepart / Estimasi** terlihat
+  (bukan hanya menu) dan **Sparepart Datang** tetap bisa ditekan
+  walau estimasi lewat. Estimasi selesai yang sudah lewat tampil
+  dengan tombol **Perbarui Estimasi**, dan kolom Estimasi selesai di
+  form Edit Pekerjaan kini bisa diubah di semua alur, bukan hanya
+  Menunggu Sparepart. Tanggal mundur untuk riwayat boleh di semua
+  form estimasi dan tanggal pekerjaan.
+- **Perlu Perhatian hanya mengingatkan.** Wording netral ("Estimasi
+  datang sparepart sudah lewat", "Siap diantar, estimasi sudah
+  lewat", jadwal terlewat menyebut "Terlambat N hari dari rencana,
+  bisa diproses dari kartu Jadwal") dan keterangan panel
+  "Pengingat saja, tidak mengunci apa pun". Tidak ada aksi yang
+  dikunci oleh panel ini.
+- **Tanpa SQL baru.** Waktu nyata memakai kolom `started_at`/
+  `completed_at` yang sudah ada; dokumen pelanggan, Print/Unduh,
+  tautan publik, dan pesan WhatsApp tidak berubah. Logika murni di
+  `lib/terlewat.ts` (uji 18 asersi lulus).
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-terlewat-diproses-nyata-20261231-1359/`
+  (file lokal = remote Tahap G e2ecc092 terverifikasi blob +
+  README-RESTORE.txt).
+- Belum terbukti sampai Diyan mengecek: satu jadwal terlewat nyata
+  diproses tiap pilihan (Berangkat/Sudah Dikerjakan dengan jam
+  mundur/Jadwalkan Ulang/Batal) dan tampilan kartu terlewat +
+  estimasi lewat di HP dan desktop.

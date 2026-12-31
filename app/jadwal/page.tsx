@@ -15,8 +15,12 @@ import { resolveScheduleGuest } from "../../lib/schedule-guest";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
 import { SCHEDULE_KIND_LABEL, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WORK_FLOW_LABEL, effectiveFlow, type Schedule, type SparepartOrderStatus, type WorkFlowStatus } from "../../lib/types";
 import {
-  addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDurationMinutes, todayISO, waNumber,
+  addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDateTimeId, formatDurationMinutes, todayISO, waNumber,
 } from "../../lib/utils";
+import {
+  belumBerangkat, doneDateTimeError, isOverdueSchedule, lateDays, lateLabel,
+  localDateTimeInputValue, parseLocalDateTimeInput,
+} from "../../lib/terlewat";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
   id uuid primary key default gen_random_uuid(),
@@ -87,6 +91,17 @@ function JadwalInner() {
   const [sparepartFor, setSparepartFor] = useState<Schedule | null>(null);
   const [spareForm, setSpareForm] = useState({ name: "", status: "sudah_dipesan" as SparepartOrderStatus, eta: "", estimatedDone: "" });
   const [spareError, setSpareError] = useState("");
+  // Proses jadwal terlewat (Tahap H): konfirmasi ringkas di kartu,
+  // bukan menu. doneFor = kartu yang sedang dikonfirmasi selesai,
+  // cancelFor = kartu yang sedang dikonfirmasi batal.
+  const [doneFor, setDoneFor] = useState("");
+  const [doneValue, setDoneValue] = useState("");
+  const [doneError, setDoneError] = useState("");
+  const [cancelFor, setCancelFor] = useState("");
+  const [rescheduleFrom, setRescheduleFrom] = useState<string | null>(null);
+  // Hasil akhir yang kartunya hilang dari daftar (selesai/batal):
+  // notice bertahan di atas agenda sampai ditutup, tidak ikut hilang.
+  const [lastNotice, setLastNotice] = useState("");
   const openedNew = useRef(false);
 
   const initialCursor = selectedDate || today;
@@ -118,12 +133,12 @@ function JadwalInner() {
     { label: "7 Hari Ke Depan", value: countNext7, sub: `besok s.d. ${formatDateId(next7End)}`, icon: CalendarDays, grad: "bg-teal-600" },
     {
       label: "Terlewat", value: overdue.length,
-      sub: overdue.length ? "perlu dijadwalkan ulang" : "tidak ada yang terlewat",
-      icon: AlertTriangle, grad: overdue.length ? "bg-red-600" : "bg-slate-500",
+      sub: overdue.length ? "bisa diproses dari kartunya" : "tidak ada yang terlewat",
+      icon: AlertTriangle, grad: overdue.length ? "bg-amber-600" : "bg-slate-500",
     },
   ];
 
-  type Section = { key: string; title: string; subtitle?: string; rows: Schedule[]; tone?: "red" | "muted" };
+  type Section = { key: string; title: string; subtitle?: string; rows: Schedule[]; tone?: "amber" | "muted" };
   const sections = useMemo<Section[]>(() => {
     if (selectedDate) {
       const rows = sorted.filter((s) => s.scheduled_date === selectedDate && (showCancelled || s.status !== "batal"));
@@ -132,7 +147,7 @@ function JadwalInner() {
     const visible = sorted.filter((s) => s.status !== "batal");
     const result: Section[] = [];
     if (overdue.length) {
-      result.push({ key: "terlewat", title: "Terlewat", subtitle: "Sudah lewat tanggal, masih berstatus terjadwal", rows: overdue, tone: "red" });
+      result.push({ key: "terlewat", title: "Terlewat", subtitle: "Sudah lewat tanggal rencana. Pilih prosesnya langsung di kartu.", rows: overdue, tone: "amber" });
     }
     result.push({
       key: "hari-ini", title: "Hari Ini", subtitle: formatDateLongId(today),
@@ -166,7 +181,7 @@ function JadwalInner() {
     sorted.forEach((s) => {
       const color = s.status === "batal" ? "bg-slate-300"
         : s.status === "selesai" ? "bg-emerald-500"
-        : s.scheduled_date < today ? "bg-red-500" : "bg-brand";
+        : s.scheduled_date < today ? "bg-amber-500" : "bg-brand";
       const list = map.get(s.scheduled_date) || [];
       if (list.length < 3) map.set(s.scheduled_date, [...list, color]);
     });
@@ -194,15 +209,21 @@ function JadwalInner() {
   }
 
   function openNew(date = tomorrow) {
-    setReactivate(false);
+    setReactivate(false); setRescheduleFrom(null);
     setEditing({ scheduled_date: date, duration_minutes: 60, status: "terjadwal" });
   }
   function openEdit(s: Schedule) {
-    setReactivate(false);
+    // Edit menampilkan tanggal rencana apa adanya, termasuk yang
+    // sudah lewat. Tidak dipaksa besok; Diyan yang memutuskan.
+    setReactivate(false); setRescheduleFrom(null);
     setEditing(s);
   }
   function openReschedule(s: Schedule) {
+    // Jadwalkan Ulang adalah pilihan sadar mengganti tanggal: form
+    // dibuka dengan saran besok untuk yang terlewat, tetap bisa
+    // diubah sendiri, dan rencana lama disebut di form.
     setReactivate(s.status === "batal");
+    setRescheduleFrom(s.scheduled_date);
     setEditing({ ...s, scheduled_date: s.scheduled_date < today ? tomorrow : s.scheduled_date });
   }
 
@@ -281,6 +302,79 @@ function JadwalInner() {
     setBusyId("");
     notice(s.id, true, doneText);
   }
+  /**
+   * Sudah Dikerjakan untuk jadwal terlewat (Tahap H): satu konfirmasi
+   * ringkas, tanggal+jam nyata bawaan sekarang, boleh dimundurkan
+   * lewat Ubah. Tanggal rencana lama jadwal TIDAK diubah; yang
+   * tercatat adalah waktu selesai nyata di kartu pekerjaan, lalu
+   * jadwal ditandai selesai.
+   */
+  async function completeOverdue(s: Schedule) {
+    if (busyId) return;
+    const err = doneDateTimeError(doneValue, new Date());
+    if (err) { setDoneError(err); return; }
+    const doneAt = parseLocalDateTimeInput(doneValue)!;
+    const doneIso = doneAt.toISOString();
+    setBusyId(s.id); setDoneError(""); setActionError("");
+    notice(s.id, true, "Memproses: mencatat selesai…");
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    let workId = s.work_record_id;
+    if (work) {
+      const res = await saveWork({
+        ...work,
+        status: "selesai",
+        flow_status: effectiveFlow(work) === "invoice_dibuat" ? "invoice_dibuat" : "selesai",
+        started_at: work.started_at || doneIso,
+        completed_at: doneIso,
+      });
+      if (!res.ok) {
+        setBusyId("");
+        setDoneError(`Gagal: ${res.error || "kartu pekerjaan tidak bisa ditandai selesai."}`);
+        notice(s.id, false, `Gagal: ${res.error || "kartu pekerjaan tidak bisa ditandai selesai."}`);
+        return;
+      }
+    } else {
+      const guest = resolveScheduleGuest(s).guest;
+      const created = await saveWork({
+        description: s.title, client_id: s.client_id,
+        work_date: doneValue.slice(0, 10),
+        job_type: "Home Service",
+        notes: [
+          guest ? `Pelanggan umum: ${guest.name}${guest.whatsapp ? ` (WA ${guest.whatsapp})` : ""}` : "",
+          s.location ? `Lokasi: ${s.location}` : "",
+        ].filter(Boolean).join("\n") || null,
+        status: "selesai", flow_status: "selesai",
+        started_at: doneIso, completed_at: doneIso,
+      });
+      if (!created.ok || !created.id) {
+        setBusyId("");
+        setDoneError(`Gagal: ${created.error || "kartu pekerjaan tidak bisa dibuat."}`);
+        notice(s.id, false, `Gagal: ${created.error || "kartu pekerjaan tidak bisa dibuat."}`);
+        return;
+      }
+      workId = created.id;
+    }
+    const done = await setScheduleStatus(s.id, "selesai", workId);
+    setBusyId("");
+    if (!done.ok) {
+      setDoneError(`Kartu pekerjaan sudah selesai, tetapi jadwal belum tertandai selesai: ${done.error || "kesalahan tidak dikenal."} Tekan lagi untuk mencoba menandai jadwalnya.`);
+      notice(s.id, false, `Kartu pekerjaan sudah selesai, tetapi jadwal belum tertandai selesai: ${done.error || "kesalahan tidak dikenal."}`);
+      return;
+    }
+    setDoneFor("");
+    setLastNotice(`Berhasil: "${s.title}" selesai tercatat ${formatDateTimeId(doneIso)}. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. Berikutnya Buat Invoice dari kartu pekerjaan di menu Pekerjaan.`);
+    notice(s.id, true, `Berhasil: selesai tercatat ${formatDateTimeId(doneIso)}. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. Berikutnya Buat Invoice dari kartu pekerjaan.`);
+  }
+  /** Jadwal terlewat yang kartunya sudah selesai: tinggal tandai jadwalnya. */
+  async function markScheduleDone(s: Schedule) {
+    if (busyId) return;
+    setBusyId(s.id); setActionError("");
+    notice(s.id, true, "Memproses: menandai jadwal selesai…");
+    const res = await setScheduleStatus(s.id, "selesai", s.work_record_id);
+    setBusyId("");
+    if (!res.ok) notice(s.id, false, `Gagal: ${res.error || "jadwal tidak bisa ditandai selesai."}`);
+    else { setLastNotice(`Berhasil: jadwal "${s.title}" ditandai selesai. Tanggal rencana lama tetap apa adanya.`); notice(s.id, true, "Berhasil: jadwal ditandai selesai. Tanggal rencana lama tetap apa adanya."); }
+  }
   function openSparepart(s: Schedule) {
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
     setSpareError("");
@@ -349,14 +443,15 @@ function JadwalInner() {
     return { label: "Berangkat Sekarang", hint: "Tekan saat mulai perjalanan ke lokasi.", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat, waktu tercatat. Berikutnya Sampai & Mulai Dikerjakan.") };
   }
 
-  async function cancelSchedule(s: Schedule) {
-    if (!confirm(`Batalkan jadwal "${s.title}" pada ${formatDateLongId(s.scheduled_date)}?`)) return;
+  async function cancelSchedule(s: Schedule, confirmed = false) {
+    if (!confirmed && !confirm(`Batalkan jadwal "${s.title}" pada ${formatDateLongId(s.scheduled_date)}?`)) return;
+    setCancelFor("");
     setBusyId(s.id); setActionError("");
     notice(s.id, true, "Memproses pembatalan…");
     const res = await setScheduleStatus(s.id, "batal");
     setBusyId(""); setOpenMenuId("");
     if (!res.ok) { setActionError(res.error || "Gagal membatalkan jadwal."); notice(s.id, false, `Gagal: ${res.error || "jadwal tidak bisa dibatalkan."}`); }
-    else notice(s.id, true, "Berhasil: jadwal dibatalkan.");
+    else { setLastNotice(`Berhasil: jadwal "${s.title}" dibatalkan.`); notice(s.id, true, "Berhasil: jadwal dibatalkan."); }
   }
 
   async function copySql() {
@@ -394,7 +489,8 @@ function JadwalInner() {
       : guestInfo.guest
         ? `${guestInfo.guest.name} (Pelanggan Umum)`
         : "Tanpa pelanggan";
-    const isOverdue = s.status === "terjadwal" && s.scheduled_date < today;
+    const isOverdue = isOverdueSchedule(s.status, s.scheduled_date, today);
+    const terlambat = lateLabel(lateDays(s.scheduled_date, today));
     const wa = waLink(s);
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
     const flow = work ? effectiveFlow(work) : null;
@@ -406,7 +502,14 @@ function JadwalInner() {
     // pilihan utama dan pilihan sampingan (permintaan Diyan).
     const choosingResult =
       flow === "dikerjakan_lokasi" && s.status === "terjadwal" && (s.kind || "keluar") !== "antar_kembali";
-    const jam = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : null;
+    // Waktu nyata tercatat: jam saja bila hari ini, tanggal+jam bila
+    // hari lain, supaya berangkat/selesai belakangan tetap jelas.
+    const jam = (iso?: string | null) => {
+      if (!iso) return null;
+      const d = new Date(iso);
+      const time = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      return localDateTimeInputValue(d).slice(0, 10) === today ? time : `${formatDateId(localDateTimeInputValue(d).slice(0, 10))} ${time}`;
+    };
     const mulaiJam = jam(work?.started_at);
     const selesaiJam = jam(work?.completed_at);
 
@@ -449,13 +552,13 @@ function JadwalInner() {
     return (
       <article className={cx(
         "rounded-2xl border bg-white p-4 shadow-soft transition hover:shadow-lift dark:bg-slate-900 sm:p-5",
-        isOverdue ? "border-red-300 dark:border-red-800" : "border-slate-200 dark:border-slate-800",
+        isOverdue ? "border-amber-300 dark:border-amber-800" : "border-slate-200 dark:border-slate-800",
         s.status === "batal" && "opacity-70",
       )}>
         <div className="flex gap-3 sm:gap-4">
           <div className={cx(
             "flex w-[4.25rem] shrink-0 flex-col items-center justify-center self-start rounded-2xl px-1.5 py-3 text-center text-white sm:w-[4.75rem]",
-            isOverdue ? "bg-red-600"
+            isOverdue ? "bg-amber-600"
               : s.status === "selesai" ? "bg-emerald-600"
               : s.status === "batal" ? "bg-slate-500"
               : "bg-navy-700",
@@ -471,7 +574,7 @@ function JadwalInner() {
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
               <h3 className="min-w-0 flex-1 break-words text-base font-extrabold leading-snug text-navy-700 dark:text-slate-50 sm:text-lg">{s.title}</h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
-                {isOverdue && <span className="inline-flex min-h-[26px] items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">Terlewat</span>}
+                {isOverdue && <span className="inline-flex min-h-[26px] items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">{terlambat}</span>}
                 <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}</span>
               </span>
             </div>
@@ -514,12 +617,143 @@ function JadwalInner() {
               <div className="mt-3 rounded-2xl bg-violet-50 px-3.5 py-3 text-sm leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
                 <p className="font-extrabold">Menunggu Sparepart: {work.sparepart_name || "-"}</p>
                 <p className="mt-0.5 font-semibold">{SPAREPART_STATUS_LABEL[work.sparepart_status || ""] || "Status pesan belum dicatat"}{work.sparepart_eta ? ` · estimasi datang ${formatDateId(work.sparepart_eta)}` : ""}{work.estimated_done ? ` · estimasi selesai ${formatDateId(work.estimated_done)}` : ""}</p>
+                {work.sparepart_eta && work.sparepart_eta < today && (
+                  <p className="mt-1 font-semibold">Estimasi datang sudah lewat. Tetap bisa diperbarui di sini, atau tekan Sparepart Datang bila sudah tiba.</p>
+                )}
                 <button type="button" onClick={() => openSparepart(s)} className="mt-2 inline-flex min-h-[48px] items-center rounded-xl border-2 border-violet-500 bg-white px-3.5 py-2 text-sm font-extrabold text-violet-800 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-slate-900 dark:text-violet-200">Ubah Sparepart / Estimasi</button>
               </div>
             )}
             {/* Langkah berikutnya */}
             <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-              {choosingResult ? (
+              {isOverdue ? (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Pilih prosesnya</p>
+                      <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
+                        {terlambat}. Tanggal rencana lama tetap apa adanya; yang dicatat waktu nyatanya.
+                      </p>
+                    </div>
+                    {menu}
+                  </div>
+                  {belumBerangkat(flow) ? (
+                    <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                      <button type="button" disabled={busy}
+                        onClick={() => void moveStage(s, "berangkat", `Berhasil: berangkat tercatat sekarang. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. Berikutnya Sampai & Mulai Dikerjakan.`)}
+                        className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-navy-700 px-3 py-3 text-[15px] font-extrabold text-white transition hover:bg-navy-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark">
+                        {busy ? "Memproses…" : "Berangkat Sekarang"}
+                      </button>
+                      <button type="button" disabled={busy}
+                        onClick={() => { setCancelFor(""); setDoneError(""); setDoneValue(localDateTimeInputValue(new Date())); setDoneFor(doneFor === s.id ? "" : s.id); }}
+                        aria-expanded={doneFor === s.id}
+                        className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-emerald-600 bg-emerald-50 px-3 py-3 text-[15px] font-extrabold text-emerald-900 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-100">
+                        Sudah Dikerjakan
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => openReschedule(s)}
+                        className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-slate-300 bg-white px-3 py-3 text-[15px] font-extrabold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800">
+                        Jadwalkan Ulang
+                      </button>
+                      <button type="button" disabled={busy}
+                        onClick={() => { setDoneFor(""); setCancelFor(cancelFor === s.id ? "" : s.id); }}
+                        aria-expanded={cancelFor === s.id}
+                        className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-red-300 bg-white px-3 py-3 text-[15px] font-extrabold text-red-700 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-red-800 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40">
+                        Batal
+                      </button>
+                    </div>
+                  ) : flow === "selesai" || flow === "invoice_dibuat" ? (
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      <button type="button" disabled={busy} onClick={() => void markScheduleDone(s)}
+                        className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-navy-700 px-3 py-3 text-[15px] font-extrabold text-white transition hover:bg-navy-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark">
+                        {busy ? "Memproses…" : "Tandai Jadwal Selesai"}
+                      </button>
+                      <button type="button" disabled={busy}
+                        onClick={() => { setDoneFor(""); setCancelFor(cancelFor === s.id ? "" : s.id); }}
+                        aria-expanded={cancelFor === s.id}
+                        className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-red-300 bg-white px-3 py-3 text-[15px] font-extrabold text-red-700 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-red-800 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40">
+                        Batal
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {primary && (
+                        <button type="button" disabled={busy} onClick={primary.run}
+                          className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3 text-[15px] font-extrabold text-white transition hover:bg-navy-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark sm:w-auto sm:px-6">
+                          {busy ? "Memproses…" : primary.label}
+                          {!busy && <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />}
+                        </button>
+                      )}
+                      {primary && <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{primary.hint}</p>}
+                      <div className="mt-3 grid grid-cols-2 gap-2.5">
+                        <button type="button" disabled={busy} onClick={() => openReschedule(s)}
+                          className="inline-flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-slate-300 bg-white px-3 py-3 text-sm font-extrabold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800">
+                          Jadwalkan Ulang
+                        </button>
+                        <button type="button" disabled={busy}
+                          onClick={() => { setDoneFor(""); setCancelFor(cancelFor === s.id ? "" : s.id); }}
+                          aria-expanded={cancelFor === s.id}
+                          className="inline-flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-red-300 bg-white px-3 py-3 text-sm font-extrabold text-red-700 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-red-800 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40">
+                          Batal
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {doneFor === s.id && (
+                    <div className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3.5 dark:bg-emerald-950/40">
+                      <p className="text-sm font-extrabold text-emerald-900 dark:text-emerald-100">
+                        Selesai pada {doneValue ? formatDateTimeId(parseLocalDateTimeInput(doneValue)?.toISOString()) : "-"}?
+                      </p>
+                      <p className="mt-0.5 text-[13px] leading-relaxed text-emerald-800 dark:text-emerald-200">
+                        Kartu pekerjaan dan jadwal ini ditandai selesai dengan waktu nyata itu.
+                      </p>
+                      <details className="mt-2">
+                        <summary className="inline-flex min-h-[48px] cursor-pointer items-center text-sm font-extrabold text-emerald-900 underline-offset-2 hover:underline dark:text-emerald-100">
+                          Ubah tanggal/jam selesai
+                        </summary>
+                        <div className="mt-1 max-w-xs">
+                          <input type="datetime-local" value={doneValue} max={localDateTimeInputValue(new Date())}
+                            onChange={(e) => { setDoneValue(e.target.value); setDoneError(""); }}
+                            aria-label="Tanggal dan jam selesai nyata"
+                            className={inputCls} />
+                          <p className="mt-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">Boleh mundur ke waktu pekerjaan benar-benar selesai.</p>
+                        </div>
+                      </details>
+                      {doneError && (
+                        <p role="alert" className="mt-2 flex items-start gap-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-bold leading-relaxed text-red-800 dark:bg-red-950/40 dark:text-red-200">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span>{doneError}</span>
+                        </p>
+                      )}
+                      <div className="mt-3 grid grid-cols-2 gap-2.5">
+                        <button type="button" disabled={busy} onClick={() => void completeOverdue(s)}
+                          className="inline-flex min-h-[52px] items-center justify-center rounded-2xl bg-emerald-600 px-3 py-3 text-[15px] font-extrabold text-white transition hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-50">
+                          {busy ? "Memproses…" : "Ya, Sudah Dikerjakan"}
+                        </button>
+                        <button type="button" disabled={busy} onClick={() => { setDoneFor(""); setDoneError(""); }}
+                          className="inline-flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-slate-300 bg-white px-3 py-3 text-[15px] font-extrabold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                          Kembali
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {cancelFor === s.id && (
+                    <div className="mt-3 rounded-2xl bg-red-50 px-4 py-3.5 dark:bg-red-950/40">
+                      <p className="text-sm font-extrabold text-red-900 dark:text-red-100">Batalkan jadwal ini?</p>
+                      <p className="mt-0.5 text-[13px] leading-relaxed text-red-800 dark:text-red-200">
+                        Jadwal {formatDateId(s.scheduled_date)} ditandai batal. Kartu pekerjaan terhubung tidak dihapus.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2.5">
+                        <button type="button" disabled={busy} onClick={() => void cancelSchedule(s, true)}
+                          className="inline-flex min-h-[52px] items-center justify-center rounded-2xl bg-red-600 px-3 py-3 text-[15px] font-extrabold text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:opacity-50">
+                          {busy ? "Memproses…" : "Ya, Batalkan"}
+                        </button>
+                        <button type="button" disabled={busy} onClick={() => setCancelFor("")}
+                          className="inline-flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-slate-300 bg-white px-3 py-3 text-[15px] font-extrabold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                          Kembali
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : choosingResult ? (
                 <>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -664,6 +898,16 @@ function JadwalInner() {
       </div>
 
       <ErrorBox text={actionError} />
+      {lastNotice && (
+        <div role="status" className="mt-4 flex items-start gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold leading-relaxed text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">{lastNotice}</span>
+          <button type="button" aria-label="Tutup pemberitahuan" onClick={() => setLastNotice("")}
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-emerald-900/50">
+            <X className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+      )}
 
       <div className="mt-4 grid items-start gap-5 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* Agenda (pertama di HP) */}
@@ -687,14 +931,14 @@ function JadwalInner() {
             <section key={sec.key}>
               <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <h2 className={cx("text-lg font-extrabold tracking-tight", sec.tone === "red" ? "text-red-700 dark:text-red-300" : "text-navy-700 dark:text-slate-50")}>
+                  <h2 className={cx("text-lg font-extrabold tracking-tight", sec.tone === "amber" ? "text-amber-700 dark:text-amber-300" : "text-navy-700 dark:text-slate-50")}>
                     {sec.title}
                   </h2>
                   {sec.subtitle && <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">{sec.subtitle}</p>}
                 </div>
                 <span className={cx(
                   "rounded-full px-2.5 py-0.5 text-[11px] font-extrabold",
-                  sec.tone === "red" ? "bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300" : "bg-navy-50 dark:bg-navy-800/60 text-navy-700 dark:text-slate-50",
+                  sec.tone === "amber" ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200" : "bg-navy-50 dark:bg-navy-800/60 text-navy-700 dark:text-slate-50",
                 )}>
                   {sec.rows.length} jadwal
                 </span>
@@ -751,7 +995,7 @@ function JadwalInner() {
             </div>
             <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 dark:border-slate-800 pt-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-brand" /> Terjadwal</span>
-              <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Terlewat</span>
+              <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Terlewat</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Selesai</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-slate-300" /> Batal</span>
             </div>
@@ -768,14 +1012,14 @@ function JadwalInner() {
       </div>
 
       {editing && (
-        <ScheduleForm initial={editing} reactivateOnSave={reactivate}
-          onClose={() => { setEditing(null); setReactivate(false); }} />
+        <ScheduleForm initial={editing} reactivateOnSave={reactivate} rescheduleFrom={rescheduleFrom}
+          onClose={() => { setEditing(null); setReactivate(false); setRescheduleFrom(null); }} />
       )}
       {sparepartFor && (
         <Modal title="Menunggu Sparepart" onClose={() => setSparepartFor(null)}>
           <form onSubmit={submitSparepart} className="space-y-4">
             <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm font-semibold leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
-              {sparepartFor.title}. Isi sparepart yang ditunggu supaya statusnya jelas di kartu dan pengingat estimasi jalan.
+              {sparepartFor.title}. Isi sparepart yang ditunggu supaya statusnya jelas di kartu dan pengingat estimasi jalan. Estimasi yang sudah lewat tetap bisa diperbarui; tanggal mundur boleh untuk riwayat.
             </p>
             <Field label="Sparepart apa">
               <input required value={spareForm.name} onChange={(e) => setSpareForm({ ...spareForm, name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />

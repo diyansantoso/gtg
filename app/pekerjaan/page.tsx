@@ -15,6 +15,7 @@ import { clientDisplayName } from "../../lib/client";
 import { guestForWork } from "../../lib/schedule-guest";
 import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type SparepartOrderStatus, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { cashAmount, formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
+import { lateDays, lateLabel } from "../../lib/terlewat";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -315,7 +316,7 @@ function PekerjaanInner() {
       case "berangkat":
         return { label: "Sampai & Mulai Dikerjakan", hint: "Tekan saat tiba dan mulai mengerjakan di lokasi.", run: () => void moveFlow(w, "dikerjakan_lokasi") };
       case "menunggu_sparepart":
-        return { label: "Sparepart Datang", hint: `${w.sparepart_name || "Sparepart"} sudah tiba? Tekan untuk lanjut mengerjakan${linkedReceipts(w).length ? " di workshop" : " di lokasi"}.`,
+        return { label: "Sparepart Datang", hint: `${w.sparepart_name || "Sparepart"} sudah tiba? Tekan untuk lanjut mengerjakan${linkedReceipts(w).length ? " di workshop" : " di lokasi"}.${w.sparepart_eta && w.sparepart_eta < todayISO() ? " Estimasi datang sudah lewat, tombol ini tetap jalan." : ""}`,
           run: () => void moveFlow(w, linkedReceipts(w).length ? "barang_workshop" : "dikerjakan_lokasi") };
       case "barang_workshop":
         return { label: "Siap Diantar", hint: "Barang selesai di workshop dan siap diantar kembali.", run: () => void moveFlow(w, "siap_diantar") };
@@ -475,6 +476,23 @@ function PekerjaanInner() {
           <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
             <p className="font-extrabold">Menunggu Sparepart: {w.sparepart_name || "-"}</p>
             <p className="mt-0.5">{SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "Status pesan belum dicatat"}{w.sparepart_eta ? ` · estimasi datang ${formatDateId(w.sparepart_eta)}` : ""}{w.estimated_done ? ` · estimasi selesai ${formatDateId(w.estimated_done)}` : ""}</p>
+            {w.sparepart_eta && w.sparepart_eta < todayISO() && (
+              <p className="mt-1 font-semibold">Estimasi datang sudah lewat ({lateLabel(lateDays(w.sparepart_eta, todayISO())).toLowerCase().replace("dari rencana", "dari estimasi")}). Tetap bisa diperbarui, atau tekan Sparepart Datang bila sudah tiba.</p>
+            )}
+            <button type="button" onClick={() => openSparepart(w)}
+              className="mt-2 inline-flex min-h-[48px] items-center rounded-xl border-2 border-violet-500 bg-white px-3.5 py-2 text-sm font-extrabold text-violet-800 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-slate-900 dark:text-violet-200">
+              Ubah Sparepart / Estimasi
+            </button>
+          </div>
+        )}
+        {flow !== "menunggu_sparepart" && flow !== "selesai" && flow !== "invoice_dibuat" && w.status !== "batal"
+          && w.estimated_done && w.estimated_done < todayISO() && (
+          <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <p className="font-semibold">Estimasi selesai {formatDateId(w.estimated_done)} sudah lewat. Pekerjaan tetap bisa dilanjutkan dan estimasinya diperbarui.</p>
+            <button type="button" onClick={() => setEditing(w)}
+              className="mt-2 inline-flex min-h-[48px] items-center rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">
+              Perbarui Estimasi
+            </button>
           </div>
         )}
         {linkedReceipts(w).length > 0 && (
@@ -950,6 +968,12 @@ function PekerjaanInner() {
                 </div>
               </div>
             )}
+            {editing.flow_status !== "menunggu_sparepart" && (
+              <Field label="Estimasi selesai" optional>
+                <input type="date" value={editing.estimated_done || ""} onChange={(e) => setEditing({ ...editing, estimated_done: e.target.value || null })} className={inputCls} />
+                <span className="mt-1 block text-xs font-semibold text-slate-500 dark:text-slate-400">Estimasi yang sudah lewat tetap bisa diperbarui. Tanggal mundur boleh untuk riwayat.</span>
+              </Field>
+            )}
             <div className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
               <p className="font-bold">Harga dari Produk &amp; Jasa</p>
               <p className="mt-1">Biaya jasa, sparepart, dan metode pembayaran tidak dimasukkan di kartu pekerjaan/jadwal. Buat RAB atau Invoice dari kartu ini, lalu pilih item dari katalog Produk &amp; Jasa; pembayaran dicatat di Invoice.</p>
@@ -972,7 +996,7 @@ function PekerjaanInner() {
         <Modal title="Menunggu Sparepart" onClose={() => setSparepartFor(null)}>
           <form onSubmit={submitSparepart} className="space-y-4">
             <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm font-semibold leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
-              {sparepartFor.description} · {workClientName(sparepartFor)}. Isi sparepart yang ditunggu supaya statusnya jelas di papan dan pengingat estimasi jalan.
+              {sparepartFor.description} · {workClientName(sparepartFor)}. Isi sparepart yang ditunggu supaya statusnya jelas di papan dan pengingat estimasi jalan. Estimasi yang sudah lewat tetap bisa diperbarui; tanggal mundur boleh untuk riwayat.
             </p>
             <Field label="Sparepart apa">
               <input required value={spareForm.name} onChange={(e) => setSpareForm({ ...spareForm, name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />
