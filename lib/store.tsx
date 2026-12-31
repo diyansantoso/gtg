@@ -2204,8 +2204,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const prev = old.find((e) => e.id === r.id);
       return {
         id: prev?.id || uid(), work_record_id: workId, stage: r.stage,
-        occurred_at: new Date(r.occurred_at).toISOString(), source: "edit_riwayat",
-        is_backfilled: input.backfilled, created_by: prev?.created_by || actor?.id || null,
+        occurred_at: new Date(r.occurred_at).toISOString(), source: "edit",
+        is_backfilled: input.backfilled, created_by: actor?.id || prev?.created_by || null,
         created_at: prev?.created_at || nowIso,
       };
     });
@@ -2233,14 +2233,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!isDemo) {
       const sb = getSupabase();
       if (!sb) return { ok: false, error: "Database belum terhubung. Riwayat belum diubah." };
-      const sqlHint = "Edit Riwayat Tahap belum diizinkan database. Jalankan SQL supabase/edit-riwayat-tahap.sql sekali di Supabase SQL Editor project gtg, lalu simpan lagi. Riwayat lama belum berubah.";
+      const stageError = (error: { code?: string; message: string }) =>
+        error.code === "42501" || /row-level security|permission denied/i.test(error.message)
+          ? "Edit Riwayat Tahap ditolak izin database. SQL 15 sudah terbukti jalan, jangan diulang; kirim screenshot pesan ini ke Muse. Riwayat lama belum berubah."
+          : `Edit Riwayat Tahap gagal disimpan: ${error.message}. Riwayat lama belum berubah; kirim screenshot pesan ini ke Muse.`;
       for (const e of removed) {
-        const { error } = await sb.from("work_stage_events").delete().eq("id", e.id);
-        if (error) return { ok: false, error: sqlHint };
+        const { data, error } = await sb.from("work_stage_events").delete().eq("id", e.id).select("id");
+        if (error) return { ok: false, error: stageError(error) };
+        if (!data?.length) return { ok: false, error: "Edit Riwayat Tahap ditolak izin database saat menghapus tahap salah. SQL 15 sudah terbukti jalan, jangan diulang; kirim screenshot pesan ini ke Muse." };
       }
       for (const row of nextRows) {
-        const { error } = await sb.from("work_stage_events").upsert(row);
-        if (error) return { ok: false, error: sqlHint };
+        const { data, error } = await sb.from("work_stage_events").upsert(row).select("id");
+        if (error) return { ok: false, error: stageError(error) };
+        if (!data?.length) return { ok: false, error: "Edit Riwayat Tahap ditolak izin database saat menyimpan tahap. SQL 15 sudah terbukti jalan, jangan diulang; kirim screenshot pesan ini ke Muse." };
       }
       const { total: _t, created_at: _c, updated_at: _u, ...payload } = workPatch;
       const { error } = await sb.from("work_records").update(payload).eq("id", workId);

@@ -3597,3 +3597,20 @@ terkonfirmasi.
   simpan ditolak berpesan jelas dan riwayat lama tidak berubah;
   tampilan jalur nyata tetap benar tanpa SQL.
 - Backup: `~/workspace/backups/it-gtg-edit-riwayat-tahap-20261231-1542/`.
+
+### 27.36 Perbaikan simpan Edit Riwayat Tahap (31 Desember 2026)
+
+- Diyan menjalankan SQL 15 sukses 15:52 WITA
+  (`edit_admin_ada=true`, `hapus_admin_ada=true`), tetapi
+  simpan tetap gagal berpesan menjalankan SQL lagi.
+- Penyebab persis bukan RLS: store mengirim
+  `source='edit_riwayat'`, sedangkan constraint
+  `work_stage_events_source_check` dari SQL waktu tahap hanya
+  menerima `edit`. Upsert ditolak constraint, lalu pesan
+  generik lama menyembunyikan error aslinya.
+- Perbaikan kode tanpa SQL baru: source menjadi `edit`,
+  `created_by` memakai admin yang mengedit agar policy insert
+  upsert terpenuhi, delete/upsert memeriksa baris hasil, dan
+  pesan gagal menampilkan sebab asli. SQL 15 tidak diulang.
+- Backup:
+  `~/workspace/backups/it-gtg-edit-riwayat-source-20261231-1556/`.
