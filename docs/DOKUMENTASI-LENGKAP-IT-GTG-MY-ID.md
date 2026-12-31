@@ -2398,3 +2398,51 @@ terkonfirmasi.
 - Backup sebelum perubahan:
   `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-komplain-garansi-2026-12-31/gtg-kerja-app-sebelum-komplain-garansi.tar.gz`.
   Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+
+### 27.17 Rekomendasi Alur Detail: Sparepart, Tanda Terima Terhubung, Detail Kartu, Pengingat (31 Desember 2026)
+
+- Disetujui Diyan 31 Desember 2026 ("kerjakan dengan developer
+  profesional"). Dicatat Tahap 16 di
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
+  sebelum dikerjakan, backup dulu:
+  `backup-sebelum-rekomendasi-alur-2026-12-31/gtg-kerja-app-sebelum-rekomendasi-alur.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+- **1. Menunggu Sparepart resmi.** Saat Dikerjakan di Lokasi,
+  hasil pekerjaan kini tiga opsi sejajar sama besar: Selesai di
+  Lokasi, Barang Dibawa ke Workshop, **Menunggu Sparepart**
+  (di kartu Pekerjaan dan kartu Jadwal). Form wajib: sparepart
+  apa, status pesan (Belum Dipesan/Sudah Dipesan/Dalam
+  Pengiriman), estimasi datang; estimasi selesai opsional.
+  Kartu menampilkan kotak Menunggu Sparepart, Langkah
+  berikutnya **Sparepart Datang** (lanjut di workshop bila ada
+  tanda terima terhubung, selain itu di lokasi), dan menu
+  **Ubah Sparepart / Estimasi**. Status tampil di papan Proses.
+- **2. Tanda Terima terhubung kartu.** Form tanda terima punya
+  pilihan **Kartu pekerjaan terhubung**; dari kartu berstatus
+  Barang di Workshop/Menunggu Sparepart ada menu **Buat Tanda
+  Terima Terhubung** (pelanggan, perangkat, keluhan terisi).
+  Status mengikuti kartu dua arah: kartu Barang di
+  Workshop/Menunggu Sparepart -> tanda terima Proses; Siap
+  Diantar -> Siap Diambil/Diantar; Selesai -> Sudah Diambil.
+  Mengubah status tanda terima juga menggerakkan kartu
+  (kecuali kartu Menunggu Sparepart tetap, tanda terima Proses).
+- **3. Menu Pembayaran konsep disembunyikan** dari sidebar
+  sampai halaman kas aktif. Pembayaran tetap dicatat dari
+  detail Invoice.
+- **4. Detail kartu semua dokumen.** Menu titik tiga kartu
+  Pekerjaan -> **Detail Kartu & Dokumen**: status sekarang,
+  sparepart, RAB, Invoice, ringkasan pembayaran, Tanda Terima,
+  Jadwal, kartu asal/komplain, catatan — semua menempel satu
+  kartu, tautan langsung ke dokumennya.
+- **5. Pengingat estimasi lewat.** Panel **Perlu Perhatian —
+  estimasi lewat** di atas halaman Pekerjaan: sparepart lewat
+  estimasi datang, RAB menunggu persetujuan lewat masa
+  berlaku, Siap Diantar lewat estimasi selesai, tanda terima
+  lewat estimasi. Tiap baris tautan ke dokumen/kartunya.
+- SQL baru idempoten `supabase/alur-sparepart-tanda-terima.sql`
+  (lampiran `SQL-ALUR-SPAREPART-TANDA-TERIMA-31-DESEMBER-2026.sql`):
+  status `menunggu_sparepart`, kolom sparepart/estimasi pada
+  `work_records`, `receipts.work_record_id`. Sebelum SQL,
+  aplikasi tetap jalan; menyimpan Menunggu Sparepart atau
+  tanda terima terhubung ditolak dengan pesan SQL, tidak
+  hilang diam-diam.

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import {
   Activity, BarChart3, Bot, Boxes, Briefcase, Calculator, CalendarDays, ChevronDown, FileText,
   Home, LogOut, Menu, Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Receipt,
-  Search, Settings, ShieldCheck, Users, Wallet, Wrench, X,
+  Search, Settings, ShieldCheck, Users, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
@@ -22,8 +22,8 @@ import { WelcomeGate } from "./WelcomeGate";
  * Operasional/Transaksi/Inventaris/Keuangan/Sistem, header pencarian
  * Ctrl K + Buat Baru + profil, drawer HP, menu bawah HP.
  * Rute, hak Admin/Teknisi, dan logika existing dipertahankan.
- * Pembayaran/Audit & Backup hanya menu KONSEP berlabel
- * belum aktif (khusus Admin), tidak mencatat data nyata.
+ * Menu Pembayaran konsep disembunyikan sampai aktif (Tahap 16):
+ * pembayaran dicatat dari detail Invoice, bukan halaman kas.
  */
 type MenuItem = {
   href?: string; label: string; icon: typeof Home; admin?: boolean;
@@ -44,10 +44,6 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
       { href: "/tanda-terima", label: "Tanda Terima", icon: PackageCheck },
       { href: "/rab", label: "RAB", icon: Calculator },
       { href: "/invoice", label: "Invoice", icon: FileText },
-      {
-        label: "Pembayaran", icon: Wallet, admin: true,
-        concept: "Halaman kas, DP belum dialokasikan, verifikasi pembayaran, dan pengembalian masih konsep. Pembayaran invoice yang sudah ada tetap dicatat dari detail Invoice.",
-      },
     ],
   },
   {

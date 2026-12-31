@@ -3,15 +3,15 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Ban, CheckCircle2, FileText, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowRight, Ban, CheckCircle2, Clock3, FileText, MoreVertical, PackageCheck, Pencil, Plus, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, } from "../../components/ui";
 import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
-import { effectiveFlow, JOB_TYPES, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
-import { formatDateId, formatRp, todayISO } from "../../lib/utils";
+import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type SparepartOrderStatus, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
+import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -39,7 +39,7 @@ const COLUMNS: Array<{
 const FLOW_STEPS = ["Booking / RAB", "Terjadwal", "Dikerjakan", "Selesai"];
 function flowStepIndex(flow: WorkFlowStatus): number {
   if (flow === "selesai" || flow === "invoice_dibuat") return 3;
-  if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "siap_diantar") return 2;
+  if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "menunggu_sparepart" || flow === "siap_diantar") return 2;
   if (flow === "terjadwal" || flow === "berangkat" || flow === "kunjungan_lagi") return 1;
   return 0;
 }
@@ -74,6 +74,10 @@ function PekerjaanInner() {
   const [openMenuId, setOpenMenuId] = useState("");
   const [cardNotice, setCardNotice] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [completed, setCompleted] = useState<{ workId: string; title: string } | null>(null);
+  const [sparepartFor, setSparepartFor] = useState<WorkRecord | null>(null);
+  const [spareForm, setSpareForm] = useState({ name: "", status: "sudah_dipesan" as SparepartOrderStatus, eta: "", estimatedDone: "" });
+  const [spareError, setSpareError] = useState("");
+  const [detailFor, setDetailFor] = useState<WorkRecord | null>(null);
   const handledSchedule = useRef<string | null>(null);
 
   useEffect(() => {
@@ -138,7 +142,7 @@ function PekerjaanInner() {
   const filtered = useMemo(() => db.work.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return [w.description, w.job_type, w.device || "", w.complaint || "", w.origin_work_id ? "komplain garansi" : "", clientName(w.client_id)].join(" ").toLowerCase().includes(q);
+    return [w.description, w.job_type, w.device || "", w.complaint || "", w.sparepart_name || "", w.origin_work_id ? "komplain garansi" : "", clientName(w.client_id)].join(" ").toLowerCase().includes(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [db.work, db.clients, search]);
 
@@ -223,6 +227,51 @@ function PekerjaanInner() {
   function linkedInvoice(w: WorkRecord) {
     return db.invoices.find((i) => i.work_record_id === w.id);
   }
+  function linkedReceipts(w: WorkRecord) {
+    return db.receipts.filter((r) => r.work_record_id === w.id);
+  }
+  function openSparepart(w: WorkRecord) {
+    setOpenMenuId(""); setSpareError("");
+    setSpareForm({ name: w.sparepart_name || "", status: w.sparepart_status || "sudah_dipesan", eta: w.sparepart_eta || "", estimatedDone: w.estimated_done || "" });
+    setSparepartFor(w);
+  }
+  async function submitSparepart(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sparepartFor) return;
+    if (!spareForm.name.trim() || !spareForm.eta) { setSpareError("Wajib diisi: sparepart apa dan estimasi datangnya."); return; }
+    setBusy(true); setSpareError("");
+    const res = await saveWork({ ...sparepartFor, flow_status: "menunggu_sparepart", status: "proses",
+      sparepart_name: spareForm.name.trim(), sparepart_status: spareForm.status,
+      sparepart_eta: spareForm.eta, estimated_done: spareForm.estimatedDone || null });
+    setBusy(false);
+    if (!res.ok) { setSpareError(res.error || "Gagal menyimpan menunggu sparepart."); return; }
+    setCardNotice((prev) => ({ ...prev, [sparepartFor.id]: { ok: true, text: `Berhasil: Menunggu Sparepart ${spareForm.name.trim()}, estimasi datang ${formatDateId(spareForm.eta)}. Kabari pelanggan, lalu tekan Sparepart Datang bila sudah tiba.` } }));
+    setSparepartFor(null); setTab("proses");
+  }
+  /** Pengingat estimasi lewat: sparepart, RAB, siap diantar, tanda terima. */
+  const alerts = useMemo(() => {
+    const today = todayISO();
+    const out: Array<{ id: string; text: string; href: string }> = [];
+    for (const w of db.work) {
+      if (w.status === "batal") continue;
+      const flow = effectiveFlow(w);
+      if (flow === "menunggu_sparepart" && w.sparepart_eta && w.sparepart_eta < today)
+        out.push({ id: `sp-${w.id}`, href: "/pekerjaan", text: `Sparepart lewat estimasi: ${w.sparepart_name || "sparepart"} untuk ${w.description} (${clientName(w.client_id)}), estimasi ${formatDateId(w.sparepart_eta)}.` });
+      if (flow === "menunggu_persetujuan_rab") {
+        const rab = linkedRab(w);
+        if (rab?.valid_until && rab.valid_until < today)
+          out.push({ id: `rab-${w.id}`, href: `/rab/detail/${rab.id}`, text: `RAB belum disetujui dan masa berlaku lewat: ${w.description} (${clientName(w.client_id)}), berlaku sampai ${formatDateId(rab.valid_until)}.` });
+      }
+      if (flow === "siap_diantar" && w.estimated_done && w.estimated_done < today)
+        out.push({ id: `antar-${w.id}`, href: "/jadwal", text: `Siap diantar lewat estimasi: ${w.description} (${clientName(w.client_id)}), estimasi ${formatDateId(w.estimated_done)}.` });
+    }
+    for (const r of db.receipts) {
+      if (r.status !== "sudah_diambil" && r.estimated_done && r.estimated_done < today)
+        out.push({ id: `tt-${r.id}`, href: `/tanda-terima/detail/${r.id}`, text: `Tanda terima ${receiptNoLabel(r.no)} lewat estimasi: ${r.item_name} (${clientName(r.client_id)}), estimasi ${formatDateId(r.estimated_done)}.` });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db.work, db.rabs, db.receipts, db.clients]);
 
   /**
    * Satu Langkah berikutnya yang jelas (pola halaman Jadwal).
@@ -250,6 +299,9 @@ function PekerjaanInner() {
         return { label: "Berangkat Sekarang", hint: "Tekan saat mulai perjalanan ke lokasi.", run: () => void moveFlow(w, "berangkat") };
       case "berangkat":
         return { label: "Sampai & Mulai Dikerjakan", hint: "Tekan saat tiba dan mulai mengerjakan di lokasi.", run: () => void moveFlow(w, "dikerjakan_lokasi") };
+      case "menunggu_sparepart":
+        return { label: "Sparepart Datang", hint: `${w.sparepart_name || "Sparepart"} sudah tiba? Tekan untuk lanjut mengerjakan${linkedReceipts(w).length ? " di workshop" : " di lokasi"}.`,
+          run: () => void moveFlow(w, linkedReceipts(w).length ? "barang_workshop" : "dikerjakan_lokasi") };
       case "barang_workshop":
         return { label: "Siap Diantar", hint: "Barang selesai di workshop dan siap diantar kembali.", run: () => void moveFlow(w, "siap_diantar") };
       case "siap_diantar":
@@ -287,9 +339,26 @@ function PekerjaanInner() {
         </button>
         {openMenuId === w.id && (
           <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-30 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lift dark:border-slate-700 dark:bg-slate-900">
+            <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); setDetailFor(w); }} className={itemCls}>
+              <FileText className="h-4 w-4 shrink-0" aria-hidden /> Detail Kartu &amp; Dokumen
+            </button>
             <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); setEditing(w); }} className={itemCls}>
               <Pencil className="h-4 w-4 shrink-0" aria-hidden /> Edit Pekerjaan
             </button>
+            {linkedReceipts(w).length > 0 ? (
+              <Link href={`/tanda-terima/detail/${linkedReceipts(w)[0].id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <PackageCheck className="h-4 w-4 shrink-0" aria-hidden /> Tanda Terima {receiptNoLabel(linkedReceipts(w)[0].no)}
+              </Link>
+            ) : (flow === "barang_workshop" || flow === "menunggu_sparepart") && w.status !== "batal" && (
+              <Link href={`/tanda-terima/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <PackageCheck className="h-4 w-4 shrink-0" aria-hidden /> Buat Tanda Terima Terhubung
+              </Link>
+            )}
+            {flow === "menunggu_sparepart" && (
+              <button type="button" role="menuitem" onClick={() => openSparepart(w)} className={itemCls}>
+                <Clock3 className="h-4 w-4 shrink-0" aria-hidden /> Ubah Sparepart / Estimasi
+              </button>
+            )}
             {rab ? (
               <Link href={`/rab/detail/${rab.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
                 <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat RAB ({rab.status})
@@ -387,6 +456,19 @@ function PekerjaanInner() {
             </div>
           );
         })()}
+        {flow === "menunggu_sparepart" && (
+          <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <p className="font-extrabold">Menunggu Sparepart: {w.sparepart_name || "-"}</p>
+            <p className="mt-0.5">{SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "Status pesan belum dicatat"}{w.sparepart_eta ? ` · estimasi datang ${formatDateId(w.sparepart_eta)}` : ""}{w.estimated_done ? ` · estimasi selesai ${formatDateId(w.estimated_done)}` : ""}</p>
+          </div>
+        )}
+        {linkedReceipts(w).length > 0 && (
+          <p className="mt-2 text-xs font-bold">
+            {linkedReceipts(w).map((r) => (
+              <Link key={r.id} href={`/tanda-terima/detail/${r.id}`} className="mr-3 text-teal-700 underline-offset-2 hover:underline dark:text-teal-300">Tanda Terima {receiptNoLabel(r.no)} · {r.status}</Link>
+            ))}
+          </p>
+        )}
         {(rab || sched) && (
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
             {rab && <Link href={`/rab/detail/${rab.id}`} className="text-violet-700 underline-offset-2 hover:underline dark:text-violet-300">RAB terhubung · {rab.status}</Link>}
@@ -437,6 +519,14 @@ function PekerjaanInner() {
               <span className="min-w-0">
                 <span className="block text-[15px] font-extrabold leading-snug text-amber-900 dark:text-amber-100">{busy ? "Memproses…" : "Barang Dibawa ke Workshop"}</span>
                 <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Dikerjakan di workshop, nanti antar kembali</span>
+              </span>
+            </button>
+            <button type="button" disabled={!!movingId} onClick={() => openSparepart(w)}
+              className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-violet-500 bg-violet-50 px-4 py-3 text-left transition hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-violet-400 dark:bg-violet-950/40 dark:hover:bg-violet-950/70">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-500 text-white"><Clock3 className="h-5 w-5" aria-hidden /></span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-extrabold leading-snug text-violet-900 dark:text-violet-100">Menunggu Sparepart</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-violet-800 dark:text-violet-200">Catat sparepart, status pesan, estimasi datang</span>
               </span>
             </button>
           </div>
@@ -531,6 +621,10 @@ function PekerjaanInner() {
             className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:bg-amber-950/40 dark:text-amber-100">
             <Wrench className="h-4 w-4" aria-hidden /> Barang Dibawa ke Workshop
           </button>
+          <button type="button" disabled={!!movingId} onClick={() => openSparepart(w)}
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-violet-500 bg-violet-50 px-3 py-2 text-xs font-extrabold text-violet-900 hover:bg-violet-100 disabled:opacity-50 dark:bg-violet-950/40 dark:text-violet-100">
+            <Clock3 className="h-4 w-4" aria-hidden /> Menunggu Sparepart
+          </button>
           {cardMenu(w)}
         </div>
       );
@@ -572,6 +666,20 @@ function PekerjaanInner() {
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
+      {alerts.length > 0 && (
+        <section aria-label="Pengingat estimasi lewat" className="mb-4 rounded-3xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900 dark:text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /> Perlu Perhatian — estimasi lewat ({alerts.length})
+          </h2>
+          <ul className="mt-2 space-y-1.5">
+            {alerts.map((a) => (
+              <li key={a.id} className="text-sm font-semibold leading-relaxed text-amber-900 dark:text-amber-100">
+                <Link href={a.href} className="underline-offset-2 hover:underline">{a.text}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="glass sticky top-[4.25rem] z-30 mb-4 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark">
         <div className="flex items-center gap-2">
           <label className="relative block min-w-0 flex-1">
@@ -819,6 +927,27 @@ function PekerjaanInner() {
                 </p>
               </div>
             )}
+            {editing.flow_status === "menunggu_sparepart" && (
+              <div className="space-y-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 dark:border-violet-900 dark:bg-violet-950/40">
+                <p className="text-sm font-extrabold text-violet-900 dark:text-violet-100">Menunggu Sparepart</p>
+                <Field label="Sparepart apa">
+                  <input required value={editing.sparepart_name || ""} onChange={(e) => setEditing({ ...editing, sparepart_name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Status pesan">
+                    <select value={editing.sparepart_status || "sudah_dipesan"} onChange={(e) => setEditing({ ...editing, sparepart_status: e.target.value as SparepartOrderStatus })} className={inputCls}>
+                      {SPAREPART_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Estimasi datang">
+                    <input type="date" required value={editing.sparepart_eta || ""} onChange={(e) => setEditing({ ...editing, sparepart_eta: e.target.value || null })} className={inputCls} />
+                  </Field>
+                  <Field label="Estimasi selesai" optional>
+                    <input type="date" value={editing.estimated_done || ""} onChange={(e) => setEditing({ ...editing, estimated_done: e.target.value || null })} className={inputCls} />
+                  </Field>
+                </div>
+              </div>
+            )}
             <div className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
               <p className="font-bold">Harga dari Produk &amp; Jasa</p>
               <p className="mt-1">Biaya jasa, sparepart, dan metode pembayaran tidak dimasukkan di kartu pekerjaan/jadwal. Buat RAB atau Invoice dari kartu ini, lalu pilih item dari katalog Produk &amp; Jasa; pembayaran dicatat di Invoice.</p>
@@ -837,6 +966,77 @@ function PekerjaanInner() {
           </form>
         </Modal>
       )}
+      {sparepartFor && (
+        <Modal title="Menunggu Sparepart" onClose={() => setSparepartFor(null)}>
+          <form onSubmit={submitSparepart} className="space-y-4">
+            <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm font-semibold leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
+              {sparepartFor.description} · {clientName(sparepartFor.client_id)}. Isi sparepart yang ditunggu supaya statusnya jelas di papan dan pengingat estimasi jalan.
+            </p>
+            <Field label="Sparepart apa">
+              <input required value={spareForm.name} onChange={(e) => setSpareForm({ ...spareForm, name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Status pesan">
+                <select value={spareForm.status} onChange={(e) => setSpareForm({ ...spareForm, status: e.target.value as SparepartOrderStatus })} className={inputCls}>
+                  {SPAREPART_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Estimasi datang">
+                <input type="date" required value={spareForm.eta} onChange={(e) => setSpareForm({ ...spareForm, eta: e.target.value })} className={inputCls} />
+              </Field>
+              <Field label="Estimasi selesai" optional>
+                <input type="date" value={spareForm.estimatedDone} onChange={(e) => setSpareForm({ ...spareForm, estimatedDone: e.target.value })} className={inputCls} />
+              </Field>
+            </div>
+            <ErrorBox text={spareError} />
+            <FormActions>
+              <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Menunggu Sparepart"}</Btn>
+              <Btn variant="outline" onClick={() => setSparepartFor(null)}>Batal</Btn>
+            </FormActions>
+          </form>
+        </Modal>
+      )}
+      {detailFor && (() => {
+        const w = db.work.find((x) => x.id === detailFor.id) || detailFor;
+        const rab = linkedRab(w); const invoice = linkedInvoice(w);
+        const receipts = linkedReceipts(w);
+        const schedules = db.schedules.filter((x) => x.work_record_id === w.id);
+        const payments = invoice ? db.payments.filter((x) => x.invoice_id === invoice.id && !x.voided_at) : [];
+        const origin = w.origin_work_id ? db.work.find((x) => x.id === w.origin_work_id) : undefined;
+        const claims = db.work.filter((x) => x.origin_work_id === w.id);
+        const row = (label: string, value: React.ReactNode) => (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800">
+            <span className="text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</span>
+            <span className="min-w-0 text-right text-sm font-bold text-slate-800 dark:text-slate-100">{value}</span>
+          </div>
+        );
+        const linkCls = "text-brand underline-offset-2 hover:underline dark:text-sky-300";
+        return (
+          <Modal title="Detail Kartu & Dokumen" onClose={() => setDetailFor(null)}>
+            <div>
+              <p className="break-words text-lg font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
+              <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}</p>
+              <div className="mt-4">
+                {row("Status sekarang", w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
+                {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}
+                {row("RAB", rab ? <Link className={linkCls} href={`/rab/detail/${rab.id}`}>{rabNoLabel(rab.no)} · {rab.status}</Link> : "Belum ada")}
+                {row("Invoice", invoice ? <Link className={linkCls} href={`/invoice/detail/${invoice.id}`}>{invoiceNoLabel(invoice.no)} · {invoice.status}</Link> : "Belum ada")}
+                {row("Pembayaran", invoice ? (payments.length ? `${payments.length}× · ${formatRp(payments.reduce((sum, x) => sum + x.amount, 0))} (detail di Invoice)` : "Belum ada pembayaran") : "-")}
+                {row("Tanda Terima", receipts.length ? receipts.map((r) => <Link key={r.id} className={`${linkCls} ml-3`} href={`/tanda-terima/detail/${r.id}`}>{receiptNoLabel(r.no)} · {r.status}</Link>) : "Belum ada")}
+                {row("Jadwal", schedules.length ? schedules.map((x) => <Link key={x.id} className={`${linkCls} ml-3`} href="/jadwal">{formatDateId(x.scheduled_date)} · {x.status}</Link>) : "Belum ada")}
+                {origin && row("Kartu asal komplain", origin.description)}
+                {claims.length > 0 && row("Komplain garansi", claims.map((x) => x.description).join("; "))}
+                {w.notes && row("Catatan", w.notes)}
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Semua dokumen di atas menempel ke satu kartu pekerjaan ini. Harga hanya dari RAB/Invoice katalog; pembayaran dicatat di detail Invoice.</p>
+              <FormActions>
+                <Btn variant="navy" className="flex-1" onClick={() => { setDetailFor(null); setEditing(w); }}>Edit Pekerjaan</Btn>
+                <Btn variant="outline" onClick={() => setDetailFor(null)}>Tutup</Btn>
+              </FormActions>
+            </div>
+          </Modal>
+        );
+      })()}
     </Shell>
   );
 }

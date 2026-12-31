@@ -23,6 +23,7 @@ export interface ReceiptFormValues {
   photo_data: string | null;
   status: ReceiptStatus;
   notes: string | null;
+  work_record_id?: string | null;
 }
 
 export interface ReceiptInitial {
@@ -37,6 +38,7 @@ export interface ReceiptInitial {
   photoData: string | null;
   status: ReceiptStatus;
   notes: string;
+  workRecordId?: string;
   signature?: DocumentSignature | null;
 }
 
@@ -61,6 +63,7 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
   const [photoData, setPhotoData] = useState<string | null>(initial.photoData);
   const [status, setStatus] = useState<ReceiptStatus>(initial.status);
   const [notes, setNotes] = useState(initial.notes);
+  const [workRecordId, setWorkRecordId] = useState(initial.workRecordId || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -97,6 +100,7 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
       photo_data: photoData,
       status,
       notes: notes.trim() || null,
+      work_record_id: workRecordId || null,
     });
     setBusy(false);
     if (!res.ok) setError(res.error || "Gagal menyimpan tanda terima.");
@@ -107,6 +111,23 @@ export function ReceiptEditor({ previewNo, initial, submitLabel, onSubmit, estim
       <Card>
         <CardBody className="space-y-4">
           <ClientPicker value={clientId} onChange={setClientId} />
+          <Field label="Kartu pekerjaan terhubung" optional
+            hint="Pilih kartu pekerjaan supaya tanda terima ini menempel ke satu kartu dan statusnya mengikuti kartu. Kosongkan bila barang titipan tanpa kartu.">
+            <select value={workRecordId} onChange={(e) => {
+              const id = e.target.value; setWorkRecordId(id);
+              const w = db.work.find((x) => x.id === id);
+              if (w) {
+                if (!clientId && w.client_id) setClientId(w.client_id);
+                if (!itemName.trim() && w.device) setItemName(w.device);
+                if (!complaint.trim()) setComplaint(w.complaint || w.description);
+              }
+            }} className={inputCls}>
+              <option value="">Tidak terhubung kartu</option>
+              {db.work.filter((w) => w.status !== "batal").map((w) => (
+                <option key={w.id} value={w.id}>{w.description} · {w.work_date}</option>
+              ))}
+            </select>
+          </Field>
           <Field label="Barang *">
             <input value={itemName} onChange={(e) => setItemName(e.target.value)}
               className={inputCls} placeholder="cth. Laptop ASUS A409 / Printer Epson L14150" />

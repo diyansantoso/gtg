@@ -226,7 +226,7 @@ interface Store {
     id?: string; client_id: string | null; item_name: string;
     accessories: string | null; condition: string | null; complaint: string | null;
     purpose: string | null; received_date: string; estimated_done: string | null;
-    photo_data: string | null; status: ReceiptStatus; notes: string | null;
+    photo_data: string | null; status: ReceiptStatus; notes: string | null; work_record_id?: string | null;
   }) => Promise<Result & { id?: string }>;
   deleteReceipt: (id: string) => Promise<Result>;
   setReceiptStatus: (id: string, status: ReceiptStatus) => Promise<Result>;
@@ -1000,6 +1000,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!retry.error) { await reload(); return { ok: true }; }
         return { ok: false, error: retry.error.message };
       }
+      if (/sparepart_name|sparepart_status|sparepart_eta|estimated_done/i.test(error.message) && table === "work_records") {
+        const r = row as Record<string, unknown>;
+        if (r.flow_status === "menunggu_sparepart" || r.sparepart_name || r.sparepart_eta) {
+          return { ok: false, error: "Kolom menunggu sparepart belum ada di database. Jalankan SQL supabase/alur-sparepart-tanda-terima.sql di Supabase SQL Editor project gtg, lalu coba simpan lagi. Data belum disimpan agar status sparepart tidak hilang diam-diam." };
+        }
+        const { sparepart_name: _sn, sparepart_status: _ss, sparepart_eta: _se, estimated_done: _ed, ...rest } = r;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) { await reload(); return { ok: true }; }
+        return { ok: false, error: retry.error.message };
+      }
       if (table === "work_records" && /origin_work_id|complaint|warranty_status|warranty_until/i.test(error.message)) {
         // Kolom komplain garansi belum ada: data komplain tidak boleh
         // hilang diam-diam; kartu biasa tetap bisa disimpan tanpa kolom itu.
@@ -1021,6 +1031,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: retry.error.message };
         }
         return { ok: false, error: "Kolom garansi (warranty) belum ada di database. Jalankan SQL supabase/garansi-per-item.sql di Supabase SQL Editor, lalu coba simpan lagi." };
+      }
+      if (/check|constraint/i.test(error.message) && table === "work_records" && (row as Record<string, unknown>).flow_status === "menunggu_sparepart") {
+        return { ok: false, error: "Status Menunggu Sparepart belum aktif di database. Jalankan SQL supabase/alur-sparepart-tanda-terima.sql di Supabase SQL Editor project gtg, lalu coba lagi." };
       }
       if (/check|constraint/i.test(error.message) && table === "work_records") {
         return { ok: false, error: "Status Batal belum aktif di database. Jalankan SQL supabase/proses-kerja.sql di Supabase SQL Editor, lalu coba lagi." };
@@ -1251,10 +1264,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       complaint: w.complaint !== undefined ? (w.complaint?.trim() || null) : existing?.complaint ?? null,
       warranty_status: w.warranty_status !== undefined ? w.warranty_status : existing?.warranty_status ?? null,
       warranty_until: w.warranty_until !== undefined ? w.warranty_until : existing?.warranty_until ?? null,
+      sparepart_name: w.sparepart_name !== undefined ? (w.sparepart_name?.trim() || null) : existing?.sparepart_name ?? null,
+      sparepart_status: w.sparepart_status !== undefined ? w.sparepart_status : existing?.sparepart_status ?? null,
+      sparepart_eta: w.sparepart_eta !== undefined ? w.sparepart_eta : existing?.sparepart_eta ?? null,
+      estimated_done: w.estimated_done !== undefined ? w.estimated_done : existing?.estimated_done ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
     if (!row.description) return { ok: false, error: "Deskripsi pekerjaan wajib diisi." };
+    if (row.flow_status === "menunggu_sparepart" && (!row.sparepart_name || !row.sparepart_eta)) {
+      return { ok: false, error: "Menunggu Sparepart wajib diisi: sparepart apa dan estimasi datangnya. Isi dulu, lalu simpan lagi." };
+    }
     const { total: _t, created_at: _c, updated_at: _u, ...payload } = row;
     const res = await upsertRow("work_records", isDemo ? row : (payload as WorkRecord), (d) => ({ ...d, work: replaceById(d.work, row) }));
     return { ...res, id: row.id };
@@ -1653,6 +1673,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  /** Tanda terima terhubung mengikuti status kartu (satu kebenaran). */
+  async function syncReceiptsForWork(workId: string, flow: WorkFlowStatus) {
+    const target = flow === "siap_diantar" ? "siap_diambil"
+      : flow === "selesai" || flow === "invoice_dibuat" ? "sudah_diambil"
+      : flow === "barang_workshop" || flow === "menunggu_sparepart" ? "proses" : null;
+    if (!target) return;
+    const linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId && r.status !== target);
+    if (linked.length === 0) return;
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) =>
+        r.work_record_id === workId ? { ...r, status: target, status_history: appendStatusHistory(r, target) } : r) });
+      return;
+    }
+    const sb = getSupabase(); if (!sb) return;
+    for (const r of linked) {
+      let { error } = await sb.from("receipts").update({ status: target, status_history: appendStatusHistory(r, target) }).eq("id", r.id);
+      if (error && /status_history/.test(error.message)) {
+        ({ error } = await sb.from("receipts").update({ status: target }).eq("id", r.id));
+      }
+    }
+    await reload();
+  }
+
   const setWorkFlow: Store["setWorkFlow"] = async (id, flow) => {
     const existing = dbRef.current.work.find((x) => x.id === id);
     if (!existing) return { ok: false, error: "Pekerjaan tidak ditemukan." };
@@ -1662,7 +1705,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: "RAB belum disetujui pelanggan, pekerjaan belum bisa dijadwalkan keluar. Tandai RAB Disetujui dulu." };
     }
     const res = await saveWork({ ...existing, flow_status: flow, status: boardStatusFromFlow(flow) });
-    if (res.ok) logAudit("pekerjaan", id, "status-alur", `Status alur ${existing.description}: ${WORK_FLOW_LABEL[effectiveFlow(existing)] || effectiveFlow(existing)} -> ${WORK_FLOW_LABEL[flow] || flow}`);
+    if (res.ok) {
+      logAudit("pekerjaan", id, "status-alur", `Status alur ${existing.description}: ${WORK_FLOW_LABEL[effectiveFlow(existing)] || effectiveFlow(existing)} -> ${WORK_FLOW_LABEL[flow] || flow}`);
+      await syncReceiptsForWork(id, flow);
+    }
     return res;
   };
 
@@ -2460,6 +2506,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       complaint: input.complaint, purpose: input.purpose,
       received_date: input.received_date, estimated_done: input.estimated_done,
       photo_data: input.photo_data, status: input.status, notes: input.notes,
+      work_record_id: input.work_record_id !== undefined ? input.work_record_id : existing?.work_record_id ?? null,
     };
     const status_history = existing
       ? appendStatusHistory(existing, header.status)
@@ -2485,8 +2532,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       let { error } = await sb.from("receipts").update({ ...header, status_history }).eq("id", existing.id);
       // Database sebelum SQL alur tanda terima: kolom riwayat belum ada,
       // simpan tanpa riwayat supaya aplikasi tetap jalan.
+      if (error && /work_record_id/.test(error.message)) {
+        if (header.work_record_id) return { ok: false, error: "Kolom penghubung tanda terima ke kartu pekerjaan belum ada di database. Jalankan SQL supabase/alur-sparepart-tanda-terima.sql di Supabase SQL Editor project gtg, lalu coba lagi. Data belum disimpan agar hubungan kartu tidak hilang diam-diam." };
+        const { work_record_id: _wr, ...rest } = header;
+        ({ error } = await sb.from("receipts").update(rest).eq("id", existing.id));
+      }
       if (error && /status_history/.test(error.message)) {
-        ({ error } = await sb.from("receipts").update(header).eq("id", existing.id));
+        const { work_record_id: _wr2, ...rest } = header;
+        ({ error } = await sb.from("receipts").update(header.work_record_id ? header : rest).eq("id", existing.id));
       }
       if (error) return { ok: false, error: receiptTableError(error.message) };
       await reload();
@@ -2495,6 +2548,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     let { data, error } = await sb.from("receipts")
       .insert({ ...header, status_history, created_by: user?.id || null }).select().single();
+    if (error && /work_record_id/.test(error.message)) {
+      if (header.work_record_id) return { ok: false, error: "Kolom penghubung tanda terima ke kartu pekerjaan belum ada di database. Jalankan SQL supabase/alur-sparepart-tanda-terima.sql di Supabase SQL Editor project gtg, lalu coba lagi. Data belum disimpan agar hubungan kartu tidak hilang diam-diam." };
+      const { work_record_id: _wr, ...rest } = header;
+      ({ data, error } = await sb.from("receipts")
+        .insert({ ...rest, created_by: user?.id || null }).select().single());
+    }
     if (error && /status_history/.test(error.message)) {
       ({ data, error } = await sb.from("receipts")
         .insert({ ...header, created_by: user?.id || null }).select().single());
@@ -2514,6 +2573,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return res;
   };
 
+  /** Status tanda terima diubah -> kartu terhubung ikut (kecuali
+   *  kartu sedang Menunggu Sparepart dan tanda terima masih Proses). */
+  async function syncWorkForReceipt(receipt: { work_record_id?: string | null } | undefined, status: ReceiptStatus) {
+    const workId = receipt?.work_record_id;
+    if (!workId) return;
+    const work = dbRef.current.work.find((w) => w.id === workId);
+    if (!work) return;
+    const flow = effectiveFlow(work);
+    const target: WorkFlowStatus | null = status === "siap_diambil" ? "siap_diantar"
+      : status === "sudah_diambil" ? "selesai"
+      : status === "proses" && flow !== "menunggu_sparepart" ? "barang_workshop"
+      : status === "diterima" ? "barang_workshop" : null;
+    if (!target || target === flow) return;
+    await saveWork({ ...work, flow_status: target, status: boardStatusFromFlow(target) });
+  }
+
   const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("receipt", id); if (own) return own;
@@ -2521,6 +2596,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const status_history = current ? appendStatusHistory(current, status) : undefined;
     if (isDemo) {
       persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, status, status_history } : r)) });
+      await syncWorkForReceipt(current, status);
       return { ok: true };
     }
     const sb = getSupabase();
@@ -2533,6 +2609,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (error) return { ok: false, error: receiptTableError(error.message) };
     await reload();
     notifyTelegram("receipt", current?.share_token);
+    await syncWorkForReceipt(current, status);
     return { ok: true };
   };
 

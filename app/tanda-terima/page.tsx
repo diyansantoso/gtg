@@ -73,6 +73,9 @@ export default function TandaTerimaPage() {
           <p className={cx("font-mono font-extrabold text-navy-700 dark:text-slate-50", big && "text-lg")}>{receiptNoLabel(r.no)}</p>
           <p className={cx("mt-0.5 truncate font-semibold text-slate-700 dark:text-slate-200", big ? "text-base" : "text-sm")}>{r.item_name}</p>
           <p className={cx("truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>{clientName(r.client_id)}</p>
+          {r.work_record_id && (() => { const w = db.work.find((x) => x.id === r.work_record_id); return w ? (
+            <p className={cx("truncate font-bold text-teal-700 dark:text-teal-300", big ? "text-sm" : "text-xs")}>Kartu: {w.description}</p>
+          ) : null; })()}
           <p className={cx("truncate text-slate-500 dark:text-slate-400", big ? "text-sm" : "text-xs")}>
             Diterima {formatDateId(r.received_date)}
             {r.estimated_done ? ` · estimasi ${formatDateId(r.estimated_done)}` : ""}

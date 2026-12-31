@@ -21,7 +21,7 @@ export const WORK_STATUS_ORDER: Record<WorkStatus, number> = { proses: 0, menung
 export type WorkFlowStatus =
   | "booking" | "survey" | "rab_dibuat" | "menunggu_persetujuan_rab"
   | "rab_disetujui" | "terjadwal" | "berangkat" | "dikerjakan_lokasi"
-  | "barang_workshop" | "siap_diantar" | "kunjungan_lagi" | "ditunda"
+  | "barang_workshop" | "menunggu_sparepart" | "siap_diantar" | "kunjungan_lagi" | "ditunda"
   | "selesai" | "invoice_dibuat";
 export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> = [
   { value: "booking", label: "Booking Masuk" },
@@ -33,6 +33,7 @@ export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> 
   { value: "berangkat", label: "Berangkat" },
   { value: "dikerjakan_lokasi", label: "Dikerjakan di Lokasi" },
   { value: "barang_workshop", label: "Barang di Workshop" },
+  { value: "menunggu_sparepart", label: "Menunggu Sparepart" },
   { value: "siap_diantar", label: "Siap Diantar" },
   { value: "kunjungan_lagi", label: "Kunjungan Lagi" },
   { value: "ditunda", label: "Ditunda" },
@@ -41,6 +42,14 @@ export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> 
 ];
 export const WORK_FLOW_LABEL: Record<string, string> = Object.fromEntries(
   WORK_FLOW_OPTIONS.map((o) => [o.value, o.label]));
+export type SparepartOrderStatus = "belum_dipesan" | "sudah_dipesan" | "dalam_pengiriman";
+export const SPAREPART_STATUS_OPTIONS: Array<{ value: SparepartOrderStatus; label: string }> = [
+  { value: "belum_dipesan", label: "Belum Dipesan" },
+  { value: "sudah_dipesan", label: "Sudah Dipesan" },
+  { value: "dalam_pengiriman", label: "Dalam Pengiriman" },
+];
+export const SPAREPART_STATUS_LABEL: Record<string, string> = Object.fromEntries(
+  SPAREPART_STATUS_OPTIONS.map((o) => [o.value, o.label]));
 /** Status papan diturunkan dari status alur (satu kartu, dua tampilan). */
 export function boardStatusFromFlow(flow: WorkFlowStatus): WorkStatus {
   if (flow === "selesai" || flow === "invoice_dibuat") return "selesai";
@@ -179,7 +188,12 @@ export interface WorkRecord { id: string; work_date: string; client_id: string |
   /** berlaku = invoice Rp0 garansi; luar_garansi = ada tambahan; perlu_cek = belum diputuskan. */
   warranty_status?: WarrantyClaimStatus | null;
   /** Garansi berlaku sampai tanggal ini (bila diketahui). */
-  warranty_until?: string | null; }
+  warranty_until?: string | null;
+  /** Menunggu sparepart (opsional sebelum SQL alur-sparepart-tanda-terima). */
+  sparepart_name?: string | null;
+  sparepart_status?: SparepartOrderStatus | null;
+  sparepart_eta?: string | null;
+  estimated_done?: string | null; }
 export type WarrantyClaimStatus = "berlaku" | "luar_garansi" | "perlu_cek";
 export const WARRANTY_CLAIM_OPTIONS: Array<{ value: WarrantyClaimStatus; label: string }> = [
   { value: "berlaku", label: "Garansi Berlaku (Rp0)" },
@@ -247,6 +261,8 @@ export interface Receipt {
   /** Riwayat Update Estimasi & Berita (kolom opsional sebelum SQL estimasi). */
   estimate_history?: ReceiptEstimateEvent[] | null;
   share_token: string; share_enabled: boolean; notes: string | null;
+  /** Kartu pekerjaan terhubung (opsional sebelum SQL alur-sparepart-tanda-terima). */
+  work_record_id?: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik penyerah + PIN (lihat Invoice). */
   sign_pin?: string | null; signed_name?: string | null; /** Perusahaan/tempat dibekukan saat tanda tangan. */ signed_company_name?: string | null; signed_at?: string | null;

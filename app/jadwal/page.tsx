@@ -8,11 +8,11 @@ import {
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
-import { Btn, Card, Empty, ErrorBox, PageTitle } from "../../components/ui";
+import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
-import { SCHEDULE_KIND_LABEL, WORK_FLOW_LABEL, effectiveFlow, type Schedule, type WorkFlowStatus } from "../../lib/types";
+import { SCHEDULE_KIND_LABEL, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WORK_FLOW_LABEL, effectiveFlow, type Schedule, type SparepartOrderStatus, type WorkFlowStatus } from "../../lib/types";
 import {
   addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDurationMinutes, todayISO, waNumber,
 } from "../../lib/utils";
@@ -83,6 +83,9 @@ function JadwalInner() {
   const [copied, setCopied] = useState(false);
   const [openMenuId, setOpenMenuId] = useState("");
   const [cardNotice, setCardNotice] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [sparepartFor, setSparepartFor] = useState<Schedule | null>(null);
+  const [spareForm, setSpareForm] = useState({ name: "", status: "sudah_dipesan" as SparepartOrderStatus, eta: "", estimatedDone: "" });
+  const [spareError, setSpareError] = useState("");
   const openedNew = useRef(false);
 
   const initialCursor = selectedDate || today;
@@ -215,7 +218,7 @@ function JadwalInner() {
     const flow = effectiveFlow(work);
     if (flow === "selesai" || flow === "invoice_dibuat") return 3;
     if (flow === "berangkat") return 1;
-    if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "siap_diantar") return 2;
+    if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "menunggu_sparepart" || flow === "siap_diantar") return 2;
     return 0;
   }
   function currentStatusLabel(s: Schedule): string {
@@ -272,6 +275,29 @@ function JadwalInner() {
     setBusyId("");
     notice(s.id, true, doneText);
   }
+  function openSparepart(s: Schedule) {
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    setSpareError("");
+    setSpareForm({ name: work?.sparepart_name || "", status: work?.sparepart_status || "sudah_dipesan", eta: work?.sparepart_eta || "", estimatedDone: work?.estimated_done || "" });
+    setSparepartFor(s);
+  }
+  async function submitSparepart(e: React.FormEvent) {
+    e.preventDefault();
+    const s = sparepartFor; if (!s) return;
+    if (!spareForm.name.trim() || !spareForm.eta) { setSpareError("Wajib diisi: sparepart apa dan estimasi datangnya."); return; }
+    setBusyId(s.id); setSpareError("");
+    notice(s.id, true, "Memproses: Menunggu Sparepart…");
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    const res = await saveWork(work
+      ? { ...work, flow_status: "menunggu_sparepart", status: "proses", sparepart_name: spareForm.name.trim(), sparepart_status: spareForm.status, sparepart_eta: spareForm.eta, estimated_done: spareForm.estimatedDone || null }
+      : { description: s.title, client_id: s.client_id, work_date: s.scheduled_date, job_type: "Home Service",
+          notes: s.location ? `Lokasi: ${s.location}` : null, status: "proses", flow_status: "menunggu_sparepart",
+          sparepart_name: spareForm.name.trim(), sparepart_status: spareForm.status, sparepart_eta: spareForm.eta, estimated_done: spareForm.estimatedDone || null });
+    if (!res.ok || !res.id) { setBusyId(""); setSpareError(res.error || "Gagal menyimpan menunggu sparepart."); notice(s.id, false, `Gagal: ${res.error || "menunggu sparepart tidak bisa disimpan."}`); return; }
+    if (!s.work_record_id) await setScheduleStatus(s.id, s.status, res.id);
+    setBusyId(""); setSparepartFor(null);
+    notice(s.id, true, `Berhasil: Menunggu Sparepart ${spareForm.name.trim()}, estimasi datang ${formatDateId(spareForm.eta)}. Kabari pelanggan, lalu tekan Sparepart Datang bila sudah tiba.`);
+  }
   function primaryAction(s: Schedule): { label: string; hint: string; run: () => void } | null {
     if (s.status === "batal") return null;
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
@@ -290,6 +316,11 @@ function JadwalInner() {
       return { label: "Sampai & Mulai Dikerjakan", hint: "Tekan setelah sampai di lokasi pelanggan.", run: () => void moveStage(s, "dikerjakan_lokasi", "Berhasil: status Dikerjakan di Lokasi, waktu mulai tercatat.") };
     if (flow === "dikerjakan_lokasi")
       return { label: "Selesai di Lokasi", hint: "Pekerjaan beres di lokasi pelanggan.", run: () => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.") };
+    if (flow === "menunggu_sparepart") {
+      const hasReceipt = db.receipts.some((r) => r.work_record_id === s.work_record_id);
+      return { label: "Sparepart Datang", hint: `${work?.sparepart_name || "Sparepart"} sudah tiba? Tekan untuk lanjut mengerjakan${hasReceipt ? " di workshop" : " di lokasi"}.`,
+        run: () => void moveStage(s, hasReceipt ? "barang_workshop" : "dikerjakan_lokasi", "Berhasil: sparepart datang, pekerjaan dilanjutkan.") };
+    }
     if (flow === "barang_workshop")
       return { label: "Siap Diantar", hint: "Tekan setelah pekerjaan workshop selesai.", run: () => void moveStage(s, "siap_diantar", "Berhasil: barang siap diantar. Berikutnya Jadwal Antar Kembali.") };
     if (flow === "siap_diantar")
@@ -457,6 +488,13 @@ function JadwalInner() {
               </ol>
             </div>
 
+            {flow === "menunggu_sparepart" && work && (
+              <div className="mt-3 rounded-2xl bg-violet-50 px-3.5 py-3 text-sm leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
+                <p className="font-extrabold">Menunggu Sparepart: {work.sparepart_name || "-"}</p>
+                <p className="mt-0.5 font-semibold">{SPAREPART_STATUS_LABEL[work.sparepart_status || ""] || "Status pesan belum dicatat"}{work.sparepart_eta ? ` · estimasi datang ${formatDateId(work.sparepart_eta)}` : ""}{work.estimated_done ? ` · estimasi selesai ${formatDateId(work.estimated_done)}` : ""}</p>
+                <button type="button" onClick={() => openSparepart(s)} className="mt-2 inline-flex min-h-[48px] items-center rounded-xl border-2 border-violet-500 bg-white px-3.5 py-2 text-sm font-extrabold text-violet-800 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-slate-900 dark:text-violet-200">Ubah Sparepart / Estimasi</button>
+              </div>
+            )}
             {/* Langkah berikutnya */}
             <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
               {choosingResult ? (
@@ -465,12 +503,12 @@ function JadwalInner() {
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Pilih hasil pekerjaan</p>
                       <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
-                        Selesai di lokasi pelanggan, atau barang dibawa ke workshop?
+                        Selesai di lokasi, barang dibawa ke workshop, atau menunggu sparepart?
                       </p>
                     </div>
                     {menu}
                   </div>
-                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  <div className="mt-3 grid gap-2.5 lg:grid-cols-3">
                     <button type="button" disabled={busy}
                       onClick={() => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.")}
                       className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 px-4 py-3 text-left transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-emerald-500 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70">
@@ -491,6 +529,16 @@ function JadwalInner() {
                       <span className="min-w-0">
                         <span className="block text-[15px] font-extrabold leading-snug text-amber-900 dark:text-amber-100">{busy ? "Memproses…" : "Barang Dibawa ke Workshop"}</span>
                         <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Dikerjakan di workshop, nanti antar kembali</span>
+                      </span>
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => openSparepart(s)}
+                      className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-violet-500 bg-violet-50 px-4 py-3 text-left transition hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-violet-400 dark:bg-violet-950/40 dark:hover:bg-violet-950/70">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-500 text-white">
+                        <Clock3 className="h-5 w-5" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-extrabold leading-snug text-violet-900 dark:text-violet-100">Menunggu Sparepart</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-violet-800 dark:text-violet-200">Catat sparepart, status pesan, estimasi datang</span>
                       </span>
                     </button>
                   </div>
@@ -700,6 +748,36 @@ function JadwalInner() {
       {editing && (
         <ScheduleForm initial={editing} reactivateOnSave={reactivate}
           onClose={() => { setEditing(null); setReactivate(false); }} />
+      )}
+      {sparepartFor && (
+        <Modal title="Menunggu Sparepart" onClose={() => setSparepartFor(null)}>
+          <form onSubmit={submitSparepart} className="space-y-4">
+            <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm font-semibold leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
+              {sparepartFor.title}. Isi sparepart yang ditunggu supaya statusnya jelas di kartu dan pengingat estimasi jalan.
+            </p>
+            <Field label="Sparepart apa">
+              <input required value={spareForm.name} onChange={(e) => setSpareForm({ ...spareForm, name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Status pesan">
+                <select value={spareForm.status} onChange={(e) => setSpareForm({ ...spareForm, status: e.target.value as SparepartOrderStatus })} className={inputCls}>
+                  {SPAREPART_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Estimasi datang">
+                <input type="date" required value={spareForm.eta} onChange={(e) => setSpareForm({ ...spareForm, eta: e.target.value })} className={inputCls} />
+              </Field>
+              <Field label="Estimasi selesai" optional>
+                <input type="date" value={spareForm.estimatedDone} onChange={(e) => setSpareForm({ ...spareForm, estimatedDone: e.target.value })} className={inputCls} />
+              </Field>
+            </div>
+            <ErrorBox text={spareError} />
+            <FormActions>
+              <Btn type="submit" variant="navy" disabled={busyId === sparepartFor.id} className="flex-1">{busyId === sparepartFor.id ? "Menyimpan…" : "Simpan Menunggu Sparepart"}</Btn>
+              <Btn variant="outline" onClick={() => setSparepartFor(null)}>Batal</Btn>
+            </FormActions>
+          </form>
+        </Modal>
       )}
     </Shell>
   );
