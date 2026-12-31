@@ -3646,3 +3646,25 @@ terkonfirmasi.
   seperti Bab 27.30-27.36.
 - Backup: `~/workspace/backups/it-gtg-prototype-proses-20261231-1618/`
   dengan README-RESTORE.txt.
+
+### 27.38 Edit per tahap progres (31 Desember 2026)
+
+- Diyan memilih Buatkan edit per tahap progres 16:32 WITA,
+  kasus yang sudah lewat saja, tidak membuat proses lagi.
+- Di stepper Jadwal, Pekerjaan, dan detail Invoice, admin
+  mengklik tahap selesai/aktif lalu **Edit Tahap Ini** atau
+  **Tambah Tahap Ini** bila belum tercatat. Form kecil hanya
+  tahap itu: tanggal jam WITA, keterangan tahap, dicatat
+  belakangan, Simpan Tahap Ini, Hapus Tahap berkonfirmasi.
+- Hanya tahap yang dipilih berubah; tahap lain, invoice, dan
+  pembayaran tidak berubah. Notice proses/berhasil/gagal dekat
+  stepper, tercatat Audit Log `edit-tahap-progres`.
+- Tahap Invoice/Lunas tidak diedit di stepper karena sumbernya
+  dokumen dan pembayaran nyata. Edit Riwayat Tahap form penuh
+  tetap untuk koreksi jalur.
+- Keterangan tahap memakai kolom `work_stage_events.note`
+  dari SQL 16 `supabase/edit-per-tahap.sql` sekali jalan.
+  Sebelum SQL, tanggal jam/hapus tahap tetap tersimpan dan
+  notice menyebut keterangan menunggu SQL 16.
+- Backup: `~/workspace/backups/it-gtg-edit-per-tahap-20261231-1633/`
+  dengan README-RESTORE.txt.

@@ -207,6 +207,11 @@ interface Store {
     path: import("./edit-riwayat").RiwayatPath; backfilled: boolean;
     rows: Array<{ id?: string; stage: WorkStageKey; occurred_at: string }>;
   }) => Promise<Result>;
+  /** Admin: edit/tambah/hapus SATU tahap progres kasus lewat. */
+  editWorkStageEvent: (workId: string, input: {
+    eventId?: string; stage: WorkStageKey; occurred_at?: string;
+    note?: string | null; backfilled?: boolean; remove?: boolean;
+  }) => Promise<Result & { warning?: string }>;
   createInvoice: (input: {
     client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
@@ -2205,7 +2210,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return {
         id: prev?.id || uid(), work_record_id: workId, stage: r.stage,
         occurred_at: new Date(r.occurred_at).toISOString(), source: "edit",
-        is_backfilled: input.backfilled, created_by: actor?.id || prev?.created_by || null,
+        is_backfilled: input.backfilled, note: prev?.note ?? null, created_by: actor?.id || prev?.created_by || null,
         created_at: prev?.created_at || nowIso,
       };
     });
@@ -2255,6 +2260,64 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     logAudit("pekerjaan", workId, "edit-riwayat-tahap",
       `Edit Riwayat Tahap (admin) ${work.description}: jalur ${input.path}, ${nextRows.length} tahap, ${removed.length} tahap salah dihapus, dicatat belakangan ${input.backfilled ? "ya" : "tidak"}. Tahap: ${nextRows.map((r) => `${r.stage}@${r.occurred_at}`).join(", ")}`);
     return { ok: true };
+  };
+
+
+  const editWorkStageEvent: Store["editWorkStageEvent"] = async (workId, input) => {
+    const adminOnly = guardAdmin("Edit Tahap Progres"); if (adminOnly) return adminOnly;
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const work = dbRef.current.work.find((x) => x.id === workId);
+    if (!work) return { ok: false, error: "Pekerjaan tidak ditemukan." };
+    if (!EDITABLE_STAGES.includes(input.stage)) {
+      return { ok: false, error: "Tahap invoice dan pembayaran tidak diedit di sini; sumbernya dokumen dan pembayaran nyata." };
+    }
+    const mine = (dbRef.current.workStageEvents || []).filter((e) => e.work_record_id === workId);
+    const existing = input.eventId ? mine.find((e) => e.id === input.eventId)
+      : mine.find((e) => e.stage === input.stage);
+    if (input.remove) {
+      if (!existing) return { ok: false, error: "Tahap ini belum tercatat, tidak ada yang dihapus." };
+      if (!isDemo) {
+        const sb = getSupabase(); if (!sb) return { ok: false, error: "Database belum terhubung. Tahap belum dihapus." };
+        const { data, error } = await sb.from("work_stage_events").delete().eq("id", existing.id).select("id");
+        if (error) return { ok: false, error: `Hapus tahap gagal: ${error.message}. Riwayat lama belum berubah.` };
+        if (!data?.length) return { ok: false, error: "Hapus tahap ditolak izin database. SQL 15 sudah terbukti jalan, jangan diulang; kirim screenshot pesan ini ke Muse." };
+      }
+      const next = { ...dbRef.current, workStageEvents: (dbRef.current.workStageEvents || []).filter((e) => e.id !== existing.id) };
+      if (isDemo) persistDemo(next); else { dbRef.current = next; setDb(next); }
+      logAudit("pekerjaan", workId, "edit-tahap-progres",
+        `Edit Tahap Progres (admin) ${work.description}: tahap ${existing.stage}@${existing.occurred_at} dihapus. Tahap lain, invoice, dan pembayaran tidak berubah.`);
+      return { ok: true };
+    }
+    const occurred = input.occurred_at ? new Date(input.occurred_at) : null;
+    if (!occurred || isNaN(occurred.getTime())) return { ok: false, error: "Tanggal dan jam tahap wajib diisi dengan benar." };
+    const actor = userRef.current;
+    const row: WorkStageEvent = {
+      id: existing?.id || uid(), work_record_id: workId, stage: input.stage,
+      occurred_at: occurred.toISOString(), source: "edit",
+      is_backfilled: input.backfilled ?? true,
+      note: (input.note || "").trim() || null,
+      created_by: actor?.id || existing?.created_by || null,
+      created_at: existing?.created_at || new Date().toISOString(),
+    };
+    let warning: string | undefined;
+    if (!isDemo) {
+      const sb = getSupabase(); if (!sb) return { ok: false, error: "Database belum terhubung. Tahap belum diubah." };
+      let res = await sb.from("work_stage_events").upsert(row).select("id");
+      if (res.error && /note|schema cache|column/i.test(res.error.message)) {
+        const { note: _note, ...withoutNote } = row;
+        res = await sb.from("work_stage_events").upsert(withoutNote).select("id");
+        if (!res.error && row.note) warning = "Tanggal jam tahap tersimpan. Keterangan tahap menunggu SQL 16 sekali jalan supaya ikut tersimpan permanen.";
+      }
+      if (res.error) return { ok: false, error: `Edit tahap gagal disimpan: ${res.error.message}. Riwayat lama belum berubah.` };
+      if (!res.data?.length) return { ok: false, error: "Edit tahap ditolak izin database. SQL 15 sudah terbukti jalan, jangan diulang; kirim screenshot pesan ini ke Muse." };
+    }
+    const events = [...(dbRef.current.workStageEvents || []).filter((e) => e.id !== row.id), row]
+      .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    const next = { ...dbRef.current, workStageEvents: events };
+    if (isDemo) persistDemo(next); else { dbRef.current = next; setDb(next); }
+    logAudit("pekerjaan", workId, "edit-tahap-progres",
+      `Edit Tahap Progres (admin) ${work.description}: tahap ${row.stage} ${existing ? "diubah" : "ditambah"} ke ${row.occurred_at}, dicatat belakangan ${row.is_backfilled ? "ya" : "tidak"}${row.note ? `, keterangan: ${row.note}` : ""}. Tahap lain, invoice, dan pembayaran tidak berubah.`);
+    return { ok: true, warning };
   };
 
   const createInvoice: Store["createInvoice"] = async (input) => {
@@ -3914,7 +3977,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, stageError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, deleteWorkPermanent, setWorkStatus, setWorkFlow, editWorkStageHistory, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, deleteWorkPermanent, setWorkStatus, setWorkFlow, editWorkStageHistory, editWorkStageEvent, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
     setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, deleteSchedule, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,

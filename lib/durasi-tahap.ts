@@ -112,6 +112,7 @@ export interface TimelinePoint {
   backfilled: boolean;
   /** Akun yang menekan tahap ini (catatan tahap sungguhan). */
   createdBy: string | null;
+  note?: string | null;
 }
 
 export interface CardTimeline {
@@ -187,9 +188,9 @@ export function buildCardTimeline(input: {
   const backfilled = isBackfilledWork(work, events);
   const pay = paymentStageTimes(input.invoice, input.payments || [], input.invoiceTotal || 0);
 
-  type Raw = { stage: WorkStageKey; at: string; derived: boolean; backfilled: boolean; createdBy: string | null };
+  type Raw = { stage: WorkStageKey; at: string; derived: boolean; backfilled: boolean; createdBy: string | null; note?: string | null };
   const raw: Raw[] = events.map((e) => ({
-    stage: e.stage, at: e.occurred_at, derived: false, backfilled: e.is_backfilled, createdBy: e.created_by ?? null,
+    stage: e.stage, at: e.occurred_at, derived: false, backfilled: e.is_backfilled, createdBy: e.created_by ?? null, note: e.note ?? null,
   }));
   const has = (stage: WorkStageKey) => raw.some((r) => r.stage === stage);
 
@@ -231,6 +232,7 @@ export function buildCardTimeline(input: {
       derived: r.derived,
       backfilled: r.backfilled,
       createdBy: r.createdBy,
+      note: r.note ?? null,
     };
   });
 

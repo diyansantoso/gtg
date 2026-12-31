@@ -75,6 +75,8 @@ export interface WorkStageEvent {
   /** True = riwayat dilengkapi belakangan (Lengkapi Riwayat);
    * bawaan tidak ikut rata-rata analisa durasi. */
   is_backfilled: boolean;
+  /** Keterangan tahap dari edit per tahap admin; undefined sebelum SQL 16. */
+  note?: string | null;
   created_by: string | null;
   created_at: string;
 }

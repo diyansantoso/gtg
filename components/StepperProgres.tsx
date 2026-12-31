@@ -11,12 +11,13 @@
  * Tombol utama kartu tetap jalan tercepat.
  */
 import { useEffect, useState } from "react";
-import { Check, Lock, PackageCheck } from "lucide-react";
+import { Check, Lock, PackageCheck, PencilLine, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Invoice, Payment, RabDocument, WorkFlowStatus, WorkRecord, WorkStageEvent, WorkStageKey } from "../lib/types";
-import { buildCardTimeline, formatDurasi, type TimelinePoint } from "../lib/durasi-tahap";
+import { buildCardTimeline, formatDurasi, STAGE_LABEL, type TimelinePoint } from "../lib/durasi-tahap";
 import { cx, formatDateId } from "../lib/utils";
-import { invalidWorkshopEvents, validStageEvents } from "../lib/edit-riwayat";
+import { EDITABLE_STAGES, invalidWorkshopEvents, validStageEvents } from "../lib/edit-riwayat";
+import { useStore } from "../lib/store";
 import { EditRiwayatTahap } from "./EditRiwayatTahap";
 
 interface Step {
@@ -217,12 +218,15 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
               {timeText(selectedStep.point.at)}
               {selectedStep.durationMs != null ? ` · lama tahap ${formatDurasi(selectedStep.durationMs)}` : ""}
               {selectedStep.point.backfilled ? " · dicatat belakangan" : selectedStep.point.derived ? " · dari data lama" : ""}
-              {work.notes && selectedStep.state !== "next" ? "" : ""}
+              {selectedStep.point.note ? <span className="block">Keterangan: {selectedStep.point.note}</span> : null}
             </p>
           ) : selectedStep.state === "next" ? (
             <p className="mt-0.5 font-semibold">{selectedStep.disabledReason || (onAdvance ? "Tahap berikutnya. Ketuk lagi untuk konfirmasi update." : "Tahap berikutnya. Update dari tombol utama kartu.")}</p>
           ) : (
             <p className="mt-0.5 font-semibold">Waktu tahap ini belum tercatat.</p>
+          )}
+          {(selectedStep.state === "done" || selectedStep.state === "active") && (
+            <EditSatuTahap work={work} events={events} step={selectedStep} onNotice={setNotice} />
           )}
           {receiptAction && ["workshop", "dikerjakan-workshop", "siap", "siap-diambil", "diambil"].includes(selectedStep.key) && (
             <div className="mt-2">
@@ -286,6 +290,116 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
         <p role="status" className={cx("mt-2 rounded-xl px-3.5 py-2.5 text-sm font-bold",
           notice.ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
             : "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200")}>{notice.text}</p>
+      )}
+    </div>
+  );
+}
+
+/** Edit kecil SATU tahap progres, khusus admin, kasus sudah lewat. */
+function EditSatuTahap({ work, events, step, onNotice }: {
+  work: WorkRecord; events: WorkStageEvent[]; step: Step;
+  onNotice: (n: { ok: boolean; text: string }) => void;
+}) {
+  const { user, editWorkStageEvent } = useStore();
+  const editable = step.stages.filter((st) => EDITABLE_STAGES.includes(st));
+  const [open, setOpen] = useState(false);
+  const [stage, setStage] = useState<WorkStageKey>(step.point?.stage && editable.includes(step.point.stage) ? step.point.stage : editable[0]);
+  const event = events.find((e) => e.work_record_id === work.id && e.stage === stage);
+  const [local, setLocal] = useState("");
+  const [note, setNote] = useState("");
+  const [backfilled, setBackfilled] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (user?.role !== "admin") return null;
+  if (editable.length === 0) return (
+    <p className="mt-2 font-semibold">Tahap ini tidak diedit di stepper; sumbernya invoice dan pembayaran nyata.</p>
+  );
+  const toLocal = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3600000).toISOString().slice(0, 16);
+  function start(nextStage = stage) {
+    const ev = events.find((e) => e.work_record_id === work.id && e.stage === nextStage);
+    setStage(nextStage);
+    setLocal(toLocal(ev?.occurred_at || step.point?.at || new Date().toISOString()));
+    setNote(ev?.note || step.point?.note || "");
+    setBackfilled(ev ? ev.is_backfilled : true);
+    setConfirmDelete(false); setOpen(true);
+  }
+  async function save() {
+    if (busy || !local) return;
+    setBusy(true); onNotice({ ok: true, text: `Menyimpan tahap ${STAGE_LABEL[stage]}…` });
+    const res = await editWorkStageEvent(work.id, {
+      eventId: event?.id, stage,
+      occurred_at: new Date(`${local}:00+08:00`).toISOString(),
+      note, backfilled,
+    });
+    setBusy(false);
+    if (res.ok) {
+      setOpen(false);
+      onNotice({ ok: true, text: `Berhasil: tahap ${STAGE_LABEL[stage]} ${event ? "diubah" : "ditambah"}, dicatat belakangan. Tahap lain, invoice, dan pembayaran tidak berubah. Tercatat di Audit Log.${res.warning ? ` ${res.warning}` : ""}` });
+    } else onNotice({ ok: false, text: `Gagal: ${res.error || "tahap belum berubah."}` });
+  }
+  async function remove() {
+    if (busy || !event) return;
+    setBusy(true); onNotice({ ok: true, text: `Menghapus tahap ${STAGE_LABEL[stage]}…` });
+    const res = await editWorkStageEvent(work.id, { eventId: event.id, stage, remove: true });
+    setBusy(false);
+    if (res.ok) {
+      setOpen(false); setConfirmDelete(false);
+      onNotice({ ok: true, text: `Berhasil: tahap ${STAGE_LABEL[stage]} dihapus. Tahap lain, invoice, dan pembayaran tidak berubah. Tercatat di Audit Log.` });
+    } else onNotice({ ok: false, text: `Gagal: ${res.error || "tahap belum dihapus."}` });
+  }
+  const inputCls = "min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
+  if (!open) return (
+    <div className="mt-2">
+      <button type="button" onClick={() => start()}
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-navy-600 bg-white px-3.5 py-2 text-sm font-extrabold text-navy-700 hover:bg-navy-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:bg-slate-900 dark:text-slate-100">
+        {event ? <PencilLine className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+        {event ? "Edit Tahap Ini" : "Tambah Tahap Ini"}
+      </button>
+      <span className="ml-2 text-xs font-bold text-slate-500 dark:text-slate-400">khusus admin · kasus sudah lewat</span>
+    </div>
+  );
+  return (
+    <div className="mt-3 rounded-2xl border-2 border-navy-600/40 bg-white p-3.5 dark:bg-slate-900" aria-label={`Edit tahap ${STAGE_LABEL[stage]}`}>
+      <p className="font-extrabold text-navy-700 dark:text-slate-50">{event ? "Edit" : "Tambah"} Tahap Ini — {step.label}</p>
+      <p className="mt-0.5 font-semibold text-slate-600 dark:text-slate-300">Hanya tahap ini yang berubah. Tahap lain, invoice, dan pembayaran tetap.</p>
+      {editable.length > 1 && (
+        <label className="mt-3 block font-extrabold text-slate-700 dark:text-slate-200">Tahap
+          <select value={stage} onChange={(e) => start(e.target.value as WorkStageKey)} className={`${inputCls} mt-1`}>
+            {editable.map((st) => <option key={st} value={st}>{STAGE_LABEL[st]}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="mt-3 block font-extrabold text-slate-700 dark:text-slate-200">Tanggal dan jam WITA
+        <input type="datetime-local" value={local} onChange={(e) => setLocal(e.target.value)} className={`${inputCls} mt-1`} />
+      </label>
+      <label className="mt-3 block font-extrabold text-slate-700 dark:text-slate-200">Keterangan tahap
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2}
+          placeholder="Contoh: barang diterima pelanggan, tanda tangan serah terima"
+          className={`${inputCls} mt-1`} />
+      </label>
+      <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+        <input type="checkbox" checked={backfilled} onChange={(e) => setBackfilled(e.target.checked)} className="h-5 w-5 accent-teal-700" />
+        Dicatat belakangan (tidak ikut rata-rata durasi)
+      </label>
+      {confirmDelete ? (
+        <div className="mt-2 rounded-xl bg-red-50 px-3.5 py-3 dark:bg-red-950/40" role="alertdialog" aria-label={`Konfirmasi hapus tahap ${STAGE_LABEL[stage]}`}>
+          <p className="font-extrabold text-red-900 dark:text-red-100">Hapus tahap {STAGE_LABEL[stage]}?</p>
+          <p className="font-semibold text-red-800 dark:text-red-200">Hanya tahap ini yang hilang, tercatat di Audit Log.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => void remove()} className="min-h-[44px] rounded-xl bg-red-700 px-4 py-2 font-extrabold text-white hover:bg-red-800 disabled:opacity-50">{busy ? "Menghapus…" : "Ya, Hapus Tahap"}</button>
+            <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)} className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 font-extrabold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200">Batal</button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={busy || !local} onClick={() => void save()} className="min-h-[44px] flex-1 rounded-xl bg-teal-700 px-4 py-2 font-extrabold text-white hover:bg-teal-800 disabled:opacity-50 sm:flex-none">{busy ? "Menyimpan…" : "Simpan Tahap Ini"}</button>
+          {event && (
+            <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)} className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-red-300 px-3 font-extrabold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-300">
+              <Trash2 className="h-4 w-4" aria-hidden /> Hapus Tahap
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={() => setOpen(false)} className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 font-extrabold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200">Batal</button>
+        </div>
       )}
     </div>
   );
