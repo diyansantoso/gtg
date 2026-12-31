@@ -67,7 +67,7 @@ export default function RabDetailPage() {
       {work && (
         <div className="mb-4 print:hidden">
           <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
-          <LinkedWorkNav items={linkedNavItems(db, work, "rab")} label={`Dokumen terhubung RAB ${rabNoLabel(rab.no)}`} />
+          <LinkedWorkNav items={linkedNavItems(db, work, ["rab", "invoice"])} label={`Dokumen terhubung RAB ${rabNoLabel(rab.no)}`} />
         </div>
       )}
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">

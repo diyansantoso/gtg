@@ -3492,3 +3492,21 @@ terkonfirmasi.
 - Analisa Durasi Laporan mengelompokkan tahap **Di Lokasi
   Pelanggan**, **Di Workshop GTG**, dan Tahap Lain, supaya
   lama kerja di lokasi tidak tercampur lama di workshop.
+
+### 27.32 Satu aksi satu tempat, satu progres per kartu (31 Desember 2026)
+
+- Screenshot Diyan: Lihat Invoice INV/00092 dobel di panel
+  Terhubung dan tombol utama Jadwal, progres mini atas dan
+  stepper bawah dobel. Aturan: satu aksi satu tempat, satu
+  progres per kartu. Jadwal: progres mini dihapus, stepper
+  Booking sampai Lunas satu-satunya progres; Lihat
+  Pekerjaan hanya judul kartu, Lihat Invoice hanya tombol
+  utama, panel Dokumen Terhubung Lain hanya RAB/Tanda
+  Terima yang belum punya tombol sendiri dan hilang bila
+  kosong. Detail Pekerjaan: baris RAB/Invoice/Tanda
+  Terima/Jadwal teks ringkasan, tombol Lihat hanya di panel
+  Terhubung. Detail RAB: Lihat Invoice hanya tombol aksi
+  bawah, tidak di panel terhubung. Audit permukaan lain:
+  Invoice/Tanda Terima/Pelanggan/Pembayaran satu tombol
+  Lihat per dokumen, label status dan Selesai Tuntas beda
+  makna, ringkasan daftar satu tempat.

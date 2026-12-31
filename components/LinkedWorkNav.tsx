@@ -77,7 +77,7 @@ import { formatDateId, invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../lib
 export function linkedNavItems(
   db: DB,
   work: WorkRecord | null | undefined,
-  exclude?: LinkedNavKind,
+  exclude?: LinkedNavKind | LinkedNavKind[],
 ): LinkedNavItem[] {
   if (!work) return [];
   const rab = linkedRabForWork(db.rabs, work);
@@ -98,5 +98,6 @@ export function linkedNavItems(
     ...(invoice ? [{ kind: "invoice" as const, label: `Lihat Invoice ${invoiceNoLabel(invoice.no)}`, href: `/invoice/detail/${invoice.id}`, title: "Invoice terhubung kartu ini" }] : []),
     ...(receipt ? [{ kind: "tanda-terima" as const, label: `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}`, href: `/tanda-terima/detail/${receipt.id}`, title: "Tanda terima terhubung kartu ini" }] : []),
   ];
-  return exclude ? items.filter((item) => item.kind !== exclude) : items;
+  const ex = Array.isArray(exclude) ? exclude : exclude ? [exclude] : [];
+  return items.filter((item) => !ex.includes(item.kind));
 }

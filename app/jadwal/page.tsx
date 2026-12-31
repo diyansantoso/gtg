@@ -711,39 +711,27 @@ function JadwalInner() {
                   </p>
                 )}
               </div>
-              <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${flowSteps(s)[stepIdx]} dari ${flowSteps(s).length}`}>
-                {flowSteps(s).map((label, i) => (
-                  <li key={label} aria-current={i === stepIdx ? "step" : undefined} className="min-w-0">
-                    <span className={cx("block h-1.5 rounded-full", s.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-teal-600 dark:bg-teal-400" : "bg-slate-300 dark:bg-slate-700")} aria-hidden />
-                    <span className={cx(
-                      "mt-1.5 block text-[11px] leading-tight sm:text-xs",
-                      i === stepIdx ? "font-extrabold text-navy-700 dark:text-slate-50"
-                        : i < stepIdx ? "font-bold text-teal-800 dark:text-teal-300"
-                        : "font-semibold text-slate-500 dark:text-slate-400",
-                    )}>{label}</span>
-                  </li>
-                ))}
-              </ol>
             </div>
 
             {work && (() => {
               const rab = linkedRabForWork(db.rabs, work);
               const invoice = linkedInvoiceForWork(db.invoices, work.id);
               const receipt = linkedReceiptForWork(db.receipts, work.id);
+              // Satu aksi satu tempat: Lihat Pekerjaan = judul kartu,
+              // Lihat Invoice = tombol utama bawah. Panel ini hanya
+              // dokumen lain yang belum punya tombol sendiri.
               const items: LinkedNavItem[] = [
-                { kind: "pekerjaan", label: "Lihat Pekerjaan", href: `/pekerjaan?kartu=${work.id}&detail=1`, title: "Buka detail kartu pekerjaan: proses, waktu tiap tahap, dan durasi" },
                 ...(rab ? [{ kind: "rab" as const, label: `Lihat RAB ${rabNoLabel(rab.no)}`, href: `/rab/detail/${rab.id}`, title: `RAB terhubung kartu ini (${rab.status})` }] : []),
-                ...(invoice ? [{ kind: "invoice" as const, label: `Lihat Invoice ${invoiceNoLabel(invoice.no)}`, href: `/invoice/detail/${invoice.id}`, title: "Invoice terhubung kartu ini" }] : []),
                 ...(receipt ? [{ kind: "tanda-terima" as const, label: `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}`, href: `/tanda-terima/detail/${receipt.id}`, title: "Tanda terima terhubung kartu ini" }] : []),
               ];
-              return (
+              return items.length ? (
                 <div className="mt-3">
                   <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Terhubung ke kartu pekerjaan
+                    Dokumen terhubung lain
                   </p>
                   <LinkedWorkNav items={items} label={`Dokumen terhubung jadwal ${s.title}`} />
                 </div>
-              );
+              ) : null;
             })()}
             {flow === "menunggu_sparepart" && work && (
               <div className="mt-3 rounded-2xl bg-violet-50 px-3.5 py-3 text-sm leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">

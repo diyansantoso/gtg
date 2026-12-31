@@ -1200,11 +1200,11 @@ function PekerjaanInner() {
               <div className="mt-4">
                 {row("Status sekarang", w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
                 {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}
-                {row("RAB", rab ? <Link className={linkCls} href={`/rab/detail/${rab.id}`}>{rabNoLabel(rab.no)} · {rab.status}</Link> : "Belum ada")}
-                {row("Invoice", invoice ? <Link className={linkCls} href={`/invoice/detail/${invoice.id}`}>{invoiceNoLabel(invoice.no)} · {invoice.status}</Link> : "Belum ada")}
+                {row("RAB", rab ? `${rabNoLabel(rab.no)} · ${rab.status}` : "Belum ada")}
+                {row("Invoice", invoice ? `${invoiceNoLabel(invoice.no)} · ${invoice.status}` : "Belum ada")}
                 {row("Pembayaran", invoice ? (payments.length ? `${payments.length}× · ${formatRp(payments.reduce((sum, x) => sum + cashAmount(x), 0))} (detail di Invoice)` : "Belum ada pembayaran") : "-")}
-                {row("Tanda Terima", receipts.length ? receipts.map((r) => <Link key={r.id} className={`${linkCls} ml-3`} href={`/tanda-terima/detail/${r.id}`}>{receiptNoLabel(r.no)} · {r.status}</Link>) : "Belum ada")}
-                {row("Jadwal", schedules.length ? schedules.map((x) => <Link key={x.id} className={`${linkCls} ml-3`} href={`/jadwal?tanggal=${x.scheduled_date}`}>{formatDateId(x.scheduled_date)} · {x.status}</Link>) : "Belum ada")}
+                {row("Tanda Terima", receipts.length ? receipts.map((r) => `${receiptNoLabel(r.no)} · ${r.status}`).join(", ") : "Belum ada")}
+                {row("Jadwal", schedules.length ? schedules.map((x) => `${formatDateId(x.scheduled_date)} · ${x.status}`).join(", ") : "Belum ada")}
                 {origin && row("Kartu asal komplain", origin.description)}
                 {claims.length > 0 && row("Komplain garansi", claims.map((x) => x.description).join("; "))}
                 {w.notes && row("Catatan", w.notes)}
