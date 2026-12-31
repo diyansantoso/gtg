@@ -3,9 +3,9 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowRight, Ban, CheckCircle2, FileText, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
-import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, StatusBadge } from "../../components/ui";
+import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, } from "../../components/ui";
 import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
@@ -35,14 +35,14 @@ const COLUMNS: Array<{
   { status: "selesai", label: "Selesai", head: "text-emerald-600 dark:text-emerald-400", pill: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300", ring: "ring-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20" },
 ];
 
-const PREV: Partial<Record<WorkStatus, { status: BoardStatus; label: string }>> = {
-  proses: { status: "menunggu", label: "Menunggu" },
-  selesai: { status: "proses", label: "Proses" },
-};
-const NEXT: Partial<Record<WorkStatus, { status: BoardStatus; label: string }>> = {
-  menunggu: { status: "proses", label: "Mulai Proses" },
-  proses: { status: "selesai", label: "Selesaikan" },
-};
+/** Progres ringkas kartu: 4 tahap besar, sama seperti halaman Jadwal. */
+const FLOW_STEPS = ["Booking / RAB", "Terjadwal", "Dikerjakan", "Selesai"];
+function flowStepIndex(flow: WorkFlowStatus): number {
+  if (flow === "selesai" || flow === "invoice_dibuat") return 3;
+  if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "siap_diantar") return 2;
+  if (flow === "terjadwal" || flow === "berangkat" || flow === "kunjungan_lagi") return 1;
+  return 0;
+}
 
 function PekerjaanInner() {
   const { db, schedulesError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
@@ -71,7 +71,8 @@ function PekerjaanInner() {
   const [busy, setBusy] = useState(false);
   const [scheduleId, setScheduleId] = useState<string | null>(null);
   const [scheduleTitle, setScheduleTitle] = useState("");
-  const [notice, setNotice] = useState("");
+  const [openMenuId, setOpenMenuId] = useState("");
+  const [cardNotice, setCardNotice] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [completed, setCompleted] = useState<{ workId: string; title: string } | null>(null);
   const handledSchedule = useRef<string | null>(null);
 
@@ -130,7 +131,8 @@ function PekerjaanInner() {
         .reduce((sum, i) => sum + i.subtotal, 0) - (rab.discount || 0);
       return { amount: Math.max(amount, 0), label: "RAB terhubung · katalog" };
     }
-    if (w.total > 0) return { amount: w.total, label: "Riwayat biaya lama" };
+    // Biaya manual lama tidak ditampilkan di kartu (membingungkan);
+    // tetap tersimpan dan tampil sebagai riwayat di form Edit.
     return { amount: null, label: "Harga via RAB / Invoice" };
   }
   const filtered = useMemo(() => db.work.filter((w) => {
@@ -199,169 +201,289 @@ function PekerjaanInner() {
     if (params.get("schedule") || params.get("baru")) router.replace("/pekerjaan");
   }
 
-  const FLOW_NEXT: Partial<Record<WorkFlowStatus, Array<{ flow: WorkFlowStatus; label: string }>>> = {
-    booking: [{ flow: "survey", label: "Survey" }, { flow: "rab_dibuat", label: "Buat RAB" }, { flow: "terjadwal", label: "Jadwalkan Keluar" }],
-    survey: [{ flow: "rab_dibuat", label: "Buat RAB" }, { flow: "terjadwal", label: "Jadwalkan Keluar" }],
-    rab_dibuat: [{ flow: "menunggu_persetujuan_rab", label: "Kirim RAB" }],
-    menunggu_persetujuan_rab: [{ flow: "rab_disetujui", label: "RAB Disetujui" }],
-    rab_disetujui: [{ flow: "terjadwal", label: "Jadwalkan Keluar" }],
-    terjadwal: [{ flow: "berangkat", label: "Berangkat" }, { flow: "ditunda", label: "Ditunda" }],
-    berangkat: [{ flow: "dikerjakan_lokasi", label: "Dikerjakan di Lokasi" }],
-    dikerjakan_lokasi: [{ flow: "selesai", label: "Selesai di Lokasi" }, { flow: "barang_workshop", label: "Bawa ke Workshop" }, { flow: "kunjungan_lagi", label: "Kunjungan Lagi" }],
-    barang_workshop: [{ flow: "siap_diantar", label: "Siap Diantar" }],
-    siap_diantar: [{ flow: "terjadwal", label: "Jadwal Antar Kembali" }, { flow: "selesai", label: "Sudah Diantar" }],
-    kunjungan_lagi: [{ flow: "terjadwal", label: "Jadwalkan Lagi" }],
-    ditunda: [{ flow: "terjadwal", label: "Jadwalkan Ulang" }],
-    selesai: [{ flow: "invoice_dibuat", label: "Invoice Dibuat" }],
-  };
   async function moveFlow(w: WorkRecord, flow: WorkFlowStatus) {
     if (movingId) return;
-    setMovingId(w.id); setError(""); setNotice(`Memproses: ${WORK_FLOW_LABEL[flow]}…`);
+    setMovingId(w.id); setError(""); setOpenMenuId("");
+    setCardNotice((prev) => ({ ...prev, [w.id]: { ok: true, text: `Memproses: ${WORK_FLOW_LABEL[flow]}…` } }));
     const res = await setWorkFlow(w.id, flow);
     setMovingId(null);
-    if (!res.ok) { setNotice(""); setError(res.error || "Gagal mengubah status alur."); }
-    else setNotice(`Berhasil: “${w.description}” sekarang ${WORK_FLOW_LABEL[flow]}.`);
+    if (!res.ok) {
+      setCardNotice((prev) => ({ ...prev, [w.id]: { ok: false, text: `Gagal: ${res.error || "status alur tidak bisa diubah."}` } }));
+    } else {
+      setCardNotice((prev) => ({ ...prev, [w.id]: { ok: true, text: `Berhasil: sekarang ${WORK_FLOW_LABEL[flow]}.` } }));
+      const board = flow === "selesai" || flow === "invoice_dibuat" ? "selesai"
+        : ["booking", "survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui", "ditunda"].includes(flow) ? "menunggu" : "proses";
+      setTab(board as BoardStatus);
+    }
   }
-  function flowBlock(w: WorkRecord) {
+
+  function linkedRab(w: WorkRecord) {
+    return w.rab_id ? db.rabs.find((r) => r.id === w.rab_id) : db.rabs.find((r) => r.work_record_id === w.id);
+  }
+  function linkedInvoice(w: WorkRecord) {
+    return db.invoices.find((i) => i.work_record_id === w.id);
+  }
+
+  /**
+   * Satu Langkah berikutnya yang jelas (pola halaman Jadwal).
+   * Button yang tidak perlu tidak ditampilkan: pilihan lain masuk
+   * menu titik tiga. Saat Dikerjakan ada dua hasil sejajar.
+   */
+  function nextStep(w: WorkRecord): { label: string; hint: string; run: () => void } | null {
     const flow = effectiveFlow(w);
-    const rab = w.rab_id ? db.rabs.find((r) => r.id === w.rab_id) : db.rabs.find((r) => r.work_record_id === w.id);
-    const sched = db.schedules.filter((x) => x.work_record_id === w.id && x.status === "terjadwal")
-      .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0];
+    const invoice = linkedInvoice(w);
+    if (w.status === "batal") return { label: "Pulihkan ke Menunggu", hint: "Kartu batal dikembalikan ke antrean Menunggu.", run: () => void move(w, "menunggu") };
+    switch (flow) {
+      case "booking":
+      case "survey":
+        return { label: "Jadwalkan Keluar", hint: "Pekerjaan siap dijadwalkan keluar. Perlu penawaran dulu? Buat RAB dari menu titik tiga.", run: () => void moveFlow(w, "terjadwal") };
+      case "rab_dibuat":
+        return { label: "Kirim RAB ke Pelanggan", hint: "Sesudah terkirim, status menunggu persetujuan pelanggan.", run: () => void moveFlow(w, "menunggu_persetujuan_rab") };
+      case "menunggu_persetujuan_rab":
+        return { label: "RAB Disetujui", hint: "Tekan hanya sesudah pelanggan menyetujui RAB.", run: () => void moveFlow(w, "rab_disetujui") };
+      case "rab_disetujui":
+        return { label: "Jadwalkan Keluar", hint: "RAB disetujui, pekerjaan boleh dijadwalkan keluar.", run: () => void moveFlow(w, "terjadwal") };
+      case "terjadwal":
+        return { label: "Berangkat Sekarang", hint: "Tekan saat mulai perjalanan ke lokasi.", run: () => void moveFlow(w, "berangkat") };
+      case "berangkat":
+        return { label: "Sampai & Mulai Dikerjakan", hint: "Tekan saat tiba dan mulai mengerjakan di lokasi.", run: () => void moveFlow(w, "dikerjakan_lokasi") };
+      case "barang_workshop":
+        return { label: "Siap Diantar", hint: "Barang selesai di workshop dan siap diantar kembali.", run: () => void moveFlow(w, "siap_diantar") };
+      case "siap_diantar":
+        return { label: "Jadwal Antar Kembali", hint: "Atur jadwal antar kembali ke pelanggan.", run: () => void moveFlow(w, "terjadwal") };
+      case "kunjungan_lagi":
+        return { label: "Jadwalkan Lagi", hint: "Perlu kunjungan berikutnya ke lokasi.", run: () => void moveFlow(w, "terjadwal") };
+      case "ditunda":
+        return { label: "Jadwalkan Ulang", hint: "Pekerjaan ditunda, jadwalkan kembali.", run: () => void moveFlow(w, "terjadwal") };
+      case "selesai":
+      case "invoice_dibuat":
+        return invoice
+          ? { label: "Lihat Invoice", hint: "Invoice sudah terhubung ke kartu ini.", run: () => router.push(`/invoice/detail/${invoice.id}`) }
+          : { label: "Buat Invoice", hint: "Pekerjaan selesai, buat invoice dari kartu ini.", run: () => router.push(`/invoice/baru?work=${w.id}`) };
+      default:
+        return null;
+    }
+  }
+
+  /** Menu titik tiga: Edit, RAB, Invoice, pilihan jarang, Hapus. */
+  function cardMenu(w: WorkRecord) {
+    const flow = effectiveFlow(w);
+    const rab = linkedRab(w);
+    const invoice = linkedInvoice(w);
+    const itemCls = "flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800";
     return (
-      <div className="mt-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge status={flow} />
-          {rab && <Link href={`/rab/detail/${rab.id}`} className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">RAB terhubung · {rab.status}</Link>}
-          {sched && <Link href="/jadwal" className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">Jadwal {formatDateId(sched.scheduled_date)}{sched.start_time ? ` ${sched.start_time.slice(0, 5)}` : ""}</Link>}
-        </div>
-        {(FLOW_NEXT[flow] || []).length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(FLOW_NEXT[flow] || []).map((n) => (
-              <button key={n.flow} type="button" disabled={!!movingId} onClick={() => void moveFlow(w, n.flow)}
-                className="inline-flex min-h-[44px] items-center rounded-xl bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-500 disabled:opacity-50">
-                {movingId === w.id ? "Memproses…" : n.label}
-              </button>
-            ))}
-            {!rab && (flow === "booking" || flow === "survey") && (
-              <Link href={`/rab/baru?work=${w.id}`} className="inline-flex min-h-[44px] items-center rounded-xl border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300">RAB dari Kartu Ini</Link>
+      <div className="relative shrink-0">
+        <button type="button" aria-label={`Menu lain untuk pekerjaan ${w.description}`} aria-haspopup="menu" aria-expanded={openMenuId === w.id}
+          onClick={() => setOpenMenuId(openMenuId === w.id ? "" : w.id)}
+          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+          <MoreVertical className="h-5 w-5" aria-hidden />
+        </button>
+        {openMenuId === w.id && (
+          <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-30 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lift dark:border-slate-700 dark:bg-slate-900">
+            <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); setEditing(w); }} className={itemCls}>
+              <Pencil className="h-4 w-4 shrink-0" aria-hidden /> Edit Pekerjaan
+            </button>
+            {rab ? (
+              <Link href={`/rab/detail/${rab.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat RAB ({rab.status})
+              </Link>
+            ) : w.status !== "batal" && flow !== "selesai" && flow !== "invoice_dibuat" && (
+              <Link href={`/rab/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <FileText className="h-4 w-4 shrink-0" aria-hidden /> RAB dari Kartu Ini
+              </Link>
             )}
+            {invoice ? (
+              <Link href={`/invoice/detail/${invoice.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat Invoice
+              </Link>
+            ) : w.status !== "batal" && (
+              <Link href={`/invoice/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Buat Invoice
+              </Link>
+            )}
+            {flow === "terjadwal" && w.status !== "batal" && (
+              <button type="button" role="menuitem" disabled={!!movingId} onClick={() => void moveFlow(w, "ditunda")} className={itemCls}>
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> Ditunda
+              </button>
+            )}
+            {flow === "dikerjakan_lokasi" && (
+              <button type="button" role="menuitem" disabled={!!movingId} onClick={() => void moveFlow(w, "kunjungan_lagi")} className={itemCls}>
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> Kunjungan Lagi
+              </button>
+            )}
+            {flow === "siap_diantar" && (
+              <button type="button" role="menuitem" disabled={!!movingId} onClick={() => void moveFlow(w, "selesai")} className={itemCls}>
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> Sudah Diantar
+              </button>
+            )}
+            {w.status !== "batal" && (
+              <button type="button" role="menuitem" disabled={!!movingId}
+                onClick={() => { setOpenMenuId(""); if (confirm("Batalkan pekerjaan ini? Kartu pindah ke Batal dan bisa dipulihkan.")) void move(w, "batal"); }}
+                className={`${itemCls} text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40`}>
+                <Ban className="h-4 w-4 shrink-0" aria-hidden /> Batalkan Pekerjaan
+              </button>
+            )}
+            <button type="button" role="menuitem"
+              onClick={() => { setOpenMenuId(""); if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
+              className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 dark:text-red-300 dark:hover:bg-red-950/40">
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Pekerjaan
+            </button>
           </div>
         )}
       </div>
+    );
+  }
+
+  /** Panel Status sekarang + progres, pola sama dengan Jadwal. */
+  function statusPanel(w: WorkRecord, compact = false) {
+    const flow = effectiveFlow(w);
+    const stepIdx = flowStepIndex(flow);
+    const rab = linkedRab(w);
+    const sched = db.schedules.filter((x) => x.work_record_id === w.id && x.status === "terjadwal")
+      .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0];
+    return (
+      <div className={`${compact ? "mt-2 px-3 py-2.5" : "mt-3 px-3.5 py-3"} rounded-2xl bg-navy-50 dark:bg-navy-800/50`}>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Status sekarang:{" "}
+          <strong className="text-[15px] font-extrabold text-navy-700 dark:text-slate-50">
+            {w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[flow] || flow}
+          </strong>
+        </p>
+        {!compact && (
+          <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${FLOW_STEPS[stepIdx]} dari ${FLOW_STEPS.length}`}>
+            {FLOW_STEPS.map((label, i) => (
+              <li key={label} aria-current={i === stepIdx ? "step" : undefined} className="min-w-0">
+                <span className={`block h-1.5 rounded-full ${w.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-teal-600 dark:bg-teal-400" : "bg-slate-300 dark:bg-slate-700"}`} aria-hidden />
+                <span className={`mt-1.5 block text-[11px] leading-tight ${i === stepIdx ? "font-extrabold text-navy-700 dark:text-slate-50" : i < stepIdx ? "font-bold text-teal-800 dark:text-teal-300" : "font-semibold text-slate-500 dark:text-slate-400"}`}>{label}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {(rab || sched) && (
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
+            {rab && <Link href={`/rab/detail/${rab.id}`} className="text-violet-700 underline-offset-2 hover:underline dark:text-violet-300">RAB terhubung · {rab.status}</Link>}
+            {sched && <Link href="/jadwal" className="text-sky-700 underline-offset-2 hover:underline dark:text-sky-300">Jadwal {formatDateId(sched.scheduled_date)}{sched.start_time ? ` ${sched.start_time.slice(0, 5)}` : ""}</Link>}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  function cardNoticeBlock(w: WorkRecord) {
+    const n = cardNotice[w.id];
+    if (!n) return null;
+    return (
+      <p role="status" className={`mt-3 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold leading-relaxed ${n.ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200" : "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200"}`}>
+        {n.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <Ban className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+        <span>{n.text}</span>
+      </p>
+    );
+  }
+
+  /** Langkah berikutnya: satu tombol, atau dua opsi sejajar saat Dikerjakan. */
+  function nextStepBlock(w: WorkRecord, compact = false) {
+    const flow = effectiveFlow(w);
+    const busy = movingId === w.id;
+    if (flow === "dikerjakan_lokasi" && w.status !== "batal") {
+      return (
+        <div className={compact ? "mt-2" : "mt-4 border-t border-slate-100 pt-4 dark:border-slate-800"}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Pilih hasil pekerjaan</p>
+              {!compact && <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">Selesai di lokasi pelanggan, atau barang dibawa ke workshop?</p>}
+            </div>
+            {cardMenu(w)}
+          </div>
+          <div className="mt-3 grid gap-2.5">
+            <button type="button" disabled={!!movingId} onClick={() => void moveFlow(w, "selesai")}
+              className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 px-4 py-3 text-left transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-emerald-500 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-extrabold leading-snug text-emerald-900 dark:text-emerald-100">{busy ? "Memproses…" : "Selesai di Lokasi"}</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-emerald-800 dark:text-emerald-200">Pekerjaan beres, lanjut Buat Invoice</span>
+              </span>
+            </button>
+            <button type="button" disabled={!!movingId} onClick={() => void moveFlow(w, "barang_workshop")}
+              className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-amber-500 bg-amber-50 px-4 py-3 text-left transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-amber-400 dark:bg-amber-950/40 dark:hover:bg-amber-950/70">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white"><Wrench className="h-5 w-5" aria-hidden /></span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-extrabold leading-snug text-amber-900 dark:text-amber-100">{busy ? "Memproses…" : "Barang Dibawa ke Workshop"}</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Dikerjakan di workshop, nanti antar kembali</span>
+              </span>
+            </button>
+          </div>
+          {cardNoticeBlock(w)}
+        </div>
+      );
+    }
+    const step = nextStep(w);
+    return (
+      <div className={compact ? "mt-2" : "mt-4 border-t border-slate-100 pt-4 dark:border-slate-800"}>
+        {!compact && <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Langkah berikutnya</p>}
+        <div className="flex items-stretch gap-2.5">
+          {step ? (
+            <button type="button" disabled={!!movingId} onClick={step.run}
+              className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3 text-[15px] font-extrabold text-white transition hover:bg-navy-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark">
+              {busy ? "Memproses…" : step.label}
+              {!busy && <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />}
+            </button>
+          ) : (
+            <p className="flex flex-1 items-center text-sm font-semibold text-slate-600 dark:text-slate-300">Tidak ada langkah berikutnya.</p>
+          )}
+          {cardMenu(w)}
+        </div>
+        {step && !compact && <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{step.hint}</p>}
+        {cardNoticeBlock(w)}
+      </div>
+    );
+  }
+
+  function priceLine(w: WorkRecord) {
+    const price = linkedPrice(w);
+    if (price.amount == null) {
+      return <p className="mt-3 text-xs font-semibold text-slate-500 dark:text-slate-400">Harga via RAB / Invoice</p>;
+    }
+    return (
+      <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{price.label}</span>
+        <span className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{formatRp(price.amount)}</span>
+      </p>
     );
   }
 
   function renderCard(w: WorkRecord, big = false) {
-    const prev = PREV[w.status];
-    const next = NEXT[w.status];
     return (
       <div key={w.id} draggable
         onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }}
         onDragEnd={() => { setDragId(null); setDropCol(null); }}
-        className={`min-w-0 cursor-grab rounded-3xl border border-slate-200/70 bg-white ${big ? "p-6" : "p-4"} shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "pointer-events-none opacity-60" : ""}`}>
-        <div className="min-w-0">
-          <p className={`break-words font-semibold leading-snug text-slate-800 dark:text-slate-100 ${big ? "text-lg" : ""}`}>{w.description}</p>
-          <p className="mt-1 break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-            {formatDateId(w.work_date)}
-          </p>
-          {w.notes && <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
-          {flowBlock(w)}
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
-          <StatusBadge status={w.status} />
-          <div className="shrink-0 text-right">
-            {(() => { const price = linkedPrice(w); return (<>
-              <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50">{price.amount == null ? "—" : formatRp(price.amount)}</p>
-              <p className="whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500">{price.label}{price.label === "Riwayat biaya lama" && w.payment_method ? ` · ${w.payment_method}` : ""}</p>
-            </>); })()}
-          </div>
-        </div>
-        {w.status === "batal" && (
-          <div className="mt-3 flex gap-2">
-            <button type="button" disabled={!!movingId} onClick={() => void move(w, "menunggu")}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-              Pulihkan ke Menunggu
-            </button>
-          </div>
-        )}
-        {(prev || next) && (
-          <div className="mt-3 flex gap-2">
-            {prev && (
-              <button type="button" disabled={!!movingId} onClick={() => void move(w, prev.status)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-                <ArrowLeft className="h-3.5 w-3.5" /> {prev.label}
-              </button>
-            )}
-            {next && (
-              <button type="button" disabled={!!movingId} onClick={() => void move(w, next.status)}
-                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold text-white disabled:opacity-50 ${next.status === "selesai" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-sky-600 hover:bg-sky-500"}`}>
-                {next.status === "selesai" ? <Check className="h-3.5 w-3.5" /> : null} {next.label} {next.status === "proses" ? <ArrowRight className="h-3.5 w-3.5" /> : null}
-              </button>
-            )}
-          </div>
-        )}
-        <div className="mt-2 flex gap-2">
-          <Link href={`/invoice/baru?work=${w.id}`} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-            <FileText className="h-3.5 w-3.5" /> Buat Invoice
-          </Link>
-          <button type="button" onClick={() => setEditing(w)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-            <Pencil className="h-3.5 w-3.5" /> Edit
-          </button>
-          <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 px-2.5 py-2 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        className={`min-w-0 cursor-grab rounded-3xl border border-slate-200/70 bg-white ${big ? "p-6" : "p-4"} shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""}`}>
+        <p className={`break-words font-extrabold leading-snug text-navy-700 dark:text-slate-50 ${big ? "text-lg" : "text-base"}`}>{w.description}</p>
+        <p className="mt-1 break-words text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
+          {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
+        </p>
+        <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">{formatDateId(w.work_date)}</p>
+        {w.notes && <p className="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">{w.notes}</p>}
+        {statusPanel(w)}
+        {priceLine(w)}
+        {nextStepBlock(w)}
       </div>
     );
   }
 
-  /** Kartu ringkas di papan: pendek, judul + pelanggan + status + aksi penting tetap ada. */
+  /** Kartu ringkas di papan: pendek, status + langkah berikutnya tetap jelas. */
   function renderCompactCard(w: WorkRecord) {
-    const prev = PREV[w.status];
-    const next = NEXT[w.status];
     return (
       <div key={w.id} draggable
         onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }}
         onDragEnd={() => { setDragId(null); setDropCol(null); }}
-        className={`min-w-0 cursor-grab rounded-2xl border border-slate-200/70 bg-white p-3 shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "pointer-events-none opacity-60" : ""}`}>
-        <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-slate-800 dark:text-slate-100">{w.description}</p>
-        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+        className={`min-w-0 cursor-grab rounded-2xl border border-slate-200/70 bg-white p-3 shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""}`}>
+        <p className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
+        <p className="mt-0.5 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
           {clientName(w.client_id)} · {formatDateId(w.work_date)}
         </p>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <StatusBadge status={w.status} />
-          {(() => { const price = linkedPrice(w); return <p className="whitespace-nowrap text-sm font-extrabold text-navy-700 dark:text-slate-50" title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</p>; })()}
-        </div>
-        <div className="mt-2 flex items-center gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-700/60">
-          {prev && (
-            <button type="button" disabled={!!movingId} aria-label={`Pindah ke ${prev.label}`} title={prev.label} onClick={() => void move(w, prev.status)}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-          )}
-          {next && (
-            <button type="button" disabled={!!movingId} onClick={() => void move(w, next.status)}
-              className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold text-white disabled:opacity-50 ${next.status === "selesai" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-sky-600 hover:bg-sky-500"}`}>
-              {next.status === "selesai" ? <Check className="h-3.5 w-3.5" /> : null} {next.label} {next.status === "proses" ? <ArrowRight className="h-3.5 w-3.5" /> : null}
-            </button>
-          )}
-          <Link href={`/invoice/baru?work=${w.id}`} aria-label="Buat Invoice" title="Buat Invoice"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-navy-700 text-white hover:bg-navy-600">
-            <FileText className="h-4 w-4" />
-          </Link>
-          <button type="button" aria-label="Edit" title="Edit" onClick={() => setEditing(w)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-            <Pencil className="h-4 w-4" />
-          </button>
-          <button type="button" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
-            <Trash2 className="h-4 w-4" />
-          </button>
-        </div>
+        {statusPanel(w, true)}
+        {priceLine(w)}
+        {nextStepBlock(w, true)}
       </div>
     );
   }
@@ -369,40 +491,33 @@ function PekerjaanInner() {
   const allRows = [...byStatus.menunggu, ...byStatus.proses, ...byStatus.selesai, ...byStatus.batal];
 
   function rowActions(w: WorkRecord) {
-    const prev = PREV[w.status];
-    const next = NEXT[w.status];
+    const flow = effectiveFlow(w);
+    if (flow === "dikerjakan_lokasi" && w.status !== "batal") {
+      return (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button type="button" disabled={!!movingId} onClick={() => void moveFlow(w, "selesai")}
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-950/40 dark:text-emerald-100">
+            <CheckCircle2 className="h-4 w-4" aria-hidden /> Selesai di Lokasi
+          </button>
+          <button type="button" disabled={!!movingId} onClick={() => void moveFlow(w, "barang_workshop")}
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:bg-amber-950/40 dark:text-amber-100">
+            <Wrench className="h-4 w-4" aria-hidden /> Barang Dibawa ke Workshop
+          </button>
+          {cardMenu(w)}
+        </div>
+      );
+    }
+    const step = nextStep(w);
     return (
-      <div className="flex shrink-0 items-center gap-1.5">
-        {w.status === "batal" && (
-          <button type="button" disabled={!!movingId} onClick={() => void move(w, "menunggu")}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-            Pulihkan
+      <div className="flex shrink-0 items-center gap-2">
+        {step && (
+          <button type="button" disabled={!!movingId} onClick={step.run} title={step.hint}
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-navy-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-navy-600 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark">
+            {movingId === w.id ? "Memproses…" : step.label}
+            {movingId !== w.id && <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
           </button>
         )}
-        {prev && (
-          <button type="button" disabled={!!movingId} aria-label={`Pindah ke ${prev.label}`} title={prev.label} onClick={() => void move(w, prev.status)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-        )}
-        {next && (
-          <button type="button" disabled={!!movingId} onClick={() => void move(w, next.status)}
-            className={`inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold text-white disabled:opacity-50 ${next.status === "selesai" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-sky-600 hover:bg-sky-500"}`}>
-            {next.label}
-          </button>
-        )}
-        <Link href={`/invoice/baru?work=${w.id}`} aria-label="Buat Invoice" title="Buat Invoice"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-navy-700 text-white hover:bg-navy-600">
-          <FileText className="h-4 w-4" />
-        </Link>
-        <button type="button" aria-label="Edit" title="Edit" onClick={() => setEditing(w)}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-          <Pencil className="h-4 w-4" />
-        </button>
-        <button type="button" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
-          <Trash2 className="h-4 w-4" />
-        </button>
+        {cardMenu(w)}
       </div>
     );
   }
@@ -429,7 +544,6 @@ function PekerjaanInner() {
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
-      {notice && <div role="status" className="mb-4 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">{notice}</div>}
       <div className="glass sticky top-[4.25rem] z-30 mb-4 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark">
         <div className="flex items-center gap-2">
           <label className="relative block min-w-0 flex-1">
@@ -446,7 +560,7 @@ function PekerjaanInner() {
             {([["kartu", "Kartu"], ["ringkas", "Ringkas"]] as const).map(([v, label]) => (
               <button key={v} type="button" role="tab" aria-selected={boardCard === v}
                 onClick={() => chooseBoardCard(v)}
-                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-2 text-sm font-bold transition ${boardCard === v ? "bg-white text-navy-700 shadow-card dark:bg-slate-900 dark:text-slate-50" : "text-slate-500 dark:text-slate-400"}`}>
+                className={`inline-flex min-h-[48px] items-center justify-center rounded-xl px-2 text-sm font-bold transition ${boardCard === v ? "bg-white text-navy-700 shadow-card dark:bg-slate-900 dark:text-slate-50" : "text-slate-500 dark:text-slate-400"}`}>
                 {label}
               </button>
             ))}
@@ -459,7 +573,7 @@ function PekerjaanInner() {
           {COLUMNS.map((c) => (
             <button key={c.status} type="button" role="tab" aria-selected={tab === c.status}
               onClick={() => setTab(c.status)}
-              className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-bold transition ${tab === c.status ? "bg-white text-navy-700 shadow-card dark:bg-slate-900 dark:text-slate-50" : "text-slate-500 dark:text-slate-400"}`}>
+              className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-bold transition ${tab === c.status ? "bg-white text-navy-700 shadow-card dark:bg-slate-900 dark:text-slate-50" : "text-slate-500 dark:text-slate-400"}`}>
               {c.label}
               <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${c.pill}`}>{byStatus[c.status].length}</span>
             </button>
@@ -480,7 +594,7 @@ function PekerjaanInner() {
                   {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}
                 </p>
               </div>
-              <StatusBadge status={w.status} />
+              <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)]}</span>
               {(() => { const price = linkedPrice(w); return <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50" title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</p>; })()}
               {rowActions(w)}
             </div>
@@ -512,7 +626,7 @@ function PekerjaanInner() {
                   </td>
                   <td className="hidden break-words px-4 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(w.client_id)}</td>
                   <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{formatDateId(w.work_date)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={w.status} /></td>
+                  <td className="px-4 py-3"><span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)]}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50">{(() => { const price = linkedPrice(w); return <span title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</span>; })()}</td>
                   <td className="px-4 py-3"><div className="flex justify-end">{rowActions(w)}</div></td>
                 </tr>
@@ -589,19 +703,14 @@ function PekerjaanInner() {
                 <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">
                   {clientName(w.client_id)} · {w.job_type} · {formatDateId(w.work_date)}
                 </p>
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex items-stretch gap-2.5">
                   <button type="button" disabled={!!movingId} onClick={() => void move(w, "menunggu")}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-                    Pulihkan ke Menunggu
+                    className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3 text-[15px] font-extrabold text-white transition hover:bg-navy-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark">
+                    {movingId === w.id ? "Memproses…" : "Pulihkan ke Menunggu"}
                   </button>
-                  <button type="button" onClick={() => setEditing(w)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                  <button type="button" aria-label="Hapus" onClick={() => { if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-red-200 px-2.5 py-2 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {cardMenu(w)}
                 </div>
+                {cardNoticeBlock(w)}
               </div>
             ))}
           </div>

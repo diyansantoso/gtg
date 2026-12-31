@@ -2333,3 +2333,37 @@ terkonfirmasi.
   tampilan halaman Jadwal. Backup sebelum perubahan:
   `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-frontend-jadwal-2026-12-31/gtg-kerja-app-sebelum-frontend-jadwal.tar.gz`.
   Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+
+### 27.15 Frontend Pekerjaan Seperti Jadwal (31 Desember 2026)
+
+- Disetujui Diyan 31 Desember 2026: halaman Pekerjaan dibuat
+  sejelas Jadwal, button yang tidak perlu tidak ditampilkan.
+  Dicatat sebagai Tahap 12 di
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
+  dan di Catatan Kerja Muse sebelum dikerjakan, backup dulu.
+- Setiap kartu (papan Kartu/Ringkas, kartu besar, daftar, tabel,
+  Batal) menampilkan panel **Status sekarang** dengan progres
+  Booking/RAB-Terjadwal-Dikerjakan-Selesai, lalu satu
+  **Langkah berikutnya** yang jelas dengan petunjuk singkat:
+  Jadwalkan Keluar, Kirim RAB ke Pelanggan, RAB Disetujui,
+  Berangkat Sekarang, Sampai & Mulai Dikerjakan, Siap Diantar,
+  Jadwal Antar Kembali, Buat/Lihat Invoice, Pulihkan ke Menunggu.
+- Saat Dikerjakan di Lokasi tampil **Pilih hasil pekerjaan**,
+  dua tombol sejajar sama besar minimal 64px: **Selesai di
+  Lokasi** dan **Barang Dibawa ke Workshop**.
+- Tombol ikon kecil tanpa label (pindah kolom, invoice, edit,
+  hapus) dihilangkan dari kartu. Edit Pekerjaan, RAB dari
+  Kartu Ini/Lihat RAB, Buat/Lihat Invoice, Ditunda, Kunjungan
+  Lagi, Sudah Diantar, Batalkan, dan Hapus masuk menu titik
+  tiga. Seret kartu antar kolom papan tetap bisa.
+- Harga kartu hanya dari RAB/Invoice terhubung (katalog Produk
+  & Jasa); belum ada keduanya tampil "Harga via RAB / Invoice".
+  Biaya manual lama tidak lagi tampil di kartu, tetap tersimpan
+  dan tampil sebagai riwayat di form Edit, tidak dihapus.
+- Notice Memproses/Berhasil/Gagal tampil di kartu di samping
+  tombol langkah. Target sentuh minimal 48px, fokus keyboard,
+  HP dan desktop tanpa scroll menyamping.
+- Tidak ada SQL baru dan tidak ada perubahan data/alur; hanya
+  tampilan halaman Pekerjaan. Backup sebelum perubahan:
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-frontend-pekerjaan-2026-12-31/gtg-kerja-app-sebelum-frontend-pekerjaan.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
