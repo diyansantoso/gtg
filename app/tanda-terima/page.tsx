@@ -11,13 +11,14 @@ import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { useStore } from "../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../lib/client";
 import { RECEIPT_STATUS_OPTIONS, type Receipt } from "../../lib/types";
-import { nextReceiptStatus, receiptWaHref } from "../../lib/receipt-flow";
+import { nextReceiptStatus, receiptSyncLabel, receiptWaHref } from "../../lib/receipt-flow";
 import { cx, formatDateId, receiptNoLabel } from "../../lib/utils";
 
 export default function TandaTerimaPage() {
   const { db, receiptsError, setReceiptStatus } = useStore();
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [viewMode, setViewMode] = useViewMode("tanda-terima");
@@ -42,6 +43,10 @@ export default function TandaTerimaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filteredRows, sortPref.sort]);
 
+  const syncLabel = (r: Receipt) => receiptSyncLabel({ receipt: r,
+    work: r.work_record_id ? db.work.find((w) => w.id === r.work_record_id) : null,
+    schedules: db.schedules.filter((x) => x.work_record_id === r.work_record_id),
+    events: (db.workStageEvents || []).filter((e) => e.work_record_id === r.work_record_id) });
   // Tombol cepat: lanjut tahap berikutnya + kirim WA tautan yang sama.
   const quickActions = (r: Receipt) => {
     const next = nextReceiptStatus(r.status);
@@ -53,10 +58,10 @@ export default function TandaTerimaPage() {
         {next && nextLabel && (
           <button type="button" disabled={busyId === r.id} title={`Ubah status ke ${nextLabel}`}
             onClick={() => {
-              setBusyId(r.id); setError("");
+              setBusyId(r.id); setError(""); setNotice(`Memproses sync Tanda Terima ${receiptNoLabel(r.no)} dan kartu…`);
               void setReceiptStatus(r.id, next).then((res) => {
                 setBusyId("");
-                if (!res.ok) setError(res.error || "Gagal mengubah status.");
+                if (!res.ok) { setError(res.error || "Gagal mengubah status."); setNotice(""); } else setNotice(`Berhasil: Tanda Terima ${receiptNoLabel(r.no)} dan kartu pekerjaan sudah sync.`);
               });
             }}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-teal-600 px-3.5 py-2 text-sm font-bold text-white transition hover:bg-teal-700 disabled:opacity-60">
@@ -103,7 +108,7 @@ export default function TandaTerimaPage() {
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
         <span className="flex items-center gap-2">
-          <StatusBadge status={r.status} />
+          <span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-extrabold text-teal-800 ring-1 ring-teal-600/20 dark:bg-teal-950/60 dark:text-teal-200">{syncLabel(r)}{r.work_record_id ? " · sync kartu" : ""}</span>
           {r.signed_at && <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Sudah ditandatangani</span>}
         </span>
         {quickActions(r)}
@@ -124,6 +129,7 @@ export default function TandaTerimaPage() {
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {receiptsError}
         </p>
       )}
+      {notice && <p role="status" className="mb-4 rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 text-sm font-bold text-teal-900 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-100">{notice}</p>}
       {error && (
         <p role="alert" className="mb-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">{error}</p>
       )}
@@ -158,7 +164,7 @@ export default function TandaTerimaPage() {
                 <p className="truncate font-mono font-extrabold text-navy-700 dark:text-slate-50">{receiptNoLabel(r.no)} <span className="font-sans font-semibold text-slate-700 dark:text-slate-200">· {r.item_name}</span></p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">{clientName(r.client_id)} · {formatDateId(r.received_date)}</p>
               </Link>
-              <span className="hidden shrink-0 sm:block"><StatusBadge status={r.status} /></span>
+              <span className="hidden shrink-0 sm:block"><span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-extrabold text-teal-800 ring-1 ring-teal-600/20 dark:bg-teal-950/60 dark:text-teal-200">{syncLabel(r)}{r.work_record_id ? " · sync kartu" : ""}</span></span>
               {quickActions(r)}
               {editAction(r)}
             </div>
@@ -186,7 +192,7 @@ export default function TandaTerimaPage() {
                     <span className="block break-words text-xs text-slate-500 dark:text-slate-400">{r.item_name}<span className="md:hidden"> · {clientName(r.client_id)}</span></span>
                   </td>
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(r.client_id)}</td>
-                  <td className="px-2 py-3 sm:px-3"><StatusBadge status={r.status} /></td>
+                  <td className="px-2 py-3 sm:px-3"><span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-extrabold text-teal-800 ring-1 ring-teal-600/20 dark:bg-teal-950/60 dark:text-teal-200">{syncLabel(r)}{r.work_record_id ? " · sync kartu" : ""}</span></td>
                   <td className="hidden px-3 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{r.estimated_done ? formatDateId(r.estimated_done) : "-"}</td>
                   <td className="px-3 py-3 sm:px-4"><div className="flex flex-wrap justify-end gap-2">{quickActions(r)}{editAction(r)}</div></td>
                 </tr>

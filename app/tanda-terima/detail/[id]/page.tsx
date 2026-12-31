@@ -10,7 +10,7 @@ import { ReceiptPreview } from "../../../../components/ReceiptPreview";
 import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { ReceiptStatusFlow } from "../../../../components/ReceiptStatusFlow";
 import { ReceiptEstimateUpdate } from "../../../../components/ReceiptEstimateUpdate";
-import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref, receiptWaMessage } from "../../../../lib/receipt-flow";
+import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptSyncLabel, receiptWaHref, receiptWaMessage } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
 import { WaCopyButtons } from "../../../../components/WaCopyButtons";
 import { StatusPelangganShare } from "../../../../components/StatusPelangganShare";
@@ -28,6 +28,7 @@ export default function TandaTerimaDetailPage() {
   const id = String(params.id || "");
   const receipt = db.receipts.find((r) => r.id === id);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -43,15 +44,15 @@ export default function TandaTerimaDetailPage() {
   const waArgs = { receipt, clientName: client?.name, clientCompanyName: documentClientCompanyName(receipt, client), clientSalutation: client?.salutation, clientWhatsapp: client?.whatsapp, shareUrl };
   const waText = receiptWaMessage(waArgs);
   const waHref = receiptWaHref(waArgs);
-  const statusLabel = RECEIPT_STATUS_OPTIONS.find((o) => o.value === receipt.status)?.label || receipt.status;
+  const statusLabel = receiptSyncLabel({ receipt, work, schedules: db.schedules.filter((x) => x.work_record_id === receipt.work_record_id), events: (db.workStageEvents || []).filter((e) => e.work_record_id === receipt.work_record_id) });
   const nextStatus = nextReceiptStatus(receipt.status);
   const nextLabel = nextStatus ? RECEIPT_STATUS_OPTIONS.find((o) => o.value === nextStatus)?.label : null;
 
   async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setNotice("Memproses sync tanda terima dan kartu…");
     const res = await fn();
     setBusy(false);
-    if (!res.ok) setError(res.error || "Gagal.");
+    if (!res.ok) { setError(res.error || "Gagal."); setNotice(""); } else setNotice("Berhasil: tanda terima dan kartu pekerjaan sudah sync.");
     return res;
   }
 
@@ -59,7 +60,7 @@ export default function TandaTerimaDetailPage() {
     <Shell>
       <PageTitle title={`Tanda Terima ${receiptNoLabel(receipt.no)}`}
         subtitle={`${receipt.item_name} · ${clientDisplayName(client)}`}
-        action={<StatusBadge status={receipt.status} />} />
+        action={<span className="rounded-full bg-teal-100 px-3 py-1.5 text-sm font-extrabold text-teal-800 ring-1 ring-teal-600/20 dark:bg-teal-950/60 dark:text-teal-200">{statusLabel}{work ? " · sync kartu" : ""}</span>} />
       {work && (
         <div className="mb-4 print:hidden">
           <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
@@ -81,7 +82,7 @@ export default function TandaTerimaDetailPage() {
             no: receipt.no, itemName: receipt.item_name, accessories: receipt.accessories,
             condition: receipt.condition, complaint: receipt.complaint, purpose: receipt.purpose,
             receivedDate: receipt.received_date, estimatedDone: receipt.estimated_done,
-            photoData: receipt.photo_data, status: receipt.status, notes: receipt.notes,
+            photoData: receipt.photo_data, status: receipt.status, statusLabel, notes: receipt.notes,
             statusHistory: receiptHistoryForDisplay(receipt),
             estimateHistory: normalizeEstimateHistory(receipt.estimate_history),
             clientName: client?.name || "-", clientSalutation: client?.salutation, clientCompanyName: documentClientCompanyName(receipt, client), clientAddress: client?.address, clientWhatsapp: client?.whatsapp,
@@ -131,7 +132,7 @@ export default function TandaTerimaDetailPage() {
             clientWhatsapp={client?.whatsapp} shareUrl={shareUrl} shareEnabled={receipt.share_enabled} />
 
           <Card>
-            <CardHeader title="Status & Tindakan" subtitle="Diterima → Proses → Siap Diambil/Diantar → Sudah Diambil. Waktu tiap perubahan tercatat di riwayat dokumen." />
+            <CardHeader title="Status & Tindakan" subtitle={work ? `Sync kartu pekerjaan: ${statusLabel}. Ubah di sini, kartu ikut; ubah tahap kartu, tanda terima ikut.` : "Barang di Workshop → Siap Diambil → Diambil Pelanggan. Waktu tiap perubahan tercatat."} />
             <CardBody className="space-y-3">
               <ReceiptStatusFlow status={receipt.status} busy={busy}
                 onChange={(s) => void act(() => setReceiptStatus(receipt.id, s))} />
@@ -154,6 +155,7 @@ export default function TandaTerimaDetailPage() {
                   }}><Trash2 className="h-4 w-4" /> Hapus</Btn>
                 )}
               </div>
+              {notice && <p role="status" className="rounded-xl bg-teal-50 px-3 py-2 text-sm font-bold text-teal-900 dark:bg-teal-950/50 dark:text-teal-100">{notice}</p>}
               <ErrorBox text={error} />
               <Link href="/tanda-terima" className="inline-flex items-center rounded-xl px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">Kembali ke daftar tanda terima</Link>
             </CardBody>

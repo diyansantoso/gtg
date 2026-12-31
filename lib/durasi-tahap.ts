@@ -496,3 +496,9 @@ export function linkedScheduleForWork(
     && (s.kind || "keluar") === kind
     && s.id !== excludeScheduleId) || null;
 }
+
+/** Tanda terima terakhir kartu termasuk yang sudah kembali, untuk tampilan sync. */
+export function latestReceiptForWork(receipts: Receipt[], workId: string | null | undefined): Receipt | null {
+  if (!workId) return null;
+  return receipts.filter((r) => r.work_record_id === workId).sort((a, b) => b.no - a.no)[0] || null;
+}

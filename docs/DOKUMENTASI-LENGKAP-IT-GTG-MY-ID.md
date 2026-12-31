@@ -3668,3 +3668,46 @@ terkonfirmasi.
   notice menyebut keterangan menunggu SQL 16.
 - Backup: `~/workspace/backups/it-gtg-edit-per-tahap-20261231-1633/`
   dengan README-RESTORE.txt.
+
+### 27.39 Sinkronisasi tanda terima dua arah (31 Desember 2026)
+
+- Diyan melaporkan 16:45 WITA tanda terima tidak bisa sync.
+  Penyebab: sync kartu ke tanda terima hanya dipanggil dari
+  `setWorkFlow`, sedangkan Hasil Pemeriksaan, edit form, edit
+  riwayat, dan beberapa tombol Jadwal/Pekerjaan menyimpan lewat
+  `saveWork` langsung. Label juga masih status generik database
+  (`proses`, `siap_diambil`) dan tanda terima yang sudah kembali
+  disembunyikan dari panel Jadwal sehingga tampak belum dibuat.
+- Perbaikan satu pintu: `saveWork` selalu menyinkronkan tanda
+  terima terhubung sesudah kartu tersimpan, memeriksa baris hasil
+  update database, memperbarui state dan cache lokal, lalu reload.
+  Gagal sync dilaporkan dekat tombol, tidak diam.
+- Label persis sama di Jadwal, Pekerjaan, daftar, detail, dan
+  dokumen tanda terima: Barang di Workshop, Siap Diantar, Sedang
+  Diantar, Sudah Dikembalikan, Siap Diambil, Diambil Pelanggan.
+  Nomor dan satu tombol ringkas Jadwal sama dengan detail.
+- Arah sebaliknya mengikuti jalur nyata: datang ditinggal menjadi
+  Siap Diambil/Diambil Pelanggan; dibawa ke workshop menjadi
+  Siap Diantar/Selesai. Edit tanda terima tidak bisa mengembalikan
+  status lama karena status diturunkan dari kartu terhubung.
+- Satu tanda terima aktif per kartu tetap dijaga; yang sudah
+  kembali tetap tampil sebagai riwayat, bukan dibuat dobel.
+- Backup: `~/workspace/backups/it-gtg-sync-tanda-terima-20261231-1645/`
+  dengan README-RESTORE.txt. Tanpa SQL baru.
+
+### 27.40 Mulai Dikerjakan dan status akhir jalur workshop (31 Desember 2026)
+
+- Screenshot Diyan Jadwal INV/00092 16:48 WITA: stepper jalur
+  workshop sampai Lunas, tetapi status tertulis Selesai di
+  Lokasi dan Waktu Proses Inti Mulai Dikerjakan "belum",
+  padahal tahap dikerjakan tercentang dari riwayat edit.
+- Mulai Dikerjakan kini diambil dari tahap Dikerjakan di
+  Lokasi/Dikerjakan di Workshop pertama yang tercatat; bila
+  riwayat lama hanya mencatat Pengambilan/Berangkat/started_at,
+  waktu nyata pertama itu dipakai, tidak dikarang.
+- Status akhir konsisten jalur nyata: ada pengambilan/siap
+  diantar/antar kembali berarti Selesai · Sudah Dikembalikan;
+  siap/diambil pelanggan berarti Selesai · Diambil Pelanggan;
+  Selesai di Lokasi hanya tanpa jalur workshop.
+- Contoh proses tertulis sesuai sistem sekarang:
+  `CONTOH-PROSES-SISTEM-SEKARANG-IT-GTG.md`.

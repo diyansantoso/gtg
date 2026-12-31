@@ -1,4 +1,4 @@
-import { RECEIPT_STATUS_FLOW, type Receipt, type ReceiptEstimateEvent, type ReceiptStatus, type ReceiptStatusEvent } from "./types";
+import { RECEIPT_STATUS_FLOW, effectiveFlow, type Receipt, type ReceiptEstimateEvent, type ReceiptStatus, type ReceiptStatusEvent, type Schedule, type WorkRecord, type WorkStageEvent } from "./types";
 import { formatDateId } from "./utils";
 import { receiptEstimateWaText, receiptWaText, waHref } from "./whatsapp-template";
 import { telegramWaSentence } from "./telegram-link";
@@ -160,4 +160,40 @@ export function receiptWaMessage(args: {
 /** Tautan wa.me berisi pesan tahap sekarang + tautan tanda terima yang sama. */
 export function receiptWaHref(args: Parameters<typeof receiptWaMessage>[0]): string {
   return waHref(args.clientWhatsapp, receiptWaMessage(args));
+}
+
+/** Status DB tanda terima yang diturunkan dari tahap kartu (satu kebenaran). */
+export function receiptStatusForWorkFlow(flow: string | null | undefined): ReceiptStatus | null {
+  if (["barang_workshop", "dikerjakan_workshop", "menunggu_sparepart", "pelanggan_datang"].includes(flow || "")) return "proses";
+  if (flow === "siap_diantar" || flow === "siap_diambil") return "siap_diambil";
+  if (flow === "selesai" || flow === "invoice_dibuat" || flow === "diambil_pelanggan") return "sudah_diambil";
+  return null;
+}
+/** Label persis kejadian, sama di Jadwal, Pekerjaan, dan detail tanda terima. */
+export function receiptSyncLabel(args: {
+  receipt: Pick<Receipt, "status">;
+  work?: Pick<WorkRecord, "status" | "flow_status"> | null;
+  schedules?: Schedule[]; events?: WorkStageEvent[];
+}): string {
+  const { receipt, work, schedules = [], events = [] } = args;
+  if (!work) return receipt.status === "diterima" ? "Barang di Workshop" : receipt.status === "proses" ? "Barang di Workshop"
+    : receipt.status === "siap_diambil" ? "Siap Diambil" : "Sudah Dikembalikan";
+  const flow = effectiveFlow(work);
+  const datang = schedules.some((x) => x.kind === "datang_workshop")
+    || events.some((e) => ["pelanggan_datang", "siap_diambil", "diambil_pelanggan"].includes(e.stage))
+    || ["pelanggan_datang", "siap_diambil", "diambil_pelanggan"].includes(flow);
+  if (["barang_workshop", "dikerjakan_workshop", "menunggu_sparepart", "pelanggan_datang"].includes(flow)) return "Barang di Workshop";
+  if (flow === "siap_diambil") return "Siap Diambil";
+  if (flow === "diambil_pelanggan") return "Diambil Pelanggan";
+  if (flow === "siap_diantar") {
+    const antarJalan = events.some((e) => e.stage === "antar_kembali")
+      && schedules.some((x) => x.kind === "antar_kembali" && x.status === "terjadwal");
+    return antarJalan ? "Sedang Diantar" : "Siap Diantar";
+  }
+  if (flow === "berangkat" || flow === "terjadwal") {
+    return events.some((e) => e.stage === "siap_diantar" || e.stage === "antar_kembali") ? "Sedang Diantar" : "Barang di Workshop";
+  }
+  if (flow === "selesai" || flow === "invoice_dibuat") return datang ? "Diambil Pelanggan" : "Sudah Dikembalikan";
+  return receipt.status === "siap_diambil" ? (datang ? "Siap Diambil" : "Siap Diantar")
+    : receipt.status === "sudah_diambil" ? (datang ? "Diambil Pelanggan" : "Sudah Dikembalikan") : "Barang di Workshop";
 }

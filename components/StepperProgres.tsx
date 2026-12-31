@@ -146,24 +146,31 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
   }
 
   const corePoint = (stages: WorkStageKey[]) => timeline.points.find((pt) => stages.includes(pt.stage));
+  // Mulai Dikerjakan tidak boleh "belum" bila tahap dikerjakan
+  // sudah tercentang dari riwayat edit: pakai tahap dikerjakan
+  // pertama yang tercatat, lalu pengambilan/berangkat/started_at
+  // sebagai awal proses nyata yang memang tercatat.
+  const mulaiPoint = corePoint(["dikerjakan_lokasi", "dikerjakan_workshop"])
+    || corePoint(["barang_workshop", "pelanggan_datang", "berangkat"])
+    || (work.started_at ? { stage: "dikerjakan_lokasi" as WorkStageKey, label: "Mulai Dikerjakan", at: work.started_at, durationMs: null, derived: true, backfilled: Boolean(work.backfilled_at), createdBy: null, note: null } : undefined);
   const siapPoint = corePoint(["siap_diantar", "siap_diambil"]);
   const antarPoint = timeline.points.find((pt) => pt.stage === "antar_kembali"
     || (pt.stage === "berangkat" && siapPoint && pt.at > siapPoint.at));
   const coreRows: Array<{ label: string; point?: TimelinePoint }> = datangPath ? [
-    { label: "Mulai Dikerjakan", point: corePoint(["dikerjakan_workshop"]) },
+    { label: "Mulai Dikerjakan", point: mulaiPoint },
     { label: "Selesai Dikerjakan", point: corePoint(["siap_diambil"]) || corePoint(["selesai"]) },
     ...(workshopMode === "ditunggu" ? [] : [
       { label: "Siap Diambil", point: corePoint(["siap_diambil"]) },
       { label: "Diambil Pelanggan", point: corePoint(["diambil_pelanggan"]) },
     ]),
   ] : workshopPath ? [
-    { label: "Mulai Dikerjakan", point: corePoint(["dikerjakan_lokasi", "dikerjakan_workshop"]) },
+    { label: "Mulai Dikerjakan", point: mulaiPoint },
     { label: "Selesai Dikerjakan", point: siapPoint || corePoint(["selesai"]) },
     { label: "Siap Diantar", point: corePoint(["siap_diantar"]) },
     { label: "Berangkat Antar Kembali", point: antarPoint },
     { label: "Diterima Pelanggan", point: antarPoint ? corePoint(["selesai"]) : undefined },
   ] : [
-    { label: "Mulai Dikerjakan", point: corePoint(["dikerjakan_lokasi"]) },
+    { label: "Mulai Dikerjakan", point: mulaiPoint },
     { label: "Selesai Dikerjakan", point: corePoint(["selesai_lokasi", "selesai"]) },
   ];
   const timeText = (iso: string) => `${formatDateId(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Makassar" })}`;

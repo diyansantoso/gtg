@@ -18,6 +18,7 @@ export interface ReceiptViewData {
   estimatedDone: string | null;
   photoData?: string | null;
   status: ReceiptStatus;
+  statusLabel?: string;
   notes: string | null;
   clientName: string; clientSalutation?: string | null;
   clientCompanyName?: string | null;
@@ -70,7 +71,7 @@ export function ReceiptPreview({ data, settings }: { data: ReceiptViewData; sett
 
             <div className="mt-5 grid grid-cols-[1fr_auto] gap-6 text-sm">
               <div className="space-y-1">
-                <p><span className="inline-block w-32 font-semibold text-slate-500">Status</span>: <span className="font-semibold">{STATUS_DOC_LABEL[data.status]}</span></p>
+                <p><span className="inline-block w-32 font-semibold text-slate-500">Status</span>: <span className="font-semibold">{data.statusLabel || STATUS_DOC_LABEL[data.status]}</span></p>
               </div>
               <div className="min-w-[200px] text-sm">
                 <p className="text-slate-500">Diterima dari:</p>

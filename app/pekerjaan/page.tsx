@@ -17,7 +17,7 @@ import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTI
 import { cashAmount, formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
 import { lateDays, lateLabel } from "../../lib/terlewat";
 import { GarisWaktuTahap } from "../../components/GarisWaktuTahap";
-import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { linkedInvoiceForWork, linkedRabForWork, latestReceiptForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 import { parseWorkshopMode } from "../../lib/workshop-mode";
 import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
 import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
@@ -26,6 +26,7 @@ import { StepperProgres } from "../../components/StepperProgres";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
 import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
+import { receiptSyncLabel } from "../../lib/receipt-flow";
 import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
 
 function jobTypeFromSchedule(title: string): string {
@@ -543,17 +544,18 @@ function PekerjaanInner() {
             ))}
           </ol>
         )}
-        {["barang_workshop", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow) && (() => {
+        {["barang_workshop", "menunggu_sparepart", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil", "diambil_pelanggan", "selesai", "invoice_dibuat"].includes(flow) && (() => {
           const dibawa = (db.workStageEvents || [])
             .filter((e) => e.work_record_id === w.id && e.stage === "barang_workshop")
             .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0];
           const oleh = dibawa?.created_by
             ? db.profiles.find((x) => x.id === dibawa.created_by)?.name : null;
-          const receipt = linkedReceiptForWork(db.receipts, w.id);
+          const receipt = latestReceiptForWork(db.receipts, w.id);
+          const receiptLabel = receipt ? receiptSyncLabel({ receipt, work: w, schedules: db.schedules.filter((x) => x.work_record_id === w.id), events: (db.workStageEvents || []).filter((e) => e.work_record_id === w.id) }) : "";
           return (
             <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
               <p className="font-extrabold">
-                {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : flow === "siap_diambil" ? "Siap Diambil di Workshop GTG" : "Barang di Workshop GTG"}
+                {receipt ? `${receiptLabel} · Tanda Terima ${receiptNoLabel(receipt.no)} sync kartu` : "Barang di Workshop GTG"}
               </p>
               <p className="mt-0.5 font-semibold">
                 Lokasi barang sekarang: Workshop GTG
@@ -1209,12 +1211,12 @@ function PekerjaanInner() {
                 ) : null;
               })()}
               <div className="mt-4">
-                {row("Status sekarang", w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
+                {row("Status sekarang", w.status === "batal" ? "Batal" : (db.workStageEvents || []).some((e) => e.work_record_id === w.id && ["barang_workshop", "siap_diantar", "antar_kembali"].includes(e.stage)) && ["selesai", "invoice_dibuat"].includes(effectiveFlow(w)) ? "Selesai · Sudah Dikembalikan" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
                 {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}
                 {row("RAB", rab ? `${rabNoLabel(rab.no)} · ${rab.status}` : "Belum ada")}
                 {row("Invoice", invoice ? `${invoiceNoLabel(invoice.no)} · ${invoice.status}` : "Belum ada")}
                 {row("Pembayaran", invoice ? (payments.length ? `${payments.length}× · ${formatRp(payments.reduce((sum, x) => sum + cashAmount(x), 0))} (detail di Invoice)` : "Belum ada pembayaran") : "-")}
-                {row("Tanda Terima", receipts.length ? receipts.map((r) => `${receiptNoLabel(r.no)} · ${r.status}`).join(", ") : "Belum ada")}
+                {row("Tanda Terima", receipts.length ? receipts.map((r) => `${receiptNoLabel(r.no)} · ${receiptSyncLabel({ receipt: r, work: w, schedules, events: (db.workStageEvents || []).filter((e) => e.work_record_id === w.id) })}`).join(", ") : "Belum ada")}
                 {row("Jadwal", schedules.length ? schedules.map((x) => `${formatDateId(x.scheduled_date)} · ${x.status}`).join(", ") : "Belum ada")}
                 {origin && row("Kartu asal komplain", origin.description)}
                 {claims.length > 0 && row("Komplain garansi", claims.map((x) => x.description).join("; "))}
@@ -1229,7 +1231,7 @@ function PekerjaanInner() {
                   invoice={invoice} payments={db.payments}
                   invoiceTotal={invoice ? invoiceSummary(db, invoice).total : 0}
                   rab={rab} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)} locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null}
-                  receiptAction={(() => { const r = linkedReceiptForWork(db.receipts, w.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${w.id}` }; })()}
+                  receiptAction={(() => { const r = latestReceiptForWork(db.receipts, w.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)} · ${receiptSyncLabel({ receipt: r, work: w, schedules: db.schedules.filter((x) => x.work_record_id === w.id), events: (db.workStageEvents || []).filter((e) => e.work_record_id === w.id) })}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${w.id}` }; })()}
                   onAdvance={async (flow, label) => { const ok = await moveFlow(w, flow); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
               <GarisWaktuTahap

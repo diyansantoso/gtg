@@ -22,7 +22,7 @@ import {
   belumBerangkat, doneDateTimeError, isOverdueSchedule, lateDays, lateLabel,
   localDateTimeInputValue, parseLocalDateTimeInput,
 } from "../../lib/terlewat";
-import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { linkedInvoiceForWork, linkedRabForWork, latestReceiptForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 import { parseWorkshopMode } from "../../lib/workshop-mode";
 import { invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../../lib/utils";
 import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
@@ -32,6 +32,7 @@ import { SortMenu, useSortPreference } from "../../components/SortControls";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
 import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
+import { receiptSyncLabel } from "../../lib/receipt-flow";
 import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
@@ -278,7 +279,13 @@ function JadwalInner() {
   }
   function currentStatusLabel(s: Schedule): string {
     if (s.status === "batal") return "Dibatalkan";
-    if (s.status === "selesai") return s.kind === "datang_workshop" ? "Selesai di Workshop" : "Selesai di Lokasi";
+    if (s.status === "selesai") {
+      const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+      const stages = work ? (db.workStageEvents || []).filter((e) => e.work_record_id === work.id).map((e) => e.stage) : [];
+      if (stages.some((x) => ["barang_workshop", "siap_diantar", "antar_kembali"].includes(x))) return "Selesai · Sudah Dikembalikan";
+      if (stages.some((x) => ["siap_diambil", "diambil_pelanggan"].includes(x))) return "Selesai · Diambil Pelanggan";
+      return s.kind === "datang_workshop" ? "Selesai di Workshop" : "Selesai di Lokasi";
+    }
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
     if (!work) return "Terjadwal Keluar";
     return WORK_FLOW_LABEL[effectiveFlow(work)] || "Terjadwal Keluar";
@@ -340,7 +347,8 @@ function JadwalInner() {
       }
     }
     setBusyId("");
-    notice(s.id, true, doneText);
+    const linkedReceipt = workId ? latestReceiptForWork(db.receipts, workId) : null;
+    notice(s.id, true, linkedReceipt ? `${doneText} Tanda Terima ${receiptNoLabel(linkedReceipt.no)} sync: ${receiptSyncLabel({ receipt: { status: flow === "siap_diantar" || flow === "siap_diambil" ? "siap_diambil" : flow === "selesai" || flow === "diambil_pelanggan" ? "sudah_diambil" : "proses" }, work: { status: flow === "selesai" ? "selesai" : "proses", flow_status: flow }, schedules: db.schedules.filter((x) => x.work_record_id === workId), events: (db.workStageEvents || []).filter((e) => e.work_record_id === workId) })}.` : doneText);
     return true;
   }
   /**
@@ -718,13 +726,12 @@ function JadwalInner() {
             {work && (() => {
               const rab = linkedRabForWork(db.rabs, work);
               const invoice = linkedInvoiceForWork(db.invoices, work.id);
-              const receipt = linkedReceiptForWork(db.receipts, work.id);
+              const receipt = latestReceiptForWork(db.receipts, work.id);
               // Satu aksi satu tempat: Lihat Pekerjaan = judul kartu,
               // Lihat Invoice = tombol utama bawah. Panel ini hanya
               // dokumen lain yang belum punya tombol sendiri.
               const items: LinkedNavItem[] = [
                 ...(rab ? [{ kind: "rab" as const, label: `Lihat RAB ${rabNoLabel(rab.no)}`, href: `/rab/detail/${rab.id}`, title: `RAB terhubung kartu ini (${rab.status})` }] : []),
-                ...(receipt ? [{ kind: "tanda-terima" as const, label: `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}`, href: `/tanda-terima/detail/${receipt.id}`, title: "Tanda terima terhubung kartu ini" }] : []),
               ];
               return items.length ? (
                 <div className="mt-3">
@@ -758,17 +765,18 @@ function JadwalInner() {
                   onAdvance={async (flow, label) => { const ok = await moveStage(s, flow, `Berhasil: status ${label}, waktu tercatat di history.`); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
             )}
-            {["barang_workshop", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow || "") && work && (() => {
+            {work && (["barang_workshop", "menunggu_sparepart", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow || "") || latestReceiptForWork(db.receipts, work.id)) && (() => {
               const dibawa = (db.workStageEvents || [])
                 .filter((e) => e.work_record_id === work.id && e.stage === "barang_workshop")
                 .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0];
               const oleh = dibawa?.created_by
                 ? db.profiles.find((x) => x.id === dibawa.created_by)?.name : null;
-              const receipt = linkedReceiptForWork(db.receipts, work.id);
+              const receipt = latestReceiptForWork(db.receipts, work.id);
+              const receiptLabel = receipt ? receiptSyncLabel({ receipt, work, schedules: db.schedules.filter((x) => x.work_record_id === work.id), events: (db.workStageEvents || []).filter((e) => e.work_record_id === work.id) }) : "";
               return (
                 <div className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-3 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                   <p className="font-extrabold">
-                    {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : flow === "siap_diambil" ? "Siap Diambil di Workshop GTG" : "Barang di Workshop GTG"}
+                    {receiptLabel || "Barang di Workshop"}
                   </p>
                   <p className="mt-0.5 font-semibold">
                     Lokasi barang sekarang: Workshop GTG
@@ -779,7 +787,7 @@ function JadwalInner() {
                   </p>
                   {parseWorkshopMode(s.description) !== "ditunggu" && (
                     <p className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="font-extrabold">Tanda Terima {receipt ? `${receiptNoLabel(receipt.no)} · ${receipt.status}` : "belum dibuat"}</span>
+                      <span className="font-extrabold">Tanda Terima {receipt ? `${receiptNoLabel(receipt.no)} · ${receiptLabel} · sync kartu` : "belum dibuat"}</span>
                       <Link href={receipt ? `/tanda-terima/detail/${receipt.id}` : `/tanda-terima/baru?work=${work.id}`}
                         title={receipt ? "Lihat tanda terima terhubung kartu ini" : "Buat tanda terima barang titipan terhubung kartu ini"}
                         className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">

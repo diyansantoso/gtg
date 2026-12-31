@@ -9,7 +9,7 @@ import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutati
 import { addDaysISO, deriveStatus, invoiceTotal, isRefund, paidTotal, rabNoLabel, randomPin, randomToken, receiptNoLabel, sortDocumentItems, todayISO, uid } from "./utils";
 import { refundedTotal, unallocatedRemaining } from "./cash";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
-import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
+import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory, receiptStatusForWorkFlow, receiptSyncLabel } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
 import { clientDisplayName, isNoClientSalutation, normalizeClientSalutation, NO_CLIENT_SALUTATION } from "./client";
 import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
@@ -1607,6 +1607,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
     }
+    if (res.ok && row.flow_status) {
+      const sync = await syncReceiptsForWork(row.id, row.flow_status);
+      if (!sync.ok) return { ok: false, id: row.id, error: sync.error };
+    }
     return { ...res, id: row.id };
   };
 
@@ -2139,27 +2143,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
-  /** Tanda terima terhubung mengikuti status kartu (satu kebenaran). */
-  async function syncReceiptsForWork(workId: string, flow: WorkFlowStatus) {
-    const target = flow === "siap_diantar" || flow === "siap_diambil" ? "siap_diambil"
-      : flow === "selesai" || flow === "invoice_dibuat" || flow === "diambil_pelanggan" ? "sudah_diambil"
-      : flow === "barang_workshop" || flow === "menunggu_sparepart" || flow === "dikerjakan_workshop" ? "proses" : null;
-    if (!target) return;
-    const linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId && r.status !== target);
-    if (linked.length === 0) return;
-    if (isDemo) {
-      persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) =>
-        r.work_record_id === workId ? { ...r, status: target, status_history: appendStatusHistory(r, target) } : r) });
-      return;
-    }
-    const sb = getSupabase(); if (!sb) return;
-    for (const r of linked) {
-      let { error } = await sb.from("receipts").update({ status: target, status_history: appendStatusHistory(r, target) }).eq("id", r.id);
+  /** Tanda terima terhubung mengikuti status kartu (satu kebenaran).
+   * Dipanggil dari saveWork, jadi semua tombol Jadwal/Pekerjaan/
+   * Hasil Pemeriksaan/edit tahap ikut sync, bukan hanya setWorkFlow. */
+  async function syncReceiptsForWork(workId: string, flow: WorkFlowStatus): Promise<Result> {
+    const target = receiptStatusForWorkFlow(flow);
+    if (!target) return { ok: true };
+    const linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId);
+    if (linked.length === 0) return { ok: true };
+    const applyLocal = () => {
+      const next = { ...dbRef.current, receipts: dbRef.current.receipts.map((r) =>
+        r.work_record_id === workId ? { ...r, status: target, status_history: appendStatusHistory(r, target) } : r) };
+      if (isDemo) persistDemo(next); else { dbRef.current = next; setDb(next); saveDataCache(userIdRef.current || user?.id || "", next); }
+    };
+    if (isDemo) { applyLocal(); return { ok: true }; }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Kartu tersimpan, tetapi tanda terima belum sync: database belum terhubung. Muat ulang lalu ubah tahap sekali lagi." };
+    for (const r of linked.filter((x) => x.status !== target)) {
+      let { data, error }: { data: Array<{ id: string; status: string }> | null; error: { message: string } | null } = await sb.from("receipts")
+        .update({ status: target, status_history: appendStatusHistory(r, target) }).eq("id", r.id).select("id,status");
       if (error && /status_history/.test(error.message)) {
-        ({ error } = await sb.from("receipts").update({ status: target }).eq("id", r.id));
+        ({ data, error } = await sb.from("receipts").update({ status: target }).eq("id", r.id).select("id,status"));
+      }
+      if (error) return { ok: false, error: `Kartu tersimpan, tetapi Tanda Terima ${receiptNoLabel(r.no)} belum sync: ${error.message}. Muat ulang lalu coba lagi.` };
+      if (!data?.length || data[0].status !== target) {
+        return { ok: false, error: `Kartu tersimpan, tetapi Tanda Terima ${receiptNoLabel(r.no)} belum sync di database. Muat ulang lalu coba lagi; jangan buat tanda terima baru.` };
       }
     }
+    applyLocal();
     await reload();
+    return { ok: true };
   }
 
   const setWorkFlow: Store["setWorkFlow"] = async (id, flow) => {
@@ -2173,7 +2186,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const res = await saveWork({ ...existing, flow_status: flow, status: boardStatusFromFlow(flow) });
     if (res.ok) {
       logAudit("pekerjaan", id, "status-alur", `Status alur ${existing.description}: ${WORK_FLOW_LABEL[effectiveFlow(existing)] || effectiveFlow(existing)} -> ${WORK_FLOW_LABEL[flow] || flow}`);
-      await syncReceiptsForWork(id, flow);
     }
     return res;
   };
@@ -3677,13 +3689,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
     }
+    const linkedWorkId = input.work_record_id !== undefined ? input.work_record_id : existing?.work_record_id ?? null;
+    const linkedWork = linkedWorkId ? dbRef.current.work.find((w) => w.id === linkedWorkId) : undefined;
+    const syncedStatus = linkedWork ? receiptStatusForWorkFlow(effectiveFlow(linkedWork)) : null;
     const header = {
       client_id: input.client_id, item_name: input.item_name.trim(),
       accessories: input.accessories, condition: input.condition,
       complaint: input.complaint, purpose: input.purpose,
       received_date: input.received_date, estimated_done: input.estimated_done,
-      photo_data: input.photo_data, status: input.status, notes: input.notes,
-      work_record_id: input.work_record_id !== undefined ? input.work_record_id : existing?.work_record_id ?? null,
+      photo_data: input.photo_data, status: syncedStatus || input.status, notes: input.notes,
+      work_record_id: linkedWorkId,
     };
     const status_history = existing
       ? appendStatusHistory(existing, header.status)
@@ -3750,20 +3765,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return res;
   };
 
-  /** Status tanda terima diubah -> kartu terhubung ikut (kecuali
-   *  kartu sedang Menunggu Sparepart dan tanda terima masih Proses). */
-  async function syncWorkForReceipt(receipt: { work_record_id?: string | null } | undefined, status: ReceiptStatus) {
+  /** Status tanda terima diubah -> kartu terhubung ikut jalur nyata:
+   * datang ditinggal = Siap/Diambil, dibawa workshop = Siap Diantar/Selesai. */
+  async function syncWorkForReceipt(receipt: { work_record_id?: string | null } | undefined, status: ReceiptStatus): Promise<Result> {
     const workId = receipt?.work_record_id;
-    if (!workId) return;
+    if (!workId) return { ok: true };
     const work = dbRef.current.work.find((w) => w.id === workId);
-    if (!work) return;
+    if (!work) return { ok: true };
     const flow = effectiveFlow(work);
-    const target: WorkFlowStatus | null = status === "siap_diambil" ? "siap_diantar"
-      : status === "sudah_diambil" ? "selesai"
-      : status === "proses" && flow !== "menunggu_sparepart" ? "barang_workshop"
-      : status === "diterima" ? "barang_workshop" : null;
-    if (!target || target === flow) return;
-    await saveWork({ ...work, flow_status: target, status: boardStatusFromFlow(target) });
+    const datang = dbRef.current.schedules.some((x) => x.work_record_id === workId && x.kind === "datang_workshop")
+      || (dbRef.current.workStageEvents || []).some((e) => e.work_record_id === workId
+        && ["pelanggan_datang", "siap_diambil", "diambil_pelanggan"].includes(e.stage))
+      || ["pelanggan_datang", "dikerjakan_workshop", "siap_diambil", "diambil_pelanggan"].includes(flow);
+    const target: WorkFlowStatus | null = status === "siap_diambil" ? (datang ? "siap_diambil" : "siap_diantar")
+      : status === "sudah_diambil" ? (datang ? "diambil_pelanggan" : "selesai")
+      : status === "proses" && flow !== "menunggu_sparepart" ? (datang ? "dikerjakan_workshop" : "barang_workshop")
+      : status === "diterima" ? (datang ? "pelanggan_datang" : "barang_workshop") : null;
+    if (!target || target === flow) return { ok: true };
+    return saveWork({ ...work, flow_status: target, status: boardStatusFromFlow(target) });
   }
 
   const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
@@ -3782,21 +3801,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const status_history = current ? appendStatusHistory(current, status) : undefined;
     if (isDemo) {
       persistDemo({ ...dbRef.current, receipts: dbRef.current.receipts.map((r) => (r.id === id ? { ...r, status, status_history } : r)) });
-      await syncWorkForReceipt(current, status);
-      return { ok: true };
+      return syncWorkForReceipt(current, status);
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
-    let { error } = await sb.from("receipts").update({ status, status_history }).eq("id", id);
+    let { data, error } = await sb.from("receipts").update({ status, status_history }).eq("id", id).select("id,status");
     // Database sebelum SQL alur tanda terima: ubah status saja.
     if (error && /status_history/.test(error.message)) {
-      ({ error } = await sb.from("receipts").update({ status }).eq("id", id));
+      ({ data, error } = await sb.from("receipts").update({ status }).eq("id", id).select("id,status"));
     }
     if (error) return { ok: false, error: receiptTableError(error.message) };
-    await reload();
+    if (!data?.length || data[0].status !== status) {
+      return { ok: false, error: "Status tanda terima belum tersimpan di database. Muat ulang lalu coba lagi." };
+    }
+    const next = { ...dbRef.current, receipts: dbRef.current.receipts.map((r) => r.id === id ? { ...r, status, status_history } : r) };
+    dbRef.current = next; setDb(next); saveDataCache(userIdRef.current || user?.id || "", next);
     notifyTelegram("receipt", current?.share_token);
-    await syncWorkForReceipt(current, status);
-    return { ok: true };
+    const sync = await syncWorkForReceipt(current, status);
+    await reload();
+    return sync;
   };
 
   const updateReceiptEstimate: Store["updateReceiptEstimate"] = async (id, input) => {
