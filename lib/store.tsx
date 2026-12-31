@@ -16,6 +16,7 @@ import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
 import { backfillNote, invoiceHistoryState, isBackfilledSchedule, isBackfilledWork } from "./lengkapi-riwayat";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork, paymentStageTimes } from "./durasi-tahap";
 import { buildWorkDeletePreview, invoiceDeleteBlockReason } from "./hapus-permanen";
+import { EDITABLE_STAGES, flowFromEditedStages } from "./edit-riwayat";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -201,6 +202,11 @@ interface Store {
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
   /** Ubah status alur workflow kartu pekerjaan (RAB/jadwal/workshop). */
   setWorkFlow: (id: string, flow: WorkFlowStatus) => Promise<Result>;
+  /** Admin: koreksi riwayat tahap kasus lewat/dicatat belakangan. */
+  editWorkStageHistory: (workId: string, input: {
+    path: import("./edit-riwayat").RiwayatPath; backfilled: boolean;
+    rows: Array<{ id?: string; stage: WorkStageKey; occurred_at: string }>;
+  }) => Promise<Result>;
   createInvoice: (input: {
     client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
@@ -2167,6 +2173,85 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return res;
   };
 
+  const editWorkStageHistory: Store["editWorkStageHistory"] = async (workId, input) => {
+    const adminOnly = guardAdmin("Edit Riwayat Tahap"); if (adminOnly) return adminOnly;
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const work = dbRef.current.work.find((x) => x.id === workId);
+    if (!work) return { ok: false, error: "Pekerjaan tidak ditemukan." };
+    const rows = [...input.rows].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    if (!rows.length) return { ok: false, error: "Riwayat tahap tidak boleh kosong. Tambahkan minimal satu tahap." };
+    if (rows.some((r) => !EDITABLE_STAGES.includes(r.stage) || isNaN(new Date(r.occurred_at).getTime()))) {
+      return { ok: false, error: "Ada tahap atau tanggal jam yang tidak valid. Periksa lagi, lalu simpan." };
+    }
+    if (new Set(rows.map((r) => r.stage)).size !== rows.length) {
+      return { ok: false, error: "Ada tahap yang dobel. Satu tahap cukup satu baris; hapus baris dobelnya." };
+    }
+    const incompatible: Record<string, WorkStageKey[]> = {
+      selesai_lokasi: ["barang_workshop", "dikerjakan_workshop", "siap_diantar", "antar_kembali", "pelanggan_datang", "siap_diambil", "diambil_pelanggan"],
+      workshop_antar: ["selesai_lokasi", "pelanggan_datang", "siap_diambil", "diambil_pelanggan"],
+      datang_ditunggu: ["terjadwal", "berangkat", "dikerjakan_lokasi", "selesai_lokasi", "barang_workshop", "siap_diantar", "antar_kembali", "siap_diambil", "diambil_pelanggan"],
+      datang_ditinggal: ["terjadwal", "berangkat", "dikerjakan_lokasi", "selesai_lokasi", "barang_workshop", "siap_diantar", "antar_kembali"],
+      berjalan: [],
+    };
+    const bad = rows.filter((r) => incompatible[input.path].includes(r.stage));
+    if (bad.length) return { ok: false, error: `Tahap ${bad.map((r) => r.stage).join(", ")} tidak sesuai jalur yang dipilih. Hapus tahap itu atau ganti jalur.` };
+    const old = (dbRef.current.workStageEvents || []).filter((e) => e.work_record_id === workId && EDITABLE_STAGES.includes(e.stage));
+    const keepIds = new Set(rows.map((r) => r.id).filter(Boolean));
+    const removed = old.filter((e) => !keepIds.has(e.id));
+    const nowIso = new Date().toISOString();
+    const actor = userRef.current;
+    const nextRows: WorkStageEvent[] = rows.map((r) => {
+      const prev = old.find((e) => e.id === r.id);
+      return {
+        id: prev?.id || uid(), work_record_id: workId, stage: r.stage,
+        occurred_at: new Date(r.occurred_at).toISOString(), source: "edit_riwayat",
+        is_backfilled: input.backfilled, created_by: prev?.created_by || actor?.id || null,
+        created_at: prev?.created_at || nowIso,
+      };
+    });
+    const flow = flowFromEditedStages(input.path, rows.map((r) => r.stage));
+    const selesaiRow = [...rows].reverse().find((r) => r.stage === "selesai" || r.stage === "selesai_lokasi" || r.stage === "diambil_pelanggan");
+    const startRow = rows.find((r) => r.stage === "dikerjakan_lokasi" || r.stage === "dikerjakan_workshop" || r.stage === "berangkat");
+    const workPatch: WorkRecord = {
+      ...work, flow_status: flow, status: boardStatusFromFlow(flow),
+      started_at: startRow ? new Date(startRow.occurred_at).toISOString() : work.started_at ?? null,
+      completed_at: flow === "selesai" && selesaiRow ? new Date(selesaiRow.occurred_at).toISOString()
+        : flow === "selesai" ? work.completed_at ?? null : null,
+      backfilled_at: input.backfilled ? (work.backfilled_at || nowIso) : null,
+    };
+    const applyLocal = () => {
+      const next: DB = {
+        ...dbRef.current,
+        work: dbRef.current.work.map((w) => w.id === workId ? workPatch : w),
+        workStageEvents: [
+          ...(dbRef.current.workStageEvents || []).filter((e) => e.work_record_id !== workId || !EDITABLE_STAGES.includes(e.stage)),
+          ...nextRows,
+        ].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)),
+      };
+      if (isDemo) persistDemo(next); else { dbRef.current = next; setDb(next); }
+    };
+    if (!isDemo) {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Database belum terhubung. Riwayat belum diubah." };
+      const sqlHint = "Edit Riwayat Tahap belum diizinkan database. Jalankan SQL supabase/edit-riwayat-tahap.sql sekali di Supabase SQL Editor project gtg, lalu simpan lagi. Riwayat lama belum berubah.";
+      for (const e of removed) {
+        const { error } = await sb.from("work_stage_events").delete().eq("id", e.id);
+        if (error) return { ok: false, error: sqlHint };
+      }
+      for (const row of nextRows) {
+        const { error } = await sb.from("work_stage_events").upsert(row);
+        if (error) return { ok: false, error: sqlHint };
+      }
+      const { total: _t, created_at: _c, updated_at: _u, ...payload } = workPatch;
+      const { error } = await sb.from("work_records").update(payload).eq("id", workId);
+      if (error) return { ok: false, error: `Tahap tersimpan tetapi kartu gagal diperbarui: ${error.message}. Muat ulang halaman dan periksa riwayatnya.` };
+    }
+    applyLocal();
+    logAudit("pekerjaan", workId, "edit-riwayat-tahap",
+      `Edit Riwayat Tahap (admin) ${work.description}: jalur ${input.path}, ${nextRows.length} tahap, ${removed.length} tahap salah dihapus, dicatat belakangan ${input.backfilled ? "ya" : "tidak"}. Tahap: ${nextRows.map((r) => `${r.stage}@${r.occurred_at}`).join(", ")}`);
+    return { ok: true };
+  };
+
   const createInvoice: Store["createInvoice"] = async (input) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (input.work_record_id) { const own = guardDocument("work", input.work_record_id); if (own) return own; }
@@ -3824,7 +3909,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, stageError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, deleteWorkPermanent, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, deleteWorkPermanent, setWorkStatus, setWorkFlow, editWorkStageHistory, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
     setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, deleteSchedule, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,

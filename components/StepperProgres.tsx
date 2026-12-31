@@ -16,6 +16,8 @@ import Link from "next/link";
 import type { Invoice, Payment, RabDocument, WorkFlowStatus, WorkRecord, WorkStageEvent, WorkStageKey } from "../lib/types";
 import { buildCardTimeline, formatDurasi, type TimelinePoint } from "../lib/durasi-tahap";
 import { cx, formatDateId } from "../lib/utils";
+import { invalidWorkshopEvents, validStageEvents } from "../lib/edit-riwayat";
+import { EditRiwayatTahap } from "./EditRiwayatTahap";
 
 interface Step {
   key: string; label: string; stages: WorkStageKey[];
@@ -42,11 +44,13 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
     const t = window.setInterval(() => setNowTick(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, []);
-  const timeline = buildCardTimeline({ work, events, invoice, payments, invoiceTotal });
+  const invalidEvents = invalidWorkshopEvents(work, events);
+  const timeline = buildCardTimeline({ work, events: validStageEvents(work, events), invoice, payments, invoiceTotal });
   const pointFor = (stages: WorkStageKey[]) => timeline.points.find((p) => stages.includes(p.stage));
   const hasStage = (stages: WorkStageKey[]) => Boolean(pointFor(stages));
   const flow = work.flow_status || "";
-  const selesaiLokasi = hasStage(["selesai_lokasi"]);
+  const selesaiLokasi = hasStage(["selesai_lokasi"])
+    || (work.status === "selesai" && hasStage(["dikerjakan_lokasi"]) && !hasStage(["barang_workshop"]));
   // Jalur workshop hanya nyata bila tahapnya tercatat/aktif DAN
   // kartu tidak berakhir Selesai di Lokasi.
   const workshopPath = !selesaiLokasi && (hasStage(["barang_workshop", "siap_diantar", "antar_kembali"])
@@ -144,13 +148,23 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
   const siapPoint = corePoint(["siap_diantar", "siap_diambil"]);
   const antarPoint = timeline.points.find((pt) => pt.stage === "antar_kembali"
     || (pt.stage === "berangkat" && siapPoint && pt.at > siapPoint.at));
-  const coreRows: Array<{ label: string; point?: TimelinePoint }> = [
+  const coreRows: Array<{ label: string; point?: TimelinePoint }> = datangPath ? [
+    { label: "Mulai Dikerjakan", point: corePoint(["dikerjakan_workshop"]) },
+    { label: "Selesai Dikerjakan", point: corePoint(["siap_diambil"]) || corePoint(["selesai"]) },
+    ...(workshopMode === "ditunggu" ? [] : [
+      { label: "Siap Diambil", point: corePoint(["siap_diambil"]) },
+      { label: "Diambil Pelanggan", point: corePoint(["diambil_pelanggan"]) },
+    ]),
+  ] : workshopPath ? [
     { label: "Mulai Dikerjakan", point: corePoint(["dikerjakan_lokasi", "dikerjakan_workshop"]) },
-    { label: "Selesai Dikerjakan", point: siapPoint || corePoint(["selesai_lokasi", "selesai"]) },
+    { label: "Selesai Dikerjakan", point: siapPoint || corePoint(["selesai"]) },
     { label: "Siap Diantar", point: corePoint(["siap_diantar"]) },
     { label: "Berangkat Antar Kembali", point: antarPoint },
-    { label: "Diterima Pelanggan", point: corePoint(["diambil_pelanggan"]) || (antarPoint ? corePoint(["selesai"]) : undefined) },
-  ].filter((r) => r.point || workshopPath || datangPath);
+    { label: "Diterima Pelanggan", point: antarPoint ? corePoint(["selesai"]) : undefined },
+  ] : [
+    { label: "Mulai Dikerjakan", point: corePoint(["dikerjakan_lokasi"]) },
+    { label: "Selesai Dikerjakan", point: corePoint(["selesai_lokasi", "selesai"]) },
+  ];
   const timeText = (iso: string) => `${formatDateId(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Makassar" })}`;
 
   return (
@@ -262,6 +276,12 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
         </div>
       )}
 
+      {invalidEvents.length > 0 && (
+        <p role="status" className="mt-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm font-bold text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+          Ada {invalidEvents.length} tahap workshop/antar yang tercatat sesudah pekerjaan selesai di lokasi, jadi tidak ditampilkan sebagai jalur nyata. Admin bisa menghapusnya lewat Edit Riwayat Tahap.
+        </p>
+      )}
+      <div className="mt-2"><EditRiwayatTahap work={work} events={events} onNotice={setNotice} /></div>
       {notice && (
         <p role="status" className={cx("mt-2 rounded-xl px-3.5 py-2.5 text-sm font-bold",
           notice.ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"

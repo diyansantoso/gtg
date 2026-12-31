@@ -3568,3 +3568,32 @@ terkonfirmasi.
   dengan tanggal jam WITA dan durasi selesai/berjalan hidup
   bergerak tiap detik. Analisa Durasi memakai catatan tahap
   yang sama.
+
+### 27.35 Edit Riwayat Tahap kasus lewat (31 Desember 2026)
+
+- Screenshot Diyan 15:42 INV/00092: Selesai Tuntas benar,
+  tetapi stepper masih menampilkan Pengambilan Barang Dibawa
+  ke Workshop, Dikerjakan di Workshop, Siap Diantar, Antar
+  Kembali padahal Selesai di Lokasi; Waktu Proses Inti salah
+  memakai waktu klik 31 Desember 15.27 untuk pekerjaan lama.
+- Penyebab: tahap workshop salah tercatat sesudah pekerjaan
+  selesai dianggap jalur nyata. Kini tahap workshop/antar yang
+  tercatat sesudah Selesai di Lokasi/selesai tidak ditampilkan
+  sebagai jalur nyata, ada peringatan dekat stepper, dan
+  Waktu Proses Inti jalur lokasi hanya Mulai/Selesai
+  Dikerjakan dari riwayat terkoreksi. Waktu klik hari ini
+  tidak dikarang untuk pekerjaan lama; tahap tanpa waktu
+  tampil belum tercatat.
+- Admin: tombol **Edit Riwayat Tahap** dekat stepper di
+  Jadwal, Pekerjaan, detail Invoice. Ubah jalur (Selesai di
+  Lokasi, Workshop Antar Kembali, Datang Ditunggu/Ditinggal,
+  Masih Berjalan), tanggal jam WITA tiap tahap, hapus tahap
+  salah, tambah tahap, tandai dicatat belakangan. Konfirmasi
+  wajib, notice proses/berhasil/gagal dekat stepper, tercatat
+  Audit Log `edit-riwayat-tahap`. Invoice/pembayaran tidak
+  diubah. Teknisi tidak melihat tombol dan store menolak.
+- SQL sekali jalan `supabase/edit-riwayat-tahap.sql`: policy
+  update/delete `work_stage_events` khusus admin. Sebelum SQL
+  simpan ditolak berpesan jelas dan riwayat lama tidak berubah;
+  tampilan jalur nyata tetap benar tanpa SQL.
+- Backup: `~/workspace/backups/it-gtg-edit-riwayat-tahap-20261231-1542/`.
