@@ -11,6 +11,7 @@ import { ScheduleForm } from "../../components/ScheduleForm";
 import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
+import { parseScheduleGuest } from "../../lib/schedule-guest";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
 import { SCHEDULE_KIND_LABEL, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WORK_FLOW_LABEL, effectiveFlow, type Schedule, type SparepartOrderStatus, type WorkFlowStatus } from "../../lib/types";
 import {
@@ -328,6 +329,7 @@ function JadwalInner() {
         setReactivate(false);
         setEditing({
           title: `Antar Kembali — ${s.title}`, client_id: s.client_id, location: s.location,
+          description: s.description,
           scheduled_date: today, duration_minutes: 60, status: "terjadwal",
           kind: "antar_kembali", work_record_id: s.work_record_id,
         });
@@ -355,10 +357,12 @@ function JadwalInner() {
 
   function waLink(s: Schedule): string | null {
     const client = clientOf(s.client_id);
-    const number = waNumber(client?.whatsapp);
+    const guest = parseScheduleGuest(s.description).guest;
+    const whatsapp = client?.whatsapp || guest?.whatsapp;
+    const number = waNumber(whatsapp);
     if (!number) return null;
-    return buildWaHref(client?.whatsapp, scheduleWaText({
-      clientName: client?.name,
+    return buildWaHref(whatsapp, scheduleWaText({
+      clientName: client?.name || guest?.name,
       clientCompanyName: clientCompanyName(client),
       clientSalutation: client?.salutation,
       title: s.title,
@@ -366,12 +370,18 @@ function JadwalInner() {
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,
       location: s.location,
-      description: s.description,
+      description: parseScheduleGuest(s.description).notes || null,
     }));
   }
 
   function ScheduleCard({ s }: { s: Schedule }) {
     const client = clientOf(s.client_id);
+    const guestInfo = parseScheduleGuest(s.description);
+    const displayClientName = client
+      ? clientDisplayName(client, "Tanpa pelanggan")
+      : guestInfo.guest
+        ? `${guestInfo.guest.name} (Pelanggan Umum)`
+        : "Tanpa pelanggan";
     const isOverdue = s.status === "terjadwal" && s.scheduled_date < today;
     const wa = waLink(s);
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
@@ -455,10 +465,10 @@ function JadwalInner() {
             </div>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
               <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 shrink-0" aria-hidden />{formatDateLongId(s.scheduled_date)}</span>
-              <span className="inline-flex min-w-0 items-center gap-1.5"><User className="h-4 w-4 shrink-0" aria-hidden /><span className="break-words">{clientDisplayName(client, "Tanpa pelanggan")}</span></span>
+              <span className="inline-flex min-w-0 items-center gap-1.5"><User className="h-4 w-4 shrink-0" aria-hidden /><span className="break-words">{displayClientName}</span></span>
               {s.location && <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin className="h-4 w-4 shrink-0" aria-hidden /><span className="break-words">{s.location}</span></span>}
             </p>
-            {s.description && <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}
+            {guestInfo.notes && <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{guestInfo.notes}</p>}
 
             {/* Status sekarang + progres: satu panel, label tidak terpotong */}
             <div className="mt-4 rounded-2xl bg-navy-50 px-3.5 py-3 dark:bg-navy-800/50 sm:px-4">

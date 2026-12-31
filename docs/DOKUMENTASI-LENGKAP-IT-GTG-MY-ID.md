@@ -2471,3 +2471,40 @@ terkonfirmasi.
 - Backup sebelum perubahan:
   `~/workspace/backups/it-gtg-keterangan-instal-ulang-20261231-1157/`
   (komponen + dokumen + demo, ada README-RESTORE.txt).
+
+### 27.19 Lokasi Jadwal: Alamat Kosong, Pelanggan Umum, Workshop (31 Desember 2026)
+
+- Form Jadwal: lokasi tetap otomatis mengikuti alamat pelanggan
+  terpilih sampai diubah sendiri, dan lokasi jadwal adalah salinan
+  saat itu (mengubahnya tidak mengubah alamat utama pelanggan).
+- Bila pelanggan terpilih tetapi alamatnya kosong, tampil
+  petunjuk jelas "Alamat pelanggan belum diisi. Ketik lokasi
+  pekerjaan ini." dengan placeholder menyesuaikan.
+- Bila lokasi ketikan berbeda dari alamat pelanggan tersimpan
+  (termasuk masih kosong), tampil centang "Simpan juga sebagai
+  alamat pelanggan". Alamat pelanggan hanya diperbarui bila
+  centang dipilih; bila penyimpanan alamat gagal, jadwal tetap
+  tersimpan dan notice berhasil/gagal tampil di dekat tombol
+  simpan, form tidak ditutup diam-diam.
+- Mode **Pelanggan Umum** di form Jadwal untuk pelanggan belum
+  dikenal/sekali lewat: nama panggilan wajib, nomor WA opsional,
+  tanpa dibuatkan data pelanggan. Data disimpan eksplisit
+  berlabel di awal kolom catatan jadwal yang sudah ada
+  (`Pelanggan umum: ...` dan `WA pelanggan umum: ...`, helper
+  `lib/schedule-guest.ts`), jadi **tidak ada SQL baru** dan
+  langsung bisa dipakai. Kartu Jadwal menampilkan
+  "Nama (Pelanggan Umum)", catatan tampil bersih tanpa label,
+  tombol WA memakai nomor pelanggan umum, dan jadwal Antar
+  Kembali membawa data pelanggan umum yang sama.
+- Pilihan cepat **Workshop GTG** satu klik mengisi lokasi
+  "Workshop GTG".
+- Lokasi wajib untuk jadwal kunjungan keluar (Keluar, Antar
+  Kembali, Survey, Kunjungan Lagi): bila kosong, simpan ditolak
+  dengan peringatan jelas dan fokus ke kolom lokasi. Pekerjaan
+  workshop memakai lokasi Workshop GTG sehingga tidak
+  dipersulit.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-lokasi-jadwal-20261231-1206/`
+  (ScheduleForm, halaman Jadwal, dokumen ini, ada
+  README-RESTORE.txt; restore dengan menyalin kembali struktur
+  sama dan menghapus `lib/schedule-guest.ts`).

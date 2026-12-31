@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Building2, MapPin } from "lucide-react";
 import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
 import { SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
 import { addDaysISO, formatDurationMinutes, todayISO } from "../lib/utils";
+import {
+  buildScheduleDescription, parseScheduleGuest, scheduleLocationRequired, WORKSHOP_LOCATION,
+} from "../lib/schedule-guest";
 
 const DURATIONS = [
   { value: "", label: "Belum ditentukan" },
@@ -31,26 +34,37 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
   onClose: () => void;
   onSaved?: (id: string) => void;
 }) {
-  const { db, saveSchedule } = useStore();
+  const { db, saveSchedule, saveClient } = useStore();
+  // Pelanggan umum tersimpan berlabel di awal catatan (lihat
+  // lib/schedule-guest.ts); di form, catatan bebas dipisah dari label.
+  const initialGuest = parseScheduleGuest(initial.description);
   const [form, setForm] = useState<Partial<Schedule>>({
     scheduled_date: addDaysISO(todayISO(), 1),
     duration_minutes: 60,
     status: "terjadwal",
     ...initial,
+    description: initialGuest.notes,
   });
+  const [guestMode, setGuestMode] = useState(Boolean(initialGuest.guest) && !initial.client_id);
+  const [guestName, setGuestName] = useState(initialGuest.guest?.name || "");
+  const [guestWhatsapp, setGuestWhatsapp] = useState(initialGuest.guest?.whatsapp || "");
   const [locationTouched, setLocationTouched] = useState(Boolean(initial.location));
+  const [saveAddressToClient, setSaveAddressToClient] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showConflict, setShowConflict] = useState(false);
   const timeRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLInputElement>(null);
 
   // Lokasi mengikuti alamat pelanggan sampai pengguna mengubahnya sendiri.
   useEffect(() => {
-    if (locationTouched) return;
+    if (locationTouched || guestMode) return;
     const client = db.clients.find((c) => c.id === form.client_id);
     setForm((prev) => ({ ...prev, location: client?.address || "" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.client_id, db.clients, locationTouched]);
+  }, [form.client_id, db.clients, locationTouched, guestMode]);
 
   const conflicts = useMemo(() => {
     const start = minutesOf(form.start_time);
@@ -66,28 +80,69 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
   }, [db.schedules, form.id, form.scheduled_date, form.start_time, form.duration_minutes]);
 
   const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "Tanpa pelanggan");
+  const selectedClient = !guestMode ? db.clients.find((c) => c.id === form.client_id) : undefined;
+  const clientAddress = (selectedClient?.address || "").trim();
+  const locationText = (form.location || "").trim();
+  const isWorkshop = locationText.toLowerCase() === WORKSHOP_LOCATION.toLowerCase();
+  // Centang simpan alamat hanya bila lokasi ketikan berbeda dari
+  // alamat pelanggan tersimpan (termasuk alamat masih kosong).
+  const showSaveAddress = Boolean(selectedClient) && locationText !== "" && !isWorkshop
+    && locationText !== clientAddress;
 
   async function save(force = false) {
     const title = (form.title || "").trim();
     if (!title) { setError("Judul/jenis pekerjaan wajib diisi."); return; }
     if (!form.scheduled_date) { setError("Tanggal jadwal wajib diisi."); return; }
+    if (guestMode && !guestName.trim()) {
+      setError("Nama panggilan pelanggan umum wajib diisi, supaya kartu jadwal jelas untuk siapa.");
+      return;
+    }
+    // Lokasi wajib untuk kunjungan keluar; workshop memakai lokasi
+    // "Workshop GTG" sehingga tidak dipersulit.
+    if (scheduleLocationRequired(form.kind ?? initial.kind ?? "keluar") && !locationText) {
+      setError("Lokasi wajib diisi untuk jadwal kunjungan keluar. Ketik alamat/lokasi pekerjaan, atau klik Workshop GTG bila dikerjakan di workshop.");
+      locationRef.current?.focus();
+      return;
+    }
     if (!force && conflicts.length > 0) { setShowConflict(true); setError(""); return; }
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setNotice("");
     const res = await saveSchedule({
-      id: form.id,
-      client_id: form.client_id || null,
+      id: savedId || form.id,
+      client_id: guestMode ? null : form.client_id || null,
       title,
-      description: form.description?.trim() || null,
+      description: buildScheduleDescription(
+        guestMode ? { name: guestName, whatsapp: guestWhatsapp } : null,
+        form.description,
+      ),
       scheduled_date: form.scheduled_date,
       start_time: form.start_time || null,
       duration_minutes: form.duration_minutes ?? null,
-      location: form.location?.trim() || null,
+      location: locationText || null,
       status: reactivateOnSave ? "terjadwal" : form.status || initial.status || "terjadwal",
       work_record_id: form.work_record_id ?? initial.work_record_id ?? null,
       kind: form.kind ?? initial.kind ?? "keluar",
     });
+    if (!res.ok || !res.id) {
+      setBusy(false);
+      setError(res.error || "Gagal menyimpan jadwal.");
+      return;
+    }
+    setSavedId(res.id);
+    // Alamat pelanggan hanya diperbarui bila centang dipilih; lokasi
+    // jadwal sendiri adalah salinan saat itu.
+    if (showSaveAddress && saveAddressToClient && selectedClient) {
+      const clientRes = await saveClient({ ...selectedClient, address: locationText });
+      setBusy(false);
+      if (!clientRes.ok) {
+        setNotice(`Jadwal berhasil tersimpan, tetapi alamat pelanggan gagal diperbarui: ${clientRes.error || "penyebab tidak diketahui"}. Alamat lama pelanggan tidak berubah.`);
+        onSaved?.(res.id);
+        return;
+      }
+      setNotice("Jadwal tersimpan dan alamat pelanggan ikut diperbarui.");
+      onSaved?.(res.id);
+      return;
+    }
     setBusy(false);
-    if (!res.ok || !res.id) { setError(res.error || "Gagal menyimpan jadwal."); return; }
     onSaved?.(res.id);
     onClose();
   }
@@ -106,8 +161,37 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
           </datalist>
         </Field>
 
-        <ClientPicker value={form.client_id || ""}
-          onChange={(id) => setForm((prev) => ({ ...prev, client_id: id || null }))} />
+        <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Jenis pelanggan jadwal">
+          <Btn type="button" variant={!guestMode ? "navy" : "outline"}
+            onClick={() => setGuestMode(false)} className="px-3 py-2.5">
+            Pelanggan Terdaftar
+          </Btn>
+          <Btn type="button" variant={guestMode ? "navy" : "outline"}
+            onClick={() => setGuestMode(true)} className="px-3 py-2.5">
+            Pelanggan Umum
+          </Btn>
+        </div>
+
+        {guestMode ? (
+          <div className="space-y-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60 sm:p-4">
+            <p className="text-sm font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
+              Untuk pelanggan yang belum dikenal atau sekali lewat. Tidak perlu dibuatkan data pelanggan dulu; nama ini tampil di kartu jadwal.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Nama panggilan *">
+                <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
+                  className={inputCls} placeholder="cth. Pak Made" autoComplete="name" />
+              </Field>
+              <Field label="Nomor WA" optional>
+                <input value={guestWhatsapp} onChange={(e) => setGuestWhatsapp(e.target.value)}
+                  className={inputCls} placeholder="cth. 081234567890" inputMode="tel" autoComplete="tel" />
+              </Field>
+            </div>
+          </div>
+        ) : (
+          <ClientPicker value={form.client_id || ""}
+            onChange={(id) => { setSaveAddressToClient(false); setForm((prev) => ({ ...prev, client_id: id || null })); }} />
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Tanggal *">
@@ -147,11 +231,42 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
           </select>
         </Field>
 
-        <Field label="Lokasi" optional>
-          <input value={form.location || ""}
-            onChange={(e) => { setLocationTouched(true); setForm({ ...form, location: e.target.value }); }}
-            className={inputCls} placeholder="Alamat/lokasi pekerjaan" />
-        </Field>
+        <div>
+          <Field label="Lokasi *">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input ref={locationRef} value={form.location || ""}
+                onChange={(e) => { setLocationTouched(true); setForm({ ...form, location: e.target.value }); }}
+                className={`${inputCls} min-w-0 flex-1`}
+                placeholder={selectedClient && !clientAddress
+                  ? "Alamat pelanggan belum diisi — ketik lokasi pekerjaan ini"
+                  : "Alamat/lokasi pekerjaan"} />
+              <Btn type="button" variant={isWorkshop ? "navy" : "outline"}
+                onClick={() => { setLocationTouched(true); setSaveAddressToClient(false); setForm({ ...form, location: WORKSHOP_LOCATION }); }}
+                className="shrink-0 whitespace-nowrap px-3">
+                <Building2 className="h-4 w-4" aria-hidden /> Workshop GTG
+              </Btn>
+            </div>
+          </Field>
+          {selectedClient && !clientAddress && !isWorkshop && (
+            <p className="mt-2 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm font-semibold leading-relaxed text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              Alamat pelanggan belum diisi. Ketik lokasi pekerjaan ini.
+            </p>
+          )}
+          {selectedClient && clientAddress && locationText === clientAddress && (
+            <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Lokasi mengikuti alamat pelanggan. Boleh diubah khusus untuk jadwal ini.
+            </p>
+          )}
+          {showSaveAddress && (
+            <label className="mt-2.5 flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl bg-teal-50 px-3.5 py-2.5 text-sm font-bold text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
+              <input type="checkbox" checked={saveAddressToClient}
+                onChange={(e) => setSaveAddressToClient(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-teal-700" />
+              Simpan juga sebagai alamat pelanggan
+            </label>
+          )}
+        </div>
 
         <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
           Jadwal tidak memasukkan harga. Harga diambil dari katalog Produk &amp; Jasa lewat RAB/Invoice pada kartu pekerjaan terhubung.
@@ -190,11 +305,16 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
         )}
 
         <ErrorBox text={error} />
+        {notice && (
+          <p role="status" className="rounded-xl bg-teal-50 px-4 py-3 text-sm font-bold leading-relaxed text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
+            {notice}
+          </p>
+        )}
         <FormActions>
           <Btn type="submit" variant="navy" disabled={busy} className="flex-1">
-            {busy ? "Menyimpan…" : reactivateOnSave ? "Simpan Jadwal Baru" : "Simpan Jadwal"}
+            {busy ? "Menyimpan…" : savedId ? "Simpan Lagi" : reactivateOnSave ? "Simpan Jadwal Baru" : "Simpan Jadwal"}
           </Btn>
-          <Btn variant="outline" onClick={onClose}>Batal</Btn>
+          <Btn variant="outline" onClick={onClose}>{savedId ? "Tutup" : "Batal"}</Btn>
         </FormActions>
       </form>
     </Modal>
