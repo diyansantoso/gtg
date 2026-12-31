@@ -18,6 +18,7 @@ import { cashAmount, formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receipt
 import { lateDays, lateLabel } from "../../lib/terlewat";
 import { GarisWaktuTahap } from "../../components/GarisWaktuTahap";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { parseWorkshopMode } from "../../lib/workshop-mode";
 import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
 import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
 import { HapusPermanenModal } from "../../components/HapusPermanenModal";
@@ -353,6 +354,18 @@ function PekerjaanInner() {
           ? { label: "Lihat Jadwal Antar Kembali", hint: `Jadwal antar kembali sudah ada ${formatDateId(antar.scheduled_date)}.`, run: () => router.push(`/jadwal?tanggal=${antar.scheduled_date}`) }
           : { label: "Jadwal Antar Kembali", hint: "Atur jadwal antar kembali ke pelanggan.", run: () => void moveFlow(w, "terjadwal") };
       }
+      case "pelanggan_datang":
+        return { label: "Mulai Dikerjakan di Workshop", hint: "Pelanggan sudah datang ke Workshop GTG; device ditinggal buat Tanda Terima Terhubung dari menu.", run: () => void moveFlow(w, "dikerjakan_workshop") };
+      case "dikerjakan_workshop": {
+        const datang = linkedScheduleForWork(db.schedules, w.id, "datang_workshop");
+        return parseWorkshopMode(datang?.description) === "ditunggu"
+          ? { label: "Selesai — Pelanggan Menunggu", hint: "Pekerjaan beres, pelanggan menunggu di Workshop GTG. Tanpa Tanda Terima, tanpa Siap Diambil.", run: () => void moveFlow(w, "selesai") }
+          : { label: "Siap Diambil", hint: "Pekerjaan selesai, barang siap diambil pelanggan di Workshop GTG.", run: () => void moveFlow(w, "siap_diambil") };
+      }
+      case "siap_diambil":
+        return { label: "Diambil Pelanggan", hint: "Tekan saat barang diserahkan ke pelanggan.", run: () => void moveFlow(w, "diambil_pelanggan") };
+      case "diambil_pelanggan":
+        return { label: "Selesaikan Pekerjaan", hint: "Barang sudah diambil; tutup pekerjaan ini.", run: () => void moveFlow(w, "selesai") };
       case "kunjungan_lagi":
         return { label: "Jadwalkan Lagi", hint: "Perlu kunjungan berikutnya ke lokasi.", run: () => void moveFlow(w, "terjadwal") };
       case "ditunda":
@@ -522,7 +535,7 @@ function PekerjaanInner() {
             ))}
           </ol>
         )}
-        {(flow === "barang_workshop" || flow === "siap_diantar") && (() => {
+        {["barang_workshop", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow) && (() => {
           const dibawa = (db.workStageEvents || [])
             .filter((e) => e.work_record_id === w.id && e.stage === "barang_workshop")
             .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0];
@@ -532,14 +545,14 @@ function PekerjaanInner() {
           return (
             <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
               <p className="font-extrabold">
-                {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : "Barang di Workshop GTG"}
+                {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : flow === "siap_diambil" ? "Siap Diambil di Workshop GTG" : "Barang di Workshop GTG"}
               </p>
               <p className="mt-0.5 font-semibold">
                 Lokasi barang sekarang: Workshop GTG
                 {dibawa ? ` · dibawa ${formatDateId(dibawa.occurred_at.slice(0, 10))} ${new Date(dibawa.occurred_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}${oleh ? ` oleh ${oleh}` : ""}` : ""}
                 . Riwayat lengkapnya di Detail Kartu &amp; Dokumen.
               </p>
-              {!receipt && w.status !== "batal" && (
+              {!receipt && w.status !== "batal" && parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description) !== "ditunggu" && (
                 <Link href={`/tanda-terima/baru?work=${w.id}`}
                   title="Buat tanda terima barang titipan terhubung kartu ini"
                   className="mt-2 inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">
@@ -1198,7 +1211,7 @@ function PekerjaanInner() {
                 <StepperProgres work={w} events={db.workStageEvents || []}
                   invoice={invoice} payments={db.payments}
                   invoiceTotal={invoice ? invoiceSummary(db, invoice).total : 0}
-                  rab={rab} />
+                  rab={rab} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)} />
               </div>
               <GarisWaktuTahap
                 work={w}
@@ -1211,6 +1224,7 @@ function PekerjaanInner() {
                   : 0}
                 stageError={stageError}
                 profiles={db.profiles}
+                workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)}
               />
               <FormActions>
                 <Btn variant="navy" className="flex-1" onClick={() => { setDetailFor(null); setEditing(w); }}>Edit Pekerjaan</Btn>

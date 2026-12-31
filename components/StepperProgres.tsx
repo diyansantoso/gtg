@@ -29,7 +29,7 @@ interface Step {
   running: boolean;
 }
 
-export function StepperProgres({ work, events, invoice, payments, invoiceTotal, rab, className }: {
+export function StepperProgres({ work, events, invoice, payments, invoiceTotal, rab, className, workshopMode }: {
   work: WorkRecord;
   events: WorkStageEvent[];
   invoice?: Invoice | null;
@@ -37,6 +37,8 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
   invoiceTotal?: number;
   rab?: RabDocument | null;
   className?: string;
+  /** Datang ke Workshop: ditunggu = tanpa Siap Diambil/Diambil. */
+  workshopMode?: "ditunggu" | "ditinggal" | null;
 }) {
   const timeline = buildCardTimeline({
     work, events, invoice, payments, invoiceTotal,
@@ -52,7 +54,19 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
   const rabPath = Boolean(rab) || hasStage(["survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui"])
     || ["survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui"].includes(flow);
 
-  const defs: Array<{ key: string; label: string; stages: WorkStageKey[]; show: boolean }> = [
+  const datangPath = hasStage(["pelanggan_datang", "dikerjakan_workshop", "siap_diambil", "diambil_pelanggan"])
+    || ["pelanggan_datang", "dikerjakan_workshop", "siap_diambil", "diambil_pelanggan"].includes(flow);
+  const defsDatang: Array<{ key: string; label: string; stages: WorkStageKey[]; show: boolean }> = [
+    { key: "booking", label: "Booking", stages: ["booking"], show: true },
+    { key: "datang", label: "Pelanggan Datang", stages: ["pelanggan_datang"], show: true },
+    { key: "dikerjakan-workshop", label: workshopMode === "ditunggu" ? "Dikerjakan di Workshop Ditunggu" : "Dikerjakan di Workshop", stages: ["dikerjakan_workshop", "menunggu_sparepart"], show: true },
+    { key: "siap-diambil", label: "Siap Diambil", stages: ["siap_diambil"], show: workshopMode !== "ditunggu" },
+    { key: "diambil", label: "Diambil Pelanggan", stages: ["diambil_pelanggan"], show: workshopMode !== "ditunggu" },
+    { key: "selesai", label: "Selesai", stages: ["selesai_lokasi", "selesai"], show: true },
+    { key: "invoice", label: "Invoice", stages: ["invoice_dibuat"], show: Boolean(invoice) || hasStage(["invoice_dibuat"]) },
+    { key: "lunas", label: "Lunas", stages: ["lunas"], show: Boolean(invoice) || hasStage(["lunas"]) },
+  ];
+  const defs: Array<{ key: string; label: string; stages: WorkStageKey[]; show: boolean }> = datangPath ? defsDatang : [
     { key: "booking", label: "Booking", stages: ["booking"], show: true },
     { key: "survey", label: "Survey/RAB", stages: ["survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui"], show: rabPath },
     { key: "terjadwal", label: "Terjadwal", stages: ["terjadwal"], show: true },
@@ -76,6 +90,8 @@ export function StepperProgres({ work, events, invoice, payments, invoiceTotal, 
     dikerjakan_lokasi: "dikerjakan", barang_workshop: "workshop",
     menunggu_sparepart: "sparepart", siap_diantar: "siap",
     antar_kembali: "antar", selesai: "selesai",
+    pelanggan_datang: "datang", dikerjakan_workshop: "dikerjakan-workshop",
+    siap_diambil: "siap-diambil", diambil_pelanggan: "diambil",
     invoice_dibuat: "invoice",
   };
   const visible = defs.filter((d) => d.show);

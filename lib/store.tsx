@@ -511,6 +511,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 function scheduleTableError(message: string): string {
+  if (/schedules_kind_check|work_records_flow_status_check|check constraint|23514/i.test(message)) {
+    return "Jenis Datang ke Workshop belum dikenal database. Jalankan sekali SQL supabase/datang-ke-workshop.sql di Supabase SQL Editor, lalu coba lagi. Data lain tidak berubah.";
+  }
   if (/duplicate key|unique|_satu_aktif|23505/i.test(message)) {
     return "Jadwal aktif untuk kartu pekerjaan ini sudah ada, jadi yang baru tidak dibuat supaya tidak dobel. Buka jadwal yang sudah terhubung dari kartu pekerjaan.";
   }
@@ -2127,9 +2130,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** Tanda terima terhubung mengikuti status kartu (satu kebenaran). */
   async function syncReceiptsForWork(workId: string, flow: WorkFlowStatus) {
-    const target = flow === "siap_diantar" ? "siap_diambil"
-      : flow === "selesai" || flow === "invoice_dibuat" ? "sudah_diambil"
-      : flow === "barang_workshop" || flow === "menunggu_sparepart" ? "proses" : null;
+    const target = flow === "siap_diantar" || flow === "siap_diambil" ? "siap_diambil"
+      : flow === "selesai" || flow === "invoice_dibuat" || flow === "diambil_pelanggan" ? "sudah_diambil"
+      : flow === "barang_workshop" || flow === "menunggu_sparepart" || flow === "dikerjakan_workshop" ? "proses" : null;
     if (!target) return;
     const linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId && r.status !== target);
     if (linked.length === 0) return;

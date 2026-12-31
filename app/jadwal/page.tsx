@@ -23,6 +23,7 @@ import {
   localDateTimeInputValue, parseLocalDateTimeInput,
 } from "../../lib/terlewat";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { parseWorkshopMode } from "../../lib/workshop-mode";
 import { invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../../lib/utils";
 import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
 import { HapusPermanenModal } from "../../components/HapusPermanenModal";
@@ -444,6 +445,7 @@ function JadwalInner() {
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
     const flow = work ? effectiveFlow(work) : null;
     const antar = (s.kind || "keluar") === "antar_kembali";
+    const datang = (s.kind || "keluar") === "datang_workshop";
     if (s.status === "selesai" || flow === "selesai" || flow === "invoice_dibuat") {
       const linkedInvoice = linkedInvoiceForWork(db.invoices, s.work_record_id);
       if (linkedInvoice) {
@@ -455,6 +457,20 @@ function JadwalInner() {
       }
       if (s.work_record_id) return { label: "Buat Invoice", hint: "Pekerjaan selesai. Buat invoice dari kartu ini.", run: () => router.push(`/invoice/baru?work=${s.work_record_id}`) };
       return { label: "Buat Catatan Pekerjaan", hint: "Simpan hasil pekerjaan ini sebagai catatan.", run: () => router.push(`/pekerjaan?schedule=${s.id}`) };
+    }
+    if (datang) {
+      const ditunggu = parseWorkshopMode(s.description) === "ditunggu";
+      if (flow === "dikerjakan_workshop" && ditunggu)
+        return { label: "Selesai — Pelanggan Menunggu", hint: "Pekerjaan beres dan pelanggan menunggu di Workshop GTG. Tanpa Tanda Terima, tanpa Siap Diambil.", run: () => void moveStage(s, "selesai", `Berhasil: selesai ditunggu pelanggan, jadwal selesai. ${nextInvoiceText(s.work_record_id)}`) };
+      if (flow === "pelanggan_datang")
+        return { label: "Mulai Dikerjakan di Workshop", hint: ditunggu ? "Pelanggan menunggu di Workshop GTG sampai selesai." : "Device diterima di Workshop GTG dan ditinggal. Buat Tanda Terima Terhubung dari panel di bawah.", run: () => void moveStage(s, "dikerjakan_workshop", "Berhasil: status Dikerjakan di Workshop, waktu mulai tercatat. Berikutnya Siap Diambil.") };
+      if (flow === "dikerjakan_workshop" || flow === "menunggu_sparepart")
+        return { label: "Siap Diambil", hint: "Tekan setelah pekerjaan selesai dan barang siap diambil pelanggan di Workshop GTG.", run: () => void moveStage(s, "siap_diambil", "Berhasil: barang Siap Diambil di Workshop GTG. Kabari pelanggan, lalu tekan Diambil Pelanggan saat serah terima.") };
+      if (flow === "siap_diambil")
+        return { label: "Diambil Pelanggan", hint: "Tekan saat barang benar-benar diserahkan ke pelanggan.", run: () => void moveStage(s, "diambil_pelanggan", "Berhasil: barang Diambil Pelanggan, waktu serah terima tercatat. Berikutnya Selesaikan Pekerjaan.") };
+      if (flow === "diambil_pelanggan")
+        return { label: "Selesaikan Pekerjaan", hint: "Barang sudah diambil; tutup pekerjaan ini.", run: () => void moveStage(s, "selesai", `Berhasil: pekerjaan selesai, jadwal selesai. ${nextInvoiceText(s.work_record_id)}`) };
+      return { label: "Pelanggan Datang", hint: "Tekan saat pelanggan tiba di Workshop GTG. Tanpa Berangkat, tanpa Antar Kembali.", run: () => void moveStage(s, "pelanggan_datang", "Berhasil: Pelanggan Datang tercatat sekarang di Workshop GTG. Berikutnya Mulai Dikerjakan di Workshop.") };
     }
     if (antar) {
       if (flow === "berangkat" || flow === "dikerjakan_lokasi")
@@ -565,7 +581,7 @@ function JadwalInner() {
     // ditampilkan sejajar sama besar supaya tidak ada yang terkesan
     // pilihan utama dan pilihan sampingan (permintaan Diyan).
     const choosingResult =
-      flow === "dikerjakan_lokasi" && s.status === "terjadwal" && (s.kind || "keluar") !== "antar_kembali";
+      flow === "dikerjakan_lokasi" && s.status === "terjadwal" && (s.kind || "keluar") !== "antar_kembali" && (s.kind || "keluar") !== "datang_workshop";
     // Waktu nyata tercatat: jam saja bila hari ini, tanggal+jam bila
     // hari lain, supaya berangkat/selesai belakangan tetap jelas.
     const jam = (iso?: string | null) => {
@@ -666,7 +682,7 @@ function JadwalInner() {
               </h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
                 {isOverdue && <span className="inline-flex min-h-[26px] items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">{terlambat}</span>}
-                <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}</span>
+                <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}{s.kind === "datang_workshop" && parseWorkshopMode(s.description) ? ` · ${parseWorkshopMode(s.description) === "ditunggu" ? "Ditunggu" : "Ditinggal"}` : ""}</span>
               </span>
             </div>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
@@ -742,10 +758,10 @@ function JadwalInner() {
                   invoice={linkedInvoiceForWork(db.invoices, work.id)}
                   payments={db.payments}
                   invoiceTotal={(() => { const inv = linkedInvoiceForWork(db.invoices, work.id); return inv ? invoiceSummary(db, inv).total : 0; })()}
-                  rab={linkedRabForWork(db.rabs, work)} />
+                  rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(s.description)} />
               </div>
             )}
-            {(flow === "barang_workshop" || flow === "siap_diantar") && work && (() => {
+            {["barang_workshop", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow || "") && work && (() => {
               const dibawa = (db.workStageEvents || [])
                 .filter((e) => e.work_record_id === work.id && e.stage === "barang_workshop")
                 .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0];
@@ -755,7 +771,7 @@ function JadwalInner() {
               return (
                 <div className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-3 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                   <p className="font-extrabold">
-                    {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : "Barang di Workshop GTG"}
+                    {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : flow === "siap_diambil" ? "Siap Diambil di Workshop GTG" : "Barang di Workshop GTG"}
                   </p>
                   <p className="mt-0.5 font-semibold">
                     Lokasi barang sekarang: Workshop GTG
@@ -764,7 +780,7 @@ function JadwalInner() {
                     Dibawa ke Workshop, Siap Diantar, Antar Kembali, Selesai — waktu + durasi
                     tiap tahap ada di Lihat Pekerjaan.
                   </p>
-                  {!receipt && (
+                  {!receipt && parseWorkshopMode(s.description) !== "ditunggu" && (
                     <Link href={`/tanda-terima/baru?work=${work.id}`}
                       title="Buat tanda terima barang titipan terhubung kartu ini"
                       className="mt-2 inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">

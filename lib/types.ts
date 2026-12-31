@@ -22,6 +22,7 @@ export type WorkFlowStatus =
   | "booking" | "survey" | "rab_dibuat" | "menunggu_persetujuan_rab"
   | "rab_disetujui" | "terjadwal" | "berangkat" | "dikerjakan_lokasi"
   | "barang_workshop" | "menunggu_sparepart" | "siap_diantar" | "kunjungan_lagi" | "ditunda"
+  | "pelanggan_datang" | "dikerjakan_workshop" | "siap_diambil" | "diambil_pelanggan"
   | "selesai" | "invoice_dibuat";
 export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> = [
   { value: "booking", label: "Booking Masuk" },
@@ -35,6 +36,10 @@ export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> 
   { value: "barang_workshop", label: "Barang di Workshop" },
   { value: "menunggu_sparepart", label: "Menunggu Sparepart" },
   { value: "siap_diantar", label: "Siap Diantar" },
+  { value: "pelanggan_datang", label: "Pelanggan Datang" },
+  { value: "dikerjakan_workshop", label: "Dikerjakan di Workshop" },
+  { value: "siap_diambil", label: "Siap Diambil" },
+  { value: "diambil_pelanggan", label: "Diambil Pelanggan" },
   { value: "kunjungan_lagi", label: "Kunjungan Lagi" },
   { value: "ditunda", label: "Ditunda" },
   { value: "selesai", label: "Selesai" },
@@ -54,6 +59,7 @@ export type WorkStageKey =
   | "rab_disetujui" | "terjadwal" | "berangkat" | "dikerjakan_lokasi"
   | "selesai_lokasi" | "barang_workshop" | "menunggu_sparepart"
   | "sparepart_datang" | "siap_diantar" | "antar_kembali"
+  | "pelanggan_datang" | "dikerjakan_workshop" | "siap_diambil" | "diambil_pelanggan"
   | "kunjungan_lagi" | "ditunda" | "selesai" | "invoice_dibuat"
   | "pembayaran_pertama" | "belum_lunas" | "lunas";
 /** Satu catatan waktu tahap pekerjaan (tabel work_stage_events). */
@@ -93,12 +99,13 @@ export function effectiveFlow(w: Pick<WorkRecord, "status" | "flow_status">): Wo
   return w.status === "selesai" ? "selesai" : w.status === "proses" ? "dikerjakan_lokasi" : "booking";
 }
 /** Jenis jadwal pada kartu pekerjaan yang sama. */
-export type ScheduleKind = "keluar" | "antar_kembali" | "survey" | "kunjungan_lagi";
+export type ScheduleKind = "keluar" | "antar_kembali" | "survey" | "kunjungan_lagi" | "datang_workshop";
 export const SCHEDULE_KIND_OPTIONS: Array<{ value: ScheduleKind; label: string }> = [
   { value: "keluar", label: "Jadwal Keluar" },
   { value: "antar_kembali", label: "Antar Kembali" },
   { value: "survey", label: "Survey" },
   { value: "kunjungan_lagi", label: "Kunjungan Lagi" },
+  { value: "datang_workshop", label: "Datang ke Workshop" },
 ];
 export const SCHEDULE_KIND_LABEL: Record<string, string> = Object.fromEntries(
   SCHEDULE_KIND_OPTIONS.map((o) => [o.value, o.label]));

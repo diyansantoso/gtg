@@ -8,6 +8,7 @@ import { useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
 import { SCHEDULE_KIND_LABEL, SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
 import { linkedScheduleForWork } from "../lib/durasi-tahap";
+import { defaultWorkshopMode, parseWorkshopMode, stripWorkshopMode, withWorkshopMode, type WorkshopMode } from "../lib/workshop-mode";
 import { addDaysISO, formatDateId, formatDurationMinutes, todayISO } from "../lib/utils";
 import {
   resolveScheduleGuest, scheduleGuestDisplayName, scheduleLocationRequired, WORKSHOP_LOCATION,
@@ -47,9 +48,12 @@ export function ScheduleForm({ initial, reactivateOnSave = false, rescheduleFrom
     duration_minutes: 60,
     status: "terjadwal",
     ...initial,
-    description: initialGuest.notes,
+    description: stripWorkshopMode(initialGuest.notes),
   });
   const [guestMode, setGuestMode] = useState(Boolean(initialGuest.guest) && !initial.client_id);
+  const [workshopMode, setWorkshopMode] = useState<WorkshopMode>(
+    parseWorkshopMode(initial.description)
+    ?? defaultWorkshopMode(initial.scheduled_date, todayISO()));
   const [guestName, setGuestName] = useState(initialGuest.guest?.name || "");
   const [guestWhatsapp, setGuestWhatsapp] = useState(initialGuest.guest?.whatsapp || "");
   const [locationTouched, setLocationTouched] = useState(Boolean(initial.location));
@@ -119,7 +123,9 @@ export function ScheduleForm({ initial, reactivateOnSave = false, rescheduleFrom
       // Catatan bebas bersih; nama/WA pelanggan umum ke kolom resmi.
       // Sebelum SQL kolom itu, store menyimpan berlabel di catatan
       // dan mengembalikan warning (ditampilkan di dekat tombol).
-      description: (form.description || "").trim() || null,
+      description: (form.kind ?? initial.kind) === "datang_workshop"
+        ? withWorkshopMode(form.description, workshopMode)
+        : (form.description || "").trim() || null,
       guest_name: guestMode ? guestName.trim() : null,
       guest_whatsapp: guestMode ? guestWhatsapp.trim() || null : null,
       scheduled_date: form.scheduled_date,
@@ -234,7 +240,11 @@ export function ScheduleForm({ initial, reactivateOnSave = false, rescheduleFrom
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Jenis jadwal">
-            <select value={form.kind || "keluar"} onChange={(e) => setForm({ ...form, kind: e.target.value as ScheduleKind })} className={inputCls}>
+            <select value={form.kind || "keluar"} onChange={(e) => {
+                const kind = e.target.value as ScheduleKind;
+                setForm({ ...form, kind, ...(kind === "datang_workshop" ? { location: WORKSHOP_LOCATION } : {}) });
+                if (kind === "datang_workshop") { setLocationTouched(true); setSaveAddressToClient(false); }
+              }} className={inputCls}>
               {SCHEDULE_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
@@ -245,6 +255,33 @@ export function ScheduleForm({ initial, reactivateOnSave = false, rescheduleFrom
             </select>
           </Field>
         </div>
+
+        {form.kind === "datang_workshop" && (
+          <div className="space-y-2">
+            <p className="rounded-2xl bg-teal-50 px-4 py-3 text-sm font-semibold leading-relaxed text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
+              Pelanggan datang sendiri ke <strong>Workshop GTG</strong> (lokasi terisi otomatis),
+              tanpa Berangkat dan tanpa Antar Kembali. Pelanggannya menunggu atau device ditinggal?
+            </p>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Mode pelanggan datang ke workshop">
+              {([
+                ["ditunggu", "Ditunggu", "Pelanggan menunggu sampai selesai. Tanpa Tanda Terima, langsung Selesai lalu Invoice."],
+                ["ditinggal", "Ditinggal", "Device ditinggal. Tanda Terima terhubung, lalu Siap Diambil dan Diambil Pelanggan."],
+              ] as Array<[WorkshopMode, string, string]>).map(([value, label, hint]) => (
+                <button key={value} type="button" role="radio" aria-checked={workshopMode === value}
+                  onClick={() => setWorkshopMode(value)}
+                  className={workshopMode === value
+                    ? "min-h-[64px] rounded-2xl border-2 border-teal-600 bg-teal-50 px-3.5 py-3 text-left dark:bg-teal-950/40"
+                    : "min-h-[64px] rounded-2xl border border-slate-300 bg-white px-3.5 py-3 text-left hover:border-slate-400 dark:border-slate-600 dark:bg-slate-900"}>
+                  <span className="block text-sm font-extrabold text-navy-700 dark:text-slate-50">{label}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-slate-600 dark:text-slate-300">{hint}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Bawaan Ditunggu bila jadwalnya hari ini; bisa diganti satu ketuk.
+            </p>
+          </div>
+        )}
 
         <Field label="Perkiraan durasi">
           <select value={form.duration_minutes == null ? "" : String(form.duration_minutes)}

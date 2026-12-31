@@ -16,7 +16,8 @@ import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { LengkapiRiwayatInvoice } from "../../../../components/LengkapiRiwayatInvoice";
 import { LinkedWorkNav, linkedNavItems } from "../../../../components/LinkedWorkNav";
 import { StepperProgres } from "../../../../components/StepperProgres";
-import { linkedRabForWork } from "../../../../lib/durasi-tahap";
+import { linkedRabForWork, linkedScheduleForWork } from "../../../../lib/durasi-tahap";
+import { parseWorkshopMode } from "../../../../lib/workshop-mode";
 import { isBackfilledWork } from "../../../../lib/lengkapi-riwayat";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
@@ -104,7 +105,7 @@ export default function NotaDetailPage() {
             </p>
             <StepperProgres work={work} events={db.workStageEvents || []}
               invoice={inv} payments={db.payments} invoiceTotal={sum.total}
-              rab={linkedRabForWork(db.rabs, work)} />
+              rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, work.id, "datang_workshop")?.description)} />
           </div>
         </div>
       )}

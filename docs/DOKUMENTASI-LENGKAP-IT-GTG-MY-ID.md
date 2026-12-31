@@ -3409,3 +3409,40 @@ terkonfirmasi.
   `~/workspace/backups/it-gtg-rapikan-aksi-invoice-20261231-0642/`.
   Belum terbukti sampai Diyan mengecek tabel Invoice/RAB di
   HP dan desktop tidak ada lagi tombol menimpa nominal.
+- **Jenis jadwal Datang ke Workshop (pertanyaan Diyan 14:46).**
+  Pelanggan yang datang sendiri kini punya jenis jadwal
+  **Datang ke Workshop** di form Buat/Edit Jadwal; memilihnya
+  mengisi lokasi otomatis **Workshop GTG** dan menampilkan
+  penjelasan alurnya. Alur singkat tanpa Berangkat dan tanpa
+  Antar Kembali: **Booking → Pelanggan Datang → Dikerjakan di
+  Workshop → Siap Diambil → Diambil Pelanggan → Selesai →
+  Invoice → Lunas**, tombol langkah berikutnya di kartu
+  Jadwal dan kartu Pekerjaan mengikuti urutan itu satu per
+  satu, waktu + petugas tiap tahap tercatat di garis waktu,
+  dan stepper progres menyesuaikan labelnya. Device
+  ditinggal: panel Barang di Workshop GTG menawarkan
+  **Buat Tanda Terima Terhubung** satu tombol; status tanda
+  terima mengikuti kartu (proses → siap diambil → sudah
+  diambil). Aturan satu jadwal aktif per jenis per kartu
+  tetap. Nilai baru perlu satu SQL idempoten
+  `supabase/datang-ke-workshop.sql` (memperluas constraint
+  jenis jadwal, status alur, dan tahap; bukti select di
+  akhir); sebelum SQL itu dijalankan UI aman — menyimpan
+  jenis/status baru ditolak dengan pesan menjalankan SQL
+  tersebut dan data lama tidak berubah. Backup:
+  `~/workspace/backups/it-gtg-datang-workshop-20261231-0646/`.
+  Belum terbukti sampai SQL dijalankan Diyan dan satu
+  pelanggan datang dicoba dari Booking sampai Diambil.
+- **Datang ke Workshop: Ditunggu / Ditinggal (Diyan 14:47).**
+  Form jadwal jenis Datang ke Workshop kini menawarkan
+  pilihan satu ketuk **Ditunggu** (bawaan bila jadwalnya
+  hari ini) dan **Ditinggal**. Ditunggu: Booking → Pelanggan
+  Datang → **Dikerjakan di Workshop Ditunggu** → Selesai →
+  Invoice → Lunas, tanpa Tanda Terima dan tanpa Siap
+  Diambil/Diambil Pelanggan; tombolnya "Selesai — Pelanggan
+  Menunggu". Ditinggal: Tanda Terima terhubung satu tombol,
+  Siap Diambil, Diambil Pelanggan. Badge kartu Jadwal
+  menyebut modenya, stepper dan garis waktu menyesuaikan
+  label/durasinya. Mode tersimpan sebagai baris pertama
+  catatan jadwal ("Mode workshop: Ditunggu/Ditinggal"),
+  aman sebelum SQL apa pun.
