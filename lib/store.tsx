@@ -13,6 +13,7 @@ import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory }
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
 import { clientDisplayName, isNoClientSalutation, normalizeClientSalutation, NO_CLIENT_SALUTATION } from "./client";
 import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
+import { backfillNote, invoiceHistoryState } from "./lengkapi-riwayat";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -218,6 +219,15 @@ interface Store {
    * baru mengurangi kas dan membuka lagi sisa invoice, bukan hapus. */
   refundPayment: (paymentId: string, input: { amount: number; method: string; paid_at: string; reason: string }) => Promise<Result>;
   setInvoiceStatus: (invoiceId: string, status: "batal" | "belum_lunas") => Promise<Result>;
+  /**
+   * Lengkapi Riwayat invoice yang belum terhubung kartu/jadwal
+   * (opsional, invoice tanpa riwayat sah): membuat hanya bagian yang
+   * belum ada — kartu Pekerjaan Invoice Dibuat dan/atau Jadwal
+   * selesai — ditandai dicatat belakangan, tanpa dobel.
+   */
+  completeInvoiceHistory: (invoiceId: string, input: {
+    date: string; title: string; description: string; location: string;
+  }) => Promise<Result & { workId?: string; scheduleId?: string; createdCard?: boolean; createdSchedule?: boolean }>;
   deleteInvoice: (invoiceId: string) => Promise<Result>;
   setShare: (invoiceId: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
   /** Ganti PIN tanda tangan (sekaligus membuka kunci percobaan).
@@ -1069,6 +1079,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: "Sapaan ini belum bisa disimpan karena batas sapaan lama masih aktif di database. Jalankan SQL supabase/pelanggan-tanpa-sapaan.sql di Supabase SQL Editor, lalu coba simpan lagi. Data lain belum disimpan agar sapaan tidak hilang diam-diam." };
         }
       }
+      if (/backfilled_at/i.test(error.message)) {
+        // Kolom penanda dicatat belakangan belum ada (SQL
+        // lengkapi-riwayat-invoice belum dijalankan): simpan tanpa
+        // kolom itu, penanda berlabel di catatan/deskripsi tetap
+        // tersimpan, dan pemanggil menampilkan warning ini di dekat
+        // tombol — penanda tidak hilang diam-diam.
+        const { backfilled_at: _b, ...rest } = row as Record<string, unknown>;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) {
+          await reload();
+          // Warning hanya bila penanda memang diisi; simpan kartu/
+          // jadwal biasa (backfilled_at kosong) tidak ikut diperingatkan.
+          const hadMarker = Boolean((row as Record<string, unknown>).backfilled_at);
+          return {
+            ok: true,
+            warning: hadMarker
+              ? "Penanda dicatat belakangan tersimpan berlabel di catatan, tetapi kolom resminya belum aktif di database. Jalankan SQL supabase/lengkapi-riwayat-invoice.sql sekali di Supabase SQL Editor project gtg; SQL itu memindahkan label yang sudah ada ke kolom resmi."
+              : undefined,
+          };
+        }
+        return { ok: false, error: retry.error.message };
+      }
       if (/started_at|completed_at/i.test(error.message)) {
         const { started_at: _s, completed_at: _c2, ...rest } = row as Record<string, unknown>;
         const retry = await sb.from(table).upsert(rest);
@@ -1340,10 +1372,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       description: (w.description ?? existing?.description ?? "").trim(),
       device: w.device !== undefined ? w.device : existing?.device ?? null,
       status: w.status || existing?.status || "menunggu",
-      started_at: (w.status || existing?.status) === "proses" || (w.status || existing?.status) === "selesai"
-        ? existing?.started_at || new Date().toISOString() : existing?.started_at ?? null,
-      completed_at: (w.status || existing?.status) === "selesai"
-        ? existing?.completed_at || new Date().toISOString() : null,
+      // Waktu eksplisit dari pemanggil menang (Lengkapi Riwayat
+      // mencatat tanggal pekerjaan lampau, bukan waktu menekan tombol).
+      started_at: w.started_at !== undefined ? w.started_at
+        : (w.status || existing?.status) === "proses" || (w.status || existing?.status) === "selesai"
+          ? existing?.started_at || new Date().toISOString() : existing?.started_at ?? null,
+      completed_at: w.completed_at !== undefined ? w.completed_at
+        : (w.status || existing?.status) === "selesai"
+          ? existing?.completed_at || new Date().toISOString() : null,
       service_fee: service, parts_cost: parts, total: service + parts,
       payment_method: existing?.payment_method ?? null,
       notes: w.notes !== undefined ? w.notes : existing?.notes ?? null,
@@ -1357,6 +1393,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sparepart_status: w.sparepart_status !== undefined ? w.sparepart_status : existing?.sparepart_status ?? null,
       sparepart_eta: w.sparepart_eta !== undefined ? w.sparepart_eta : existing?.sparepart_eta ?? null,
       estimated_done: w.estimated_done !== undefined ? w.estimated_done : existing?.estimated_done ?? null,
+      backfilled_at: w.backfilled_at !== undefined ? w.backfilled_at : existing?.backfilled_at ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -2575,6 +2612,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       kind: s.kind !== undefined ? s.kind : existing?.kind ?? null,
       guest_name: s.guest_name !== undefined ? (s.guest_name?.trim() || null) : existing?.guest_name ?? null,
       guest_whatsapp: s.guest_whatsapp !== undefined ? (s.guest_whatsapp?.trim() || null) : existing?.guest_whatsapp ?? null,
+      backfilled_at: s.backfilled_at !== undefined ? s.backfilled_at : existing?.backfilled_at ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -2644,6 +2682,139 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const completeSchedule: Store["completeSchedule"] = async (id, workRecordId) =>
     setScheduleStatus(id, "selesai", workRecordId);
+
+  /**
+   * Lengkapi Riwayat dari Invoice (Tahap G). Invoice tanpa kartu/
+   * jadwal sah; ini hanya pilihan untuk melengkapinya belakangan.
+   * Hanya bagian yang belum ada yang dibuat (kartu saja, jadwal saja,
+   * atau keduanya), hasil ditandai dicatat belakangan, dan kegagalan
+   * di tengah dilaporkan apa adanya: menekan lagi melanjutkan bagian
+   * yang belum ada, tidak membuat dobel (penanda berlabel nomor
+   * invoice dikenali invoiceHistoryState).
+   */
+  const completeInvoiceHistory: Store["completeInvoiceHistory"] = async (invoiceId, input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("invoice", invoiceId); if (own) return own;
+    const inv = dbRef.current.invoices.find((i) => i.id === invoiceId);
+    if (!inv) return { ok: false, error: "Invoice tidak ditemukan. Muat ulang halaman lalu coba lagi." };
+    if (inv.status === "batal") {
+      return { ok: false, error: "Invoice ini berstatus batal, jadi riwayatnya tidak dilengkapi. Aktifkan lagi invoice dulu bila memang masih berlaku." };
+    }
+    const date = input.date.trim();
+    const title = input.title.trim();
+    const description = input.description.trim();
+    const location = input.location.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "Tanggal pekerjaan wajib diisi." };
+    if (date > todayISO()) return { ok: false, error: "Tanggal pekerjaan tidak boleh di masa depan. Riwayat yang dilengkapi adalah pekerjaan yang sudah selesai; pilih tanggal hari ini atau sebelumnya." };
+    if (!title) return { ok: false, error: "Judul/jenis pekerjaan wajib diisi." };
+    if (!description) return { ok: false, error: "Uraian pekerjaan wajib diisi." };
+
+    const state = invoiceHistoryState(inv, dbRef.current.work, dbRef.current.schedules);
+    if (state.complete && state.work && state.schedule) {
+      return { ok: true, workId: state.work.id, scheduleId: state.schedule.id, createdCard: false, createdSchedule: false };
+    }
+    const warnings: string[] = [];
+    const note = backfillNote(inv.no);
+    const now = new Date().toISOString();
+    // Tengah hari UTC = malam WITA tanggal yang sama; jam persisnya
+    // memang tidak diketahui, penanda belakangan yang menjaga analisa.
+    const completedAt = `${date}T12:00:00.000Z`;
+    let createdCard = false;
+    let createdSchedule = false;
+
+    // 1) Kartu pekerjaan: buat baru, atau rapikan yang sudah ada.
+    let workId = state.work?.id || "";
+    if (!state.work) {
+      const res = await saveWork({
+        work_date: date, client_id: inv.client_id, job_type: title,
+        description, status: "selesai", flow_status: "invoice_dibuat",
+        notes: note, started_at: null, completed_at: completedAt,
+        backfilled_at: now,
+      });
+      if (!res.ok || !res.id) {
+        return { ok: false, error: `Kartu pekerjaan belum dibuat: ${res.error || "sebab tidak diketahui"}. Invoice tidak berubah; perbaiki sebabnya lalu coba lagi.` };
+      }
+      workId = res.id;
+      createdCard = true;
+      if (res.warning) warnings.push(res.warning);
+    } else if (state.work.status !== "selesai" || effectiveFlow(state.work) !== "invoice_dibuat") {
+      const notes = (state.work.notes || "").includes(note)
+        ? state.work.notes
+        : [state.work.notes, note].filter(Boolean).join("\n");
+      const res = await saveWork({
+        ...state.work, status: "selesai", flow_status: "invoice_dibuat",
+        notes, completed_at: state.work.completed_at || completedAt,
+        backfilled_at: state.work.backfilled_at || now,
+      });
+      if (!res.ok) {
+        return { ok: false, error: `Kartu pekerjaan sudah ada, tetapi belum bisa dirapikan menjadi Invoice Dibuat: ${res.error || "sebab tidak diketahui"}. Jadwal belum dibuat; coba lagi sesudah sebabnya beres.`, workId };
+      }
+      if (res.warning) warnings.push(res.warning);
+    }
+
+    // 2) Tautkan invoice ke kartu bila belum.
+    if (inv.work_record_id !== workId) {
+      if (isDemo) {
+        persistDemo({
+          ...dbRef.current,
+          invoices: dbRef.current.invoices.map((i) => i.id === invoiceId ? { ...i, work_record_id: workId } : i),
+        });
+      } else {
+        const sb = getSupabase();
+        if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi.", workId, createdCard };
+        const { error } = await sb.from("invoices").update({ work_record_id: workId }).eq("id", invoiceId);
+        if (error) {
+          return {
+            ok: false, workId, createdCard,
+            error: `Kartu pekerjaan ${createdCard ? "sudah dibuat" : "sudah ada"}, tetapi invoice belum tertaut ke kartu itu: ${error.message}. Tekan Lengkapi Riwayat lagi untuk melanjutkan; kartu yang sama akan dipakai, tidak dibuat dobel.`,
+          };
+        }
+        await reload();
+      }
+    }
+
+    // 3) Jadwal selesai: buat baru, atau tautkan jadwal yatim.
+    let scheduleId = state.schedule?.id || "";
+    if (!state.schedule) {
+      const res = await saveSchedule({
+        client_id: inv.client_id, title,
+        description: `${description}\n${note}`,
+        scheduled_date: date, location: location || null,
+        status: "selesai", work_record_id: workId, kind: "keluar",
+        backfilled_at: now,
+      });
+      if (!res.ok || !res.id) {
+        return {
+          ok: false, workId, createdCard,
+          error: `Kartu pekerjaan dan tautan invoice sudah tersimpan, tetapi jadwal selesai belum dibuat: ${res.error || "sebab tidak diketahui"}. Tekan Lengkapi Riwayat lagi; hanya jadwalnya yang akan dibuat, kartu tidak dobel.`,
+        };
+      }
+      scheduleId = res.id;
+      createdSchedule = true;
+      if (res.warning) warnings.push(res.warning);
+    } else if (state.scheduleNeedsLink || state.schedule.status !== "selesai") {
+      const desc = (state.schedule.description || "").includes(note)
+        ? state.schedule.description
+        : [state.schedule.description, note].filter(Boolean).join("\n");
+      const res = await saveSchedule({
+        ...state.schedule, work_record_id: workId, status: "selesai",
+        description: desc, location: state.schedule.location || location || null,
+        backfilled_at: state.schedule.backfilled_at || now,
+      });
+      if (!res.ok) {
+        return {
+          ok: false, workId, scheduleId, createdCard,
+          error: `Jadwal sudah ada, tetapi belum bisa ditautkan ke kartu pekerjaan: ${res.error || "sebab tidak diketahui"}. Tekan Lengkapi Riwayat lagi untuk melanjutkan; tidak ada yang dibuat dobel.`,
+        };
+      }
+      if (res.warning) warnings.push(res.warning);
+    }
+
+    logAudit("invoice", invoiceId, "lengkapi-riwayat",
+      `Melengkapi riwayat invoice INV/${String(inv.no).padStart(5, "0")} dicatat belakangan tanggal ${date}: ${createdCard ? "kartu pekerjaan dibuat" : "kartu pekerjaan yang sudah ada dipakai"}, ${createdSchedule ? "jadwal selesai dibuat" : "jadwal yang sudah ada dipakai"}`);
+    const warning = [...new Set(warnings)].join(" ");
+    return { ok: true, workId, scheduleId, createdCard, createdSchedule, ...(warning ? { warning } : {}) };
+  };
 
 
   // --- RAB (Rencana Anggaran Biaya / penawaran) ---
@@ -3123,7 +3294,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
     saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
-    setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
+    setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps

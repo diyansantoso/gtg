@@ -193,7 +193,12 @@ export interface WorkRecord { id: string; work_date: string; client_id: string |
   sparepart_name?: string | null;
   sparepart_status?: SparepartOrderStatus | null;
   sparepart_eta?: string | null;
-  estimated_done?: string | null; }
+  estimated_done?: string | null;
+  /** Terisi = kartu dibuat belakangan dari invoice (Lengkapi Riwayat,
+   * opsional sebelum SQL lengkapi-riwayat-invoice; sebelum itu penanda
+   * berlabel di notes). Analisa durasi tahap tidak menghitungnya
+   * sebagai riwayat realtime. */
+  backfilled_at?: string | null; }
 export type WarrantyClaimStatus = "berlaku" | "luar_garansi" | "perlu_cek";
 export const WARRANTY_CLAIM_OPTIONS: Array<{ value: WarrantyClaimStatus; label: string }> = [
   { value: "berlaku", label: "Garansi Berlaku (Rp0)" },
@@ -256,6 +261,10 @@ export interface Schedule {
   guest_name?: string | null;
   /** Pelanggan umum: nomor WA (mengikuti konvensi clients.whatsapp). */
   guest_whatsapp?: string | null;
+  /** Terisi = jadwal dibuat belakangan dari invoice (Lengkapi
+   * Riwayat, opsional sebelum SQL lengkapi-riwayat-invoice; sebelum
+   * itu penanda berlabel di description). */
+  backfilled_at?: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
 }
 /** Dokumen Rencana Anggaran Biaya (penawaran, bukan tagihan). */

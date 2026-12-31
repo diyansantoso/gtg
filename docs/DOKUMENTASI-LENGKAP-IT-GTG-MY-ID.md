@@ -2928,3 +2928,59 @@ terkonfirmasi.
   akun yang sama di perangkat/browser lain (tampilan mengikuti,
   akun lain tidak berubah), serta menjalankan paket langkah dan
   checklist uji restore/teknisi.
+
+### 27.26 Lengkapi Riwayat dari Invoice (31 Desember 2026, Tahap G)
+
+- **Keputusan Diyan.** Invoice tanpa jadwal/pekerjaan adalah sah
+  dan tidak wajib dilengkapi. Di detail Invoice, kartu **Riwayat
+  Pekerjaan** menampilkan label netral **Belum Terhubung** (abu,
+  bukan merah, bukan label salah) dan invoice seperti itu tidak
+  masuk panel Perlu Perhatian.
+- **Satu tombol, satu konfirmasi.** Tombol opsional **Lengkapi
+  Riwayat** membuka satu konfirmasi ringkas berisi isian bawaan
+  dari invoice: pelanggan, tanggal terbit invoice (boleh dimundurkan
+  ke tanggal pekerjaan sebenarnya, tidak boleh masa depan), uraian
+  dari item invoice, dan lokasi dari alamat pelanggan. Mengubahnya
+  hanya lewat bagian **Ubah** yang terlipat; tidak ada form panjang
+  dan tidak ada isian yang wajib diisi ulang. Notice
+  progres/sukses/gagal beserta sebabnya tampil di dekat tombol dan
+  tombol terkunci selama proses.
+- **Hasil dan pencegahan dobel.** Simpan membuat hanya bagian yang
+  belum ada: satu kartu Pekerjaan berstatus Selesai / alur Invoice
+  Dibuat yang terhubung ke invoice (`invoices.work_record_id`) dan
+  satu Jadwal selesai yang terhubung ke kartu
+  (`schedules.work_record_id`), tanggal sesuai konfirmasi. Sudah ada
+  kartu belum jadwal: hanya jadwal yang dibuat. Sudah ada jadwal
+  belum kartu (jadwal yatim berpenanda invoice ini): hanya kartu
+  yang dibuat lalu jadwal ditautkan. Sudah lengkap: label menjadi
+  Terhubung dan tombol menjadi tautan **Lihat Kartu Pekerjaan** /
+  **Lihat Jadwal**. Kegagalan di tengah dilaporkan apa adanya;
+  menekan lagi melanjutkan bagian yang belum ada karena kartu/jadwal
+  yatim dikenali dari penanda berlabel nomor invoice, tidak dibuat
+  dobel. Invoice batal ditolak dengan alasan jelas.
+- **Ditandai dicatat belakangan.** Kartu/jadwal hasil tahap ini
+  membawa penanda `[Dicatat belakangan dari Invoice INV/xxxxx]` di
+  catatan/deskripsi dan kolom resmi `backfilled_at` sesudah Diyan
+  menjalankan `supabase/lengkapi-riwayat-invoice.sql` sekali
+  (idempoten; memindahkan label yang sudah ada ke kolom resmi tanpa
+  menghapus labelnya). Sebelum SQL itu UI aman: penanda berlabel
+  tetap tersimpan dan notice kuning di dekat tombol menyebut SQL
+  belum aktif, tidak hilang diam-diam. Penanda ini yang dipakai
+  Tahap I agar riwayat belakangan tidak ikut rata-rata durasi tahap
+  secara bawaan. Urutan paket Diyan: nomor 10, sebelum kas
+  pembayaran yang tetap terakhir; tidak ada SQL katalog dan tidak
+  ada SQL sukses yang diulang.
+- **Yang tidak berubah.** Dokumen pelanggan, Print/Unduh, tautan
+  publik, dan pesan WhatsApp tidak berubah (judul pekerjaan kartu
+  hasil Lengkapi Riwayat tidak disisipkan ke pesan WhatsApp);
+  penanda dicatat belakangan hanya internal. Tercatat juga di Audit
+  Log sebagai aksi lengkapi-riwayat pada invoice.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-lengkapi-riwayat-20261231-1352/`
+  (file lokal = remote Tahap F terverifikasi blob +
+  README-RESTORE.txt).
+- Belum terbukti sampai Diyan mengecek: satu invoice Belum
+  Terhubung dilengkapi nyata (kartu + jadwal selesai muncul,
+  label menjadi Terhubung, menekan lagi tidak dobel), menjalankan
+  SQL `lengkapi-riwayat-invoice`, dan tampilan kartu Riwayat
+  Pekerjaan di HP dan desktop.

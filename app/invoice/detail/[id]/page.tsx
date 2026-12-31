@@ -13,6 +13,8 @@ import { SignInfo } from "../../../../components/SignInfo";
 import { WaCopyButtons } from "../../../../components/WaCopyButtons";
 import { StatusPelangganShare } from "../../../../components/StatusPelangganShare";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
+import { LengkapiRiwayatInvoice } from "../../../../components/LengkapiRiwayatInvoice";
+import { isBackfilledWork } from "../../../../lib/lengkapi-riwayat";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
 import { invoiceWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-template";
@@ -66,7 +68,9 @@ export default function NotaDetailPage() {
     clientCompanyName: documentClientCompanyName(inv, client),
     clientSalutation: client?.salutation,
     invoiceNo: inv.no,
-    workTitle: work?.job_type,
+    // Kartu hasil Lengkapi Riwayat tidak mengubah pesan WhatsApp
+    // pelanggan yang sudah berjalan sebelum riwayat dilengkapi.
+    workTitle: work && !isBackfilledWork(work) ? work.job_type : null,
     total: sum.total,
     dueDate: inv.due_date,
     shareUrl,
@@ -139,6 +143,8 @@ export default function NotaDetailPage() {
               </div>
             </CardBody>
           </Card>
+
+          <LengkapiRiwayatInvoice invoice={inv} items={sum.items} client={client} />
 
           {user?.role === "admin" && (() => {
             const pf = summarizeProfit(sum.items);
