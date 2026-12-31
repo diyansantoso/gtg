@@ -3052,3 +3052,142 @@ terkonfirmasi.
   diproses tiap pilihan (Berangkat/Sudah Dikerjakan dengan jam
   mundur/Jadwalkan Ulang/Batal) dan tampilan kartu terlewat +
   estimasi lewat di HP dan desktop.
+
+### 27.28 Waktu Tiap Tahap + Analisa Durasi + Satu-Satu (31 Desember 2026, Tahap I)
+
+- **Bukti paket SQL Diyan (31 Des 2026 14:00–14:04 WITA, screenshot).**
+  Semua SQL paket SUDAH sukses berurutan dan **tidak boleh diminta
+  ulang**: (1) workflow-jadwal-pekerjaan, (2) komplain-garansi,
+  (3) alur-sparepart-tanda-terima, (4) audit-log,
+  (5) pelanggan-umum-jadwal dengan `label_tersisa = 0`; sapaan/urutan
+  item dicek semua true sehingga dilewati dan tidak diulang;
+  (8) pergerakan-stok-invoice, (9) preferensi-per-akun hasil 0,
+  (10) lengkapi-riwayat-invoice hasil 0/0, (11) kas-pembayaran
+  DP 0, refund 0, terverifikasi 0, total kas 2.615.383.
+  Sisa tangan Diyan sesudah paket: uji simpan alur utuh, cek visual,
+  env SMTP + email uji, rotasi webhook secret, uji restore/peran.
+- **Tujuan.** Diyan ingin tahu tiap pekerjaan rata-rata berapa lama
+  prosesnya dari cek/booking sampai pembayaran, dan tiap proses bisa
+  dicek serta dianalisa. Pencatatan waktu **otomatis penuh**: Diyan
+  tidak mengisi apa pun untuk analisa.
+- **Audit timestamp lama.** Yang sudah ada sebelum tahap ini: kartu
+  `created_at`/`started_at`/`completed_at`/`work_date`, jadwal
+  `created_at`/`scheduled_date`, RAB/invoice `created_at` +
+  `issue_date`, pembayaran `paid_at`/`created_at`/`allocated_at`,
+  dan Audit Log. Itu hanya titik awal/akhir, bukan riwayat tiap
+  transisi, jadi tabel riwayat tahap memang diperlukan.
+- **Tabel `work_stage_events`** (SQL idempoten
+  `supabase/waktu-tahap-durasi.sql`, satu-satunya SQL tambahan
+  sesudah paket di atas; jalankan sekali, urutannya sesudah paket,
+  jangan mengulang SQL paket): satu baris per transisi — Booking
+  Masuk, Survey, RAB Dibuat, Menunggu Persetujuan RAB, RAB
+  Disetujui, Terjadwal Keluar, Berangkat, Dikerjakan di Lokasi,
+  Selesai di Lokasi, Barang di Workshop, Menunggu Sparepart mulai,
+  Sparepart Datang, Siap Diantar, Antar Kembali, Kunjungan Lagi,
+  Ditunda, Selesai, Invoice Dibuat, Pembayaran Pertama, Kembali
+  Belum Lunas, Lunas. RLS: baca kartu sendiri/admin, catat hanya
+  pengguna aktif untuk kartu/dokumennya, tanpa update/delete.
+  **Sebelum SQL dijalankan UI aman**: semua tombol/proses tetap
+  jalan, pencatatan tahap dilewati, dan notice kecil "Analisa
+  durasi belum aktif…" tampil di detail kartu + Laporan. Kegagalan
+  mencatat tahap tidak pernah menggagalkan proses utama.
+- **Pencatatan terpusat di store** (`recordStage` +
+  `recordPaymentStages` di `lib/store.tsx`), jadi semua jalur tombol
+  tercatat: kartu Pekerjaan, kartu Jadwal (termasuk Sudah Dikerjakan
+  jam mundur dan jadwal baru terhubung), form edit, drag papan,
+  tanda terima terhubung, RAB dibuat/terkirim/disetujui (termasuk
+  konversi RAB menjadi invoice, yang kini menempelkan invoice ke
+  kartu RAB), invoice dibuat, dan pembayaran pertama/lunas dari
+  pembayaran invoice maupun DP kas yang ditempel, koreksi, refund,
+  dan pembatalan pembayaran (refund yang membuka lunas dicatat
+  "Kembali Belum Lunas"). Tahap sama dari dua jalur dalam 5 menit
+  hanya dicatat sekali. Kartu Lengkapi Riwayat dicatat sebagai
+  **dicatat belakangan** beserta pembayaran invoice lamanya.
+- **Detail kartu Pekerjaan** (menu titik tiga → Detail Kartu &
+  Dokumen): bagian **Waktu Tiap Tahap** — garis waktu sederhana,
+  tanggal+jam tiap tahap, lama di tahap itu, tahap yang sedang
+  berjalan, Total Booking sampai Lunas, dan Total Booking sampai
+  Selesai. Data lama tanpa catatan tahap tampil "waktu tahap belum
+  tercatat"; yang tampil hanya waktu nyata yang memang sudah ada
+  dan ditandai "data lama", tidak dikarang.
+- **Laporan → Analisa Durasi Pekerjaan**: Total Booking sampai
+  Lunas dan sampai Selesai, lalu lama di tiap tahap; tiap baris
+  **rata-rata, tercepat, terlama, jumlah data dihitung**. Ketuk
+  baris untuk melihat kartu penyumbang angkanya (ketuk kartu membuka
+  detailnya). Saringan **jenis pekerjaan** dan **bulan Booking
+  Masuk**; pilihan **Ikutkan dicatat belakangan** (bawaan tidak
+  ikut). Pekerjaan **Sedang Berjalan** tampil terpisah dengan lama
+  di tahap sekarang + total berjalan, tidak masuk rata-rata dan
+  tidak dihitung nol. Format durasi bahasa sederhana
+  menit/jam/hari. Logika murni `lib/durasi-tahap.ts`; uji logika
+  rata-rata/tercepat/terlama, belakangan dikecualikan lalu
+  diikutkan, belum selesai terpisah, refund membuka lunas, data
+  kosong, dan garis waktu data lama lulus.
+- **Bug INV/00092 (screenshot Diyan 14:07) + aturan satu-satu
+  (penegasan 14:10).** Jadwal selesai hasil Lengkapi Riwayat yang
+  invoice-nya sudah ada kini tombol utamanya **Lihat Invoice
+  INV/00092** (hint menyebut invoice sudah terhubung), bukan Buat
+  Invoice. Aturan umumnya: **setiap Jadwal, Pekerjaan, RAB,
+  Invoice, Tanda Terima hanya satu-satu** — satu kartu hanya satu
+  RAB aktif, satu Invoice aktif, satu Tanda Terima aktif, dan satu
+  Jadwal aktif **per jenis** (keluar/antar kembali/survey/kunjungan
+  lagi boleh beda jenis). Dokumen batal/arsip (invoice/RAB batal,
+  tanda terima Sudah Diambil, jadwal selesai/batal) tidak
+  menghalangi pengganti. Komplain garansi tetap kartu baru.
+  Lengkapi Riwayat idempoten: klik ulang tidak membuat kartu/jadwal
+  kedua. Penjagaan tiga lapis:
+  1. **Tombol berubah Lihat** bila sudah ada di kartu Jadwal,
+     kartu/menu/detail Pekerjaan, dan halaman buat
+     Invoice/RAB/Tanda Terima dari kartu (notice jelas + tautan
+     dokumen yang ada + pilihan dokumen terpisah tanpa kartu);
+     jadwal antar kembali yang sudah ada tombolnya Lihat Jadwal
+     Antar Kembali; form Jadwal memberi notice dobel jenis sama di
+     dekat tombol simpan.
+  2. **Store menolak dobel** dengan pesan jelas (termasuk aktivasi
+     ulang dokumen batal/arsip bila penggantinya sudah ada, dan
+     konversi RAB), yang tampil di dekat tombol pemanggil.
+  3. **SQL index unik parsial** di file yang sama
+     (`invoices_satu_aktif_per_kartu`, `rabs_satu_aktif_per_kartu`,
+     `work_records_satu_kartu_per_rab`,
+     `receipts_satu_aktif_per_kartu`,
+     `schedules_satu_aktif_per_kartu_jenis`,
+     `rabs_satu_rab_per_invoice`): hanya dibuat bila data lama
+     bersih. Bila data lama terlanjur dobel, SQL **tidak gagal**:
+     dobel dilaporkan lewat NOTICE + kolom `dobel_*` pada select
+     bukti terakhir, index tabel itu dilewati, dan sesudah dobel
+     dirapikan dari aplikasi file yang sama dijalankan ulang sekali
+     untuk memasang indexnya. Query cek dobel manual ada sebagai
+     komentar di file SQL.
+- Dokumen pelanggan, Print/Unduh, tautan publik, dan pesan WhatsApp
+  tidak berubah.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-waktu-tahap-durasi-20261231-1405/`
+  (file lokal = remote Tahap H 7d97f226 terverifikasi blob +
+  README-RESTORE.txt).
+- Belum terbukti sampai Diyan mengecek: jalankan SQL
+  waktu-tahap-durasi sekali (satu-satunya SQL tambahan; screenshot
+  hasil select-nya), satu alur utuh Booking sampai Lunas sesudah SQL
+  itu lalu garis waktu detail kartu + angka Analisa Durasi Laporan
+  terbukti terisi, tombol Lihat Invoice pada jadwal INV/00092, dan
+  tampilan HP/desktop detail kartu + panel analisa.
+- **Hapus Jadwal/Pekerjaan aman (keluhan Diyan 14:12–14:14).** Menu
+  titik tiga kartu Jadwal kini ada **Hapus Jadwal**; konfirmasi
+  menyebut judul + tanggal, notice sukses/gagal dekat kartu (hasil
+  akhir bertahan di atas agenda bila kartunya hilang). Jadwal
+  tes/tanpa dokumen terhubung boleh dihapus. Jadwal riwayat nyata
+  (kartu sudah berjalan/selesai atau punya RAB/Invoice/Tanda Terima
+  aktif) **tidak dihapus diam-diam**: ditolak dengan sebabnya dan
+  pilihan Batalkan Jadwal. Pola sama di Pekerjaan: kartu tes tanpa
+  dokumen boleh dihapus beserta jadwal tesnya; kartu riwayat nyata
+  ditolak beralasan, pilihannya Batalkan Pekerjaan. Penghapusan
+  tercatat di Audit Log; tidak ada soft-delete di skema jadwal,
+  jadi penjagaannya di store sebelum baris benar-benar dihapus.
+  **Kasus INV/00092:** jadwal + kartu hasil Lengkapi Riwayat
+  (dicatat belakangan) boleh dihapus lewat Hapus Jadwal, Hapus
+  Pekerjaan, atau tombol resmi **Hapus Riwayat Terhubung** di
+  detail Invoice; konfirmasi menyebut **invoice tidak ikut
+  terhapus** — invoice tetap utuh, tautannya dilepas sehingga
+  kembali label **Belum Terhubung**, dan pembayaran/kas/stok
+  invoice tidak berubah. Uji logika kasus INV/00092 (terhubung →
+  riwayat dihapus → Belum Terhubung, klik ulang Lengkapi Riwayat
+  idempoten) lulus.

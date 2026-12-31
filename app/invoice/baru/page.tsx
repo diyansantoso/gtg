@@ -1,12 +1,14 @@
 "use client";
 
 import { Suspense, useMemo } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Shell } from "../../../components/Shell";
-import { PageTitle } from "../../../components/ui";
+import { Btn, Card, PageTitle } from "../../../components/ui";
 import { InvoiceEditor, serviceDraft, type InvoiceDraftItem } from "../../../components/InvoiceEditor";
 import { useStore } from "../../../lib/store";
-import { addDaysISO, todayISO } from "../../../lib/utils";
+import { addDaysISO, invoiceNoLabel, todayISO } from "../../../lib/utils";
+import { linkedInvoiceForWork } from "../../../lib/durasi-tahap";
 
 function NotaBaruInner() {
   const { db, createInvoice } = useStore();
@@ -71,12 +73,35 @@ function NotaBaruInner() {
     return null;
   }, [db.work, db.services, db.rabs, db.rabItems, db.products, workId, serviceId]);
 
+  // Satu kartu satu invoice aktif: kartu hasil Lengkapi Riwayat
+  // sudah punya invoice, jangan sampai terbuat invoice dobel.
+  const linkedInvoice = linkedInvoiceForWork(db.invoices, workId);
   const nextNo = useMemo(() => Math.max(90, ...db.invoices.map((i) => i.no)) + 1, [db.invoices]);
   const today = todayISO();
 
   return (
     <Shell>
       <PageTitle title="Buat Invoice" subtitle={workId ? "Pelanggan terisi dari kartu pekerjaan. Harga dari RAB terhubung atau pilih item katalog Produk & Jasa, lalu simpan." : serviceId ? "Item terisi dari katalog jasa — pilih pelanggan lalu simpan." : "Isi pelanggan dan item, lalu simpan untuk mendapatkan tautan berbagi."} />
+      {linkedInvoice ? (
+        <Card className="p-5 sm:p-6">
+          <p role="status" className="text-base font-extrabold text-navy-700 dark:text-slate-50">
+            Kartu pekerjaan ini sudah punya invoice {invoiceNoLabel(linkedInvoice.no)}.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            Invoice baru dari kartu yang sama tidak dibuat supaya tidak dobel.
+            Buka invoice yang sudah terhubung untuk melihat pembayaran,
+            mengedit, atau mengirimnya ke pelanggan.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <Link href={`/invoice/detail/${linkedInvoice.id}`}>
+              <Btn variant="navy">Lihat Invoice {invoiceNoLabel(linkedInvoice.no)}</Btn>
+            </Link>
+            <Link href="/invoice/baru">
+              <Btn variant="outline">Buat Invoice Terpisah Tanpa Kartu</Btn>
+            </Link>
+          </div>
+        </Card>
+      ) : (
       <InvoiceEditor
         mode="create"
         initial={{ clientId: "", issueDate: today, dueDate: addDaysISO(today, 7), discount: 0, notes: "", items: [] }}
@@ -90,6 +115,7 @@ function NotaBaruInner() {
           return res;
         }}
       />
+      )}
     </Shell>
   );
 }

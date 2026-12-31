@@ -5,15 +5,16 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { WORK_FLOW_LABEL, boardStatusFromFlow, effectiveFlow, isProfileApproved, profileApprovalStatus } from "./types";
-import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStatus } from "./types";
-import { addDaysISO, deriveStatus, invoiceTotal, isRefund, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
+import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStageEvent, WorkStageKey, WorkStatus } from "./types";
+import { addDaysISO, deriveStatus, invoiceTotal, isRefund, paidTotal, rabNoLabel, randomPin, randomToken, receiptNoLabel, sortDocumentItems, todayISO, uid } from "./utils";
 import { refundedTotal, unallocatedRemaining } from "./cash";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
 import { clientDisplayName, isNoClientSalutation, normalizeClientSalutation, NO_CLIENT_SALUTATION } from "./client";
 import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
-import { backfillNote, invoiceHistoryState } from "./lengkapi-riwayat";
+import { backfillNote, invoiceHistoryState, isBackfilledSchedule, isBackfilledWork } from "./lengkapi-riwayat";
+import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork, paymentStageTimes } from "./durasi-tahap";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -96,6 +97,8 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     receipts,
     stockMovements: [],
     auditLogs: [],
+    workStageEvents: (db.workStageEvents || []).filter((e) =>
+      work.some((w) => w.id === e.work_record_id)),
   };
 }
 
@@ -137,6 +140,10 @@ interface Store {
    * dijalankan): halaman kas tetap membaca pembayaran lama, aksi
    * DP/verifikasi/refund ditolak dengan notice aktivasi. */
   kasSqlMissing: boolean;
+  /** Pesan bila tabel catatan waktu tahap belum ada (SQL
+   * waktu-tahap-durasi belum dijalankan): semua proses tetap jalan,
+   * hanya analisa durasi yang belum aktif. */
+  stageError: string | null;
   /** Admin: tambah/kurang stok manual dengan alasan + modal terakhir opsional. */
   adjustStock: (input: { product_id: string; delta: number; reason: string; note?: string | null; cost_price?: number | null }) => Promise<Result>;
   login: (email: string, password: string) => Promise<Result>;
@@ -239,6 +246,8 @@ interface Store {
   deleteService: (id: string) => Promise<Result>;
   saveSchedule: (s: Partial<Schedule> & { title: string; scheduled_date: string }) => Promise<Result & { id?: string }>;
   setScheduleStatus: (id: string, status: ScheduleStatus, workRecordId?: string | null) => Promise<Result>;
+  /** Hapus jadwal tes/tanpa riwayat dokumen; terhubung riwayat nyata ditolak beralasan. */
+  deleteSchedule: (id: string) => Promise<Result>;
   completeSchedule: (id: string, workRecordId: string) => Promise<Result>;
   saveSettings: (patch: Settings) => Promise<Result>;
   saveRab: (input: {
@@ -304,6 +313,7 @@ function loadDemoDB(): DB {
       merged.serviceUnits = Array.isArray(parsed.serviceUnits) ? parsed.serviceUnits : seed.serviceUnits;
       merged.clientSalutations = Array.isArray(parsed.clientSalutations) ? parsed.clientSalutations : seed.clientSalutations;
       merged.auditLogs = Array.isArray((parsed as DB).auditLogs) ? (parsed as DB).auditLogs : [];
+      merged.workStageEvents = Array.isArray((parsed as DB).workStageEvents) ? (parsed as DB).workStageEvents : [];
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -413,12 +423,18 @@ function normalizeReceipt(r: Receipt): Receipt {
   };
 }
 function receiptTableError(message: string): string {
+  if (/duplicate key|unique|_satu_aktif|23505/i.test(message)) {
+    return "Tanda terima aktif untuk kartu pekerjaan ini sudah ada, jadi yang baru tidak dibuat supaya tidak dobel. Buka tanda terima yang sudah terhubung dari kartu pekerjaan.";
+  }
   if (/receipts|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
     return "Tabel tanda terima (receipts) belum ada di database. Jalankan SQL supabase/tanda-terima.sql di Supabase SQL Editor, lalu muat ulang halaman.";
   }
   return `Tanda terima gagal dimuat: ${message}`;
 }
 function rabTableError(message: string): string {
+  if (/duplicate key|unique|_satu_aktif|23505/i.test(message)) {
+    return "RAB aktif untuk kartu pekerjaan ini sudah ada, jadi yang baru tidak dibuat supaya tidak dobel. Buka rab yang sudah terhubung dari kartu pekerjaan.";
+  }
   if (/rabs|rab_items|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
     return "Tabel RAB (rabs & rab_items) belum ada di database. Jalankan SQL RAB di Supabase SQL Editor (file supabase/rab.sql / bagian RAB di supabase/schema.sql), lalu muat ulang halaman.";
   }
@@ -486,6 +502,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 function scheduleTableError(message: string): string {
+  if (/duplicate key|unique|_satu_aktif|23505/i.test(message)) {
+    return "Jadwal aktif untuk kartu pekerjaan ini sudah ada, jadi yang baru tidak dibuat supaya tidak dobel. Buka jadwal yang sudah terhubung dari kartu pekerjaan.";
+  }
   if (/schedules|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)) {
     return "Tabel jadwal (schedules) belum ada di database. Jalankan SQL jadwal di Supabase SQL Editor (lihat halaman Jadwal atau supabase/schema.sql), lalu muat ulang halaman.";
   }
@@ -533,6 +552,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [stockError, setStockError] = useState<string | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [kasSqlMissing, setKasSqlMissing] = useState(false);
+  const [stageError, setStageError] = useState<string | null>(null);
+  const stageSqlMissingRef = useRef(false);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -567,10 +588,104 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }, () => undefined);
   }, [isDemo]);
 
+  /**
+   * Catat waktu satu tahap pekerjaan (Tahap I). Otomatis penuh:
+   * dipanggil store sendiri setiap transisi, Diyan tidak mengisi
+   * apa pun. Fire-and-forget seperti audit log: SQL waktu tahap
+   * belum dijalankan / gagal catat TIDAK pernah menggagalkan
+   * proses utama, hanya analisa durasi yang belum aktif dan
+   * notice-nya tampil di detail kartu + Laporan.
+   */
+  const recordStage = useCallback((
+    workId: string,
+    stage: WorkStageKey,
+    opts?: { at?: string; source?: string; backfilled?: boolean },
+  ) => {
+    const actor = userRef.current;
+    if (!actor || !workId) return;
+    const at = opts?.at || new Date().toISOString();
+    // Anti dobel: tahap sama dari dua jalur tombol dalam 5 menit
+    // hanya dicatat sekali (mis. RAB Disetujui dari kartu + detail RAB).
+    const mine = (dbRef.current.workStageEvents || [])
+      .filter((e) => e.work_record_id === workId)
+      .sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)));
+    const last = mine[mine.length - 1];
+    if (last && last.stage === stage
+      && Math.abs(new Date(at).getTime() - new Date(last.occurred_at).getTime()) < 5 * 60000) {
+      return;
+    }
+    const row: WorkStageEvent = {
+      id: uid(), work_record_id: workId, stage, occurred_at: at,
+      source: opts?.source || "otomatis",
+      is_backfilled: Boolean(opts?.backfilled),
+      created_by: actor.id, created_at: new Date().toISOString(),
+    };
+    if (isDemo) {
+      const next = { ...dbRef.current, workStageEvents: [...(dbRef.current.workStageEvents || []), row] };
+      dbRef.current = next; setDb(next);
+      try { localStorage.setItem(DB_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
+      return;
+    }
+    if (stageSqlMissingRef.current) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    void sb.from("work_stage_events").insert(row).then(({ error }) => {
+      if (error) {
+        if (/work_stage_events|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(error.message)) {
+          stageSqlMissingRef.current = true;
+          setStageError("Analisa durasi belum aktif. Jalankan SQL supabase/waktu-tahap-durasi.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Semua proses tetap jalan, hanya waktu tahap yang belum tercatat.");
+        }
+        return;
+      }
+      setDb((d) => (d.workStageEvents || []).some((e) => e.id === row.id)
+        ? d
+        : { ...d, workStageEvents: [...(d.workStageEvents || []), row] });
+    }, () => undefined);
+  }, [isDemo]);
+
+  /**
+   * Pembayaran pertama & lunas satu invoice dicatat otomatis dari
+   * semua jalur uang masuk: pembayaran invoice, DP kas yang
+   * ditempel, koreksi, refund, dan pembatalan pembayaran.
+   * Refund/batal yang membuka lunas dicatat "Kembali Belum Lunas"
+   * supaya garis waktu tidak berbohong.
+   */
+  const recordPaymentStages = (
+    invoice: Invoice | null | undefined,
+    payments: Payment[],
+    items: InvoiceItem[],
+    source: string,
+    backfilled = false,
+  ) => {
+    if (!invoice?.work_record_id || invoice.status === "batal") return;
+    const total = invoiceTotal(invoice, items.filter((i) => i.invoice_id === invoice.id));
+    const pay = paymentStageTimes(invoice, payments, total);
+    const mine = (dbRef.current.workStageEvents || [])
+      .filter((e) => e.work_record_id === invoice.work_record_id)
+      .sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)));
+    const lastStage = mine[mine.length - 1]?.stage;
+    if (pay.firstAt && !mine.some((e) => e.stage === "pembayaran_pertama")) {
+      recordStage(invoice.work_record_id, "pembayaran_pertama",
+        { at: pay.firstAt, source, backfilled });
+    }
+    if (pay.isLunas && pay.lunasAt && lastStage !== "lunas") {
+      recordStage(invoice.work_record_id, "lunas",
+        { at: pay.lunasAt, source, backfilled });
+    } else if (!pay.isLunas && lastStage === "lunas") {
+      recordStage(invoice.work_record_id, "belum_lunas", { source, backfilled });
+    }
+  };
+
+  const recordPaymentStagesFromDb = (data: DB, invoiceId: string | null | undefined, source: string) => {
+    if (!invoiceId) return;
+    recordPaymentStages(
+      data.invoices.find((i) => i.id === invoiceId), data.payments, data.items, source);
+  };
+
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, modalProbe, kasProbe] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, stageEvents, modalProbe, kasProbe] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("client_salutations").select("*").order("sort_order").order("name"),
@@ -591,6 +706,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("receipts").select("*").order("no", { ascending: false }),
       sb.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(500),
       sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(500),
+      // Catatan waktu tahap (Tahap I): tabel belum ada tidak merusak
+      // aplikasi; proses tetap jalan, analisa durasi belum aktif.
+      sb.from("work_stage_events").select("*").order("occurred_at", { ascending: true }).limit(5000),
       // Probe kolom modal per item: error kolom = SQL modal belum jalan.
       sb.from("invoice_items").select("cost_price,item_kind").limit(1),
       // Probe kolom kas Tahap C: error kolom = SQL kas belum jalan.
@@ -622,6 +740,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAuditError(auditLogs.error
       ? "Audit log belum aktif. Jalankan SQL audit log sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Perubahan tetap bisa disimpan, hanya belum tercatat."
       : null);
+    stageSqlMissingRef.current = Boolean(stageEvents.error);
+    setStageError(stageEvents.error
+      ? "Analisa durasi belum aktif. Jalankan SQL supabase/waktu-tahap-durasi.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Semua proses tetap jalan, hanya waktu tahap yang belum tercatat."
+      : null);
     setModalSqlMissing(Boolean(modalProbe.error && /cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(modalProbe.error.message)));
     setKasSqlMissing(Boolean(kasProbe.error && /kind|client_id|verified_at|refund_of|column|schema cache|PGRST204|42703/i.test(kasProbe.error.message)));
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
@@ -648,6 +770,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       rabItems: rabItems.error ? [] : sortDocumentItems(((rabItems.data || []) as RabItem[]).map(normalizeRabItem)),
       receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
       auditLogs: auditLogs.error ? [] : ((auditLogs.data || []) as AuditLog[]),
+      workStageEvents: stageEvents.error ? [] : ((stageEvents.data || []) as WorkStageEvent[]),
       stockMovements: stockMovements.error ? [] : ((stockMovements.data || []) as StockMovement[]).map((m) => ({ ...m, delta: num(m.delta), balance_after: num(m.balance_after), cost_price: m.cost_price == null ? null : num(m.cost_price) })),
       settings: settingsObj,
     }, profile ?? userRef.current);
@@ -658,7 +781,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
     profiles: [profile], clients: [], clientSalutations: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
-    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [], auditLogs: [],
+    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [], auditLogs: [], workStageEvents: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
 
@@ -736,7 +859,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (cached && !cancelled) {
           const cachedProfile = cached.profiles.find((p) => p.id === uid);
           if (cachedProfile && isProfileApproved(cachedProfile)) {
-            setDb(scopeOwnData(cached, cachedProfile));
+            setDb(scopeOwnData({ ...cached, workStageEvents: cached.workStageEvents || [] }, cachedProfile));
             setUser(cachedProfile);
             userIdRef.current = uid;
             setReady(true);
@@ -1359,6 +1482,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const clientGuard = guardClientChoice(
       w.client_id !== undefined ? w.client_id : existing?.client_id ?? null, existing?.client_id);
     if (clientGuard) return clientGuard;
+    // Satu kartu satu RAB aktif (aturan satu-satu).
+    if (w.rab_id && w.rab_id !== existing?.rab_id) {
+      const rab = dbRef.current.rabs.find((r) => r.id === w.rab_id);
+      if (rab && rab.status !== "batal" && rab.work_record_id && rab.work_record_id !== w.id) {
+        return { ok: false, error: `RAB ${rabNoLabel(rab.no)} sudah terhubung ke kartu pekerjaan lain, jadi tidak ditempel ke kartu ini.` };
+      }
+      if (existing) {
+        const linked = linkedRabForWork(dbRef.current.rabs, existing);
+        if (linked && linked.id !== w.rab_id) {
+          return { ok: false, error: `Kartu pekerjaan ini sudah punya RAB aktif ${rabNoLabel(linked.no)}. RAB baru tidak ditempel supaya tidak dobel; buka RAB yang sudah terhubung.` };
+        }
+      }
+    }
     // Harga pekerjaan tidak lagi dimasukkan manual: harga berasal dari
     // katalog Produk & Jasa lewat RAB/Invoice. Biaya manual lama pada
     // kartu yang sudah ada dipertahankan apa adanya sebagai riwayat dan
@@ -1403,6 +1539,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const { total: _t, created_at: _c, updated_at: _u, ...payload } = row;
     const res = await upsertRow("work_records", isDemo ? row : (payload as WorkRecord), (d) => ({ ...d, work: replaceById(d.work, row) }));
+    if (res.ok) {
+      // Waktu tahap dicatat otomatis di sini, satu pintu untuk semua
+      // jalur tombol (Pekerjaan, Jadwal, tanda terima, edit form).
+      const stageFromFlow = (flow: WorkFlowStatus, prev: WorkFlowStatus | null): WorkStageKey =>
+        flow === "selesai" && prev === "dikerjakan_lokasi" ? "selesai_lokasi"
+        : (flow === "dikerjakan_lokasi" || flow === "barang_workshop") && prev === "menunggu_sparepart" ? "sparepart_datang"
+        : flow === "terjadwal" && prev === "siap_diantar" ? "antar_kembali"
+        : flow;
+      const backfilledNow = Boolean(row.backfilled_at && !existing?.backfilled_at);
+      if (!existing) {
+        if (row.backfilled_at) {
+          recordStage(row.id, "invoice_dibuat", {
+            at: row.completed_at || undefined,
+            source: "dicatat_belakangan", backfilled: true,
+          });
+        } else if (row.flow_status) {
+          recordStage(row.id, stageFromFlow(row.flow_status, null), {
+            at: row.flow_status === "selesai" || row.flow_status === "invoice_dibuat"
+              ? row.completed_at || undefined : undefined,
+          });
+        } else if (row.status === "selesai") {
+          recordStage(row.id, "selesai", { at: row.completed_at || undefined });
+        } else if (row.status === "proses") {
+          recordStage(row.id, "dikerjakan_lokasi");
+        } else if (row.status !== "batal") {
+          recordStage(row.id, "booking");
+        }
+      } else {
+        const prevFlow = effectiveFlow(existing);
+        const newFlow = row.flow_status || prevFlow;
+        if (newFlow !== prevFlow) {
+          recordStage(row.id, stageFromFlow(newFlow, prevFlow), {
+            at: (newFlow === "selesai" || newFlow === "invoice_dibuat") && w.completed_at
+              ? w.completed_at : undefined,
+            source: backfilledNow ? "dicatat_belakangan" : "otomatis",
+            backfilled: backfilledNow,
+          });
+        } else if (row.status !== existing.status && row.status === "selesai") {
+          recordStage(row.id, "selesai", { at: w.completed_at || undefined });
+        } else if (row.status !== existing.status && row.status === "proses"
+          && existing.status === "menunggu") {
+          recordStage(row.id, "dikerjakan_lokasi");
+        }
+      }
+    }
     return { ...res, id: row.id };
   };
 
@@ -1765,7 +1946,57 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteWork: Store["deleteWork"] = async (id) => {
     const own = guardDocument("work", id); if (own) return own;
-    return deleteRow("work_records", id, (d) => ({ ...d, work: d.work.filter((x) => x.id !== id) }));
+    const work = dbRef.current.work.find((x) => x.id === id);
+    if (!work) return { ok: false, error: "Pekerjaan tidak ditemukan." };
+    // Kartu tes tanpa dokumen boleh dihapus; riwayat nyata tidak
+    // dihapus diam-diam. Batalkan pekerjaan bila masih ada dokumen.
+    const rab = linkedRabForWork(dbRef.current.rabs, work);
+    const invoice = linkedInvoiceForWork(dbRef.current.invoices, id);
+    const receipt = linkedReceiptForWork(dbRef.current.receipts, id);
+    const flow = effectiveFlow(work);
+    const progressed = !["booking_masuk", "terjadwal_keluar", "ditunda"].includes(flow)
+      || work.status === "selesai";
+    // Jalan resmi kasus INV/00092: kartu hasil Lengkapi Riwayat
+    // (dicatat belakangan) boleh dihapus beserta jadwalnya; invoice
+    // TIDAK ikut terhapus, hanya dilepas tautannya sehingga kembali
+    // "Belum Terhubung". Pembayaran/kas/stok invoice tidak disentuh.
+    const backfilledHistory = isBackfilledWork(work) && !rab && !receipt;
+    if (!backfilledHistory && (rab || invoice || receipt || progressed)) {
+      const sebab = [
+        rab ? `RAB ${rabNoLabel(rab.no)}` : "",
+        invoice ? `Invoice ${invoiceStockLabel(invoice.no)}` : "",
+        receipt ? `Tanda Terima ${receiptNoLabel(receipt.no)}` : "",
+        progressed ? `sudah berjalan (${WORK_FLOW_LABEL[flow] || flow})` : "",
+      ].filter(Boolean).join(", ");
+      return { ok: false, error: `Pekerjaan ini tidak dihapus karena ${sebab}. Riwayat nyata dijaga; pakai Batalkan Pekerjaan bila tidak jadi dikerjakan.` };
+    }
+    // Jadwal milik kartu ikut dihapus; catatan tahap ikut lewat
+    // cascade database (demo dibersihkan manual). Invoice riwayat
+    // belakangan dilepas tautannya dulu, isinya tidak diubah.
+    if (!isDemo) {
+      const sb = getSupabase();
+      if (sb) {
+        if (backfilledHistory && invoice) {
+          const { error } = await sb.from("invoices")
+            .update({ work_record_id: null }).eq("id", invoice.id);
+          if (error) return { ok: false, error: `Tautan invoice belum bisa dilepas: ${error.message}` };
+        }
+        await sb.from("schedules").delete().eq("work_record_id", id);
+      }
+    }
+    const res = await deleteRow("work_records", id, (d) => ({
+      ...d,
+      invoices: backfilledHistory && invoice
+        ? d.invoices.map((x) => x.id === invoice.id ? { ...x, work_record_id: null } : x)
+        : d.invoices,
+      work: d.work.filter((x) => x.id !== id),
+      schedules: d.schedules.filter((x) => x.work_record_id !== id),
+      workStageEvents: d.workStageEvents.filter((x) => x.work_record_id !== id),
+    }));
+    if (res.ok) logAudit("pekerjaan", id, "hapus", backfilledHistory
+      ? `Menghapus riwayat dicatat belakangan ${work.description}; invoice ${invoice ? invoiceStockLabel(invoice.no) : ""} tetap utuh, kembali Belum Terhubung`
+      : `Menghapus pekerjaan tes ${work.description}`);
+    return res;
   };
 
   const setWorkStatus: Store["setWorkStatus"] = async (id, status) => {
@@ -1781,6 +2012,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     if (isDemo) {
       persistDemo({ ...dbRef.current, work: dbRef.current.work.map((x) => x.id === id ? { ...x, ...patch } : x) });
+      if (status === "selesai" && existing.status !== "selesai") recordStage(id, "selesai", { at: patch.completed_at || undefined });
+      else if (status === "proses" && existing.status === "menunggu") recordStage(id, "dikerjakan_lokasi");
       return { ok: true };
     }
     const sb = getSupabase();
@@ -1795,6 +2028,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? "Status Batal belum aktif di database. Jalankan SQL supabase/proses-kerja.sql di Supabase SQL Editor, lalu coba lagi."
         : res.error.message };
     }
+    if (status === "selesai" && existing.status !== "selesai") recordStage(id, "selesai", { at: patch.completed_at || undefined });
+    else if (status === "proses" && existing.status === "menunggu") recordStage(id, "dikerjakan_lokasi");
     await reload();
     return { ok: true };
   };
@@ -1841,6 +2076,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const createInvoice: Store["createInvoice"] = async (input) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (input.work_record_id) { const own = guardDocument("work", input.work_record_id); if (own) return own; }
+    // Satu kartu satu invoice aktif: kartu hasil Lengkapi Riwayat
+    // sudah punya invoice, jangan sampai terbuat invoice dobel.
+    if (input.work_record_id) {
+      const linked = linkedInvoiceForWork(dbRef.current.invoices, input.work_record_id);
+      if (linked) {
+        return {
+          ok: false, id: linked.id,
+          error: `Kartu pekerjaan ini sudah punya invoice ${invoiceStockLabel(linked.no)}. Invoice baru tidak dibuat supaya tidak dobel; buka invoice yang sudah terhubung itu.`,
+        };
+      }
+    }
     const clientGuard = guardClientChoice(input.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
@@ -1862,6 +2108,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const deltas = new Map([...trackedUsage(items)].map(([id, qty]) => [id, -qty]));
       const stock = demoInvoiceStock(d.products, deltas, `Keluar — invoice ${invoiceStockLabel(inv.no)}`);
       persistDemo({ ...d, invoices: [inv, ...d.invoices], items: [...items, ...d.items], payments: [...payments, ...d.payments], products: stock.products, stockMovements: [...stock.movements, ...d.stockMovements] });
+      if (inv.work_record_id) {
+        recordStage(inv.work_record_id, "invoice_dibuat", { source: "invoice" });
+        recordPaymentStages(inv, payments, items, "invoice");
+      }
       logAudit("invoice", inv.id, "buat", `Membuat invoice INV/${String(inv.no).padStart(5, "0")} total Rp${total.toLocaleString("id-ID")}${paid > 0 ? `, pembayaran awal Rp${paid.toLocaleString("id-ID")}` : ""}`);
       return { ok: true, id: inv.id };
     }
@@ -1887,6 +2137,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (payError) return { ok: false, error: `Invoice terbuat, tetapi pembayaran awal gagal: ${payError.message}` };
     }
     logAudit("invoice", inv.id as string, "buat", `Membuat invoice total Rp${total.toLocaleString("id-ID")}${paid > 0 ? `, pembayaran awal Rp${paid.toLocaleString("id-ID")}` : ""}`);
+    if (input.work_record_id) {
+      recordStage(input.work_record_id, "invoice_dibuat", { source: "invoice" });
+      if (paid > 0) {
+        const at = `${input.issue_date}T05:00:00.000Z`;
+        recordStage(input.work_record_id, "pembayaran_pertama", { at, source: "invoice" });
+        if (total > 0 && paid >= total) recordStage(input.work_record_id, "lunas", { at, source: "invoice" });
+      }
+    }
     await reload();
     const warning = itemWarnings(itemRes); return { ok: true, id: inv.id as string, ...(warning ? { warning } : {}) };
   };
@@ -1947,6 +2205,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : i)),
         items: [...items, ...d0.items.filter((i) => i.invoice_id !== invoiceId)],
       });
+      recordPaymentStagesFromDb(dbRef.current, invoiceId, "invoice");
       logAudit("invoice", invoiceId, "ubah", `Mengubah invoice INV/${String(existing.no).padStart(5, "0")}, status ${status}`);
       return { ok: true, id: invoiceId };
     }
@@ -2004,6 +2263,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : `Gagal menyimpan perubahan invoice: ${headerError.message}. Item lama sudah dipulihkan.`,
       };
     }
+    recordPaymentStages(
+      { ...existing, status, discount: input.discount },
+      payments,
+      input.items.map((i) => ({ ...i, id: "", invoice_id: invoiceId, subtotal: Math.round(i.qty * i.unit_price) })),
+      "invoice");
     await reload();
     logAudit("invoice", invoiceId, "ubah", `Mengubah invoice INV/${String(existing.no).padStart(5, "0")}, status ${status}`);
     const warning = itemWarnings(insertRes); return { ok: true, id: invoiceId, ...(warning ? { warning } : {}) };
@@ -2077,6 +2341,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === invoiceId), payments.filter((p) => p.invoice_id === invoiceId)) }
         : inv);
       persistDemo({ ...d, payments, invoices });
+      recordPaymentStagesFromDb(dbRef.current, invoiceId, "pembayaran");
       logAudit("pembayaran", row.id, "buat", `Mencatat pembayaran Rp${amount.toLocaleString("id-ID")} via ${method} untuk invoice`);
       return { ok: true };
     }
@@ -2099,7 +2364,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     logAudit("pembayaran", row.id, "buat", `Mencatat pembayaran Rp${amount.toLocaleString("id-ID")} via ${method} untuk invoice`);
     const fresh = await loadSupabase();
-    if (fresh) { await syncInvoiceStatus(invoiceId, fresh); await reload(); }
+    if (fresh) { await syncInvoiceStatus(invoiceId, fresh); recordPaymentStagesFromDb(fresh, invoiceId, "pembayaran"); await reload(); }
     notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === invoiceId)?.share_token);
     return { ok: true };
   };
@@ -2207,6 +2472,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) } : inv);
       persistDemo({ ...d, payments, invoices });
+      recordPaymentStagesFromDb(dbRef.current, payment.invoice_id, "pembayaran");
       logAudit("pembayaran", paymentId, "koreksi", `Mengoreksi pembayaran menjadi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}: ${reason.trim()}`);
       return { ok: true };
     }
@@ -2216,7 +2482,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
     logAudit("pembayaran", paymentId, "koreksi", `Mengoreksi pembayaran menjadi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}: ${reason.trim()}`);
     const fresh = await loadSupabase();
-    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); recordPaymentStagesFromDb(fresh, payment.invoice_id, "pembayaran"); await reload(); }
     return { ok: true };
   };
 
@@ -2237,6 +2503,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) } : inv);
       persistDemo({ ...d, payments, invoices });
+      recordPaymentStagesFromDb(dbRef.current, payment.invoice_id, "pembayaran");
       logAudit("pembayaran", paymentId, "batalkan", `Membatalkan pembayaran Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
       return { ok: true };
     }
@@ -2246,7 +2513,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
     logAudit("pembayaran", paymentId, "batalkan", `Membatalkan ${isRefund(payment) ? "refund" : "pembayaran"} Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
     const fresh = await loadSupabase();
-    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); recordPaymentStagesFromDb(fresh, payment.invoice_id, "pembayaran"); await reload(); }
     if (payment.invoice_id) notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
     return { ok: true };
   };
@@ -2328,6 +2595,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? { ...i, status: deriveStatus(i, d.items.filter((it) => it.invoice_id === i.id), payments.filter((x) => x.invoice_id === i.id)) }
         : i);
       persistDemo({ ...d, payments, invoices });
+      recordPaymentStagesFromDb(dbRef.current, invoiceId, "kas");
       logAudit("pembayaran", paymentId, "alokasi", `Menempel DP Rp${bersih.toLocaleString("id-ID")} ke invoice INV/${String(inv.no).padStart(5, "0")}`);
       return { ok: true };
     }
@@ -2341,7 +2609,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     logAudit("pembayaran", paymentId, "alokasi", `Menempel DP Rp${bersih.toLocaleString("id-ID")} ke invoice INV/${String(inv.no).padStart(5, "0")}`);
     const fresh = await loadSupabase();
-    if (fresh) { await syncInvoiceStatus(invoiceId, fresh); await reload(); }
+    if (fresh) { await syncInvoiceStatus(invoiceId, fresh); recordPaymentStagesFromDb(fresh, invoiceId, "pembayaran"); await reload(); }
     notifyTelegram("invoice", inv.share_token);
     return { ok: true };
   };
@@ -2408,6 +2676,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) }
         : inv);
       persistDemo({ ...d, payments, invoices });
+      recordPaymentStagesFromDb(dbRef.current, payment.invoice_id, "pembayaran");
       logAudit("pembayaran", row.id, "refund", ringkas);
       return { ok: true };
     }
@@ -2418,7 +2687,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (error) return { ok: false, error: kasSqlError(error.message) || error.message };
     logAudit("pembayaran", row.id, "refund", ringkas);
     const fresh = await loadSupabase();
-    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); recordPaymentStagesFromDb(fresh, payment.invoice_id, "pembayaran"); await reload(); }
     if (payment.invoice_id) {
       notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
     }
@@ -2428,6 +2697,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setInvoiceStatus: Store["setInvoiceStatus"] = async (invoiceId, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("invoice", invoiceId); if (own) return own;
+    if (status !== "batal") {
+      const inv0 = dbRef.current.invoices.find((i) => i.id === invoiceId);
+      const linked = inv0?.work_record_id
+        ? linkedInvoiceForWork(dbRef.current.invoices, inv0.work_record_id) : null;
+      if (inv0?.status === "batal" && linked && linked.id !== invoiceId) {
+        return { ok: false, error: `Kartu pekerjaan invoice ini sudah punya invoice aktif ${invoiceStockLabel(linked.no)}, jadi invoice batal ini tidak diaktifkan lagi supaya tidak dobel.` };
+      }
+    }
     // Invoice batal yang diaktifkan lagi mengurangi stok kembali:
     // tolak bila stok sekarang tidak cukup, jangan sampai minus.
     {
@@ -2464,6 +2741,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const nextStatus = willBatal ? "batal" : deriveStatus({ ...inv, status: "belum_lunas" }, d.items.filter((i) => i.invoice_id === invoiceId), d.payments.filter((p) => p.invoice_id === invoiceId));
       persistDemo({ ...d, products, stockMovements: [...movements, ...d.stockMovements], invoices: d.invoices.map((i) => (i.id === invoiceId ? { ...i, status: nextStatus } : i)) });
+      if (nextStatus !== "batal") recordPaymentStagesFromDb(dbRef.current, invoiceId, "invoice");
       logAudit("invoice", invoiceId, "status", `Mengubah status invoice INV/${String(inv.no).padStart(5, "0")} menjadi ${nextStatus}`);
       return { ok: true };
     }
@@ -2478,6 +2756,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error } = await sb.from("invoices").update({ status: next }).eq("id", invoiceId);
     if (error) return { ok: false, error: error.message };
     logAudit("invoice", invoiceId, "status", `Mengubah status invoice menjadi ${next}`);
+    if (next !== "batal") recordPaymentStagesFromDb(dbRef.current, invoiceId, "invoice");
     await reload();
     notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === invoiceId)?.share_token);
     return { ok: true };
@@ -2591,6 +2870,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ...res, id: row.id };
   };
 
+  /** Jadwal baru yang terhubung kartu = tahap terjadwal/survey/
+   *  antar kembali tercatat otomatis. Edit/jadwalkan ulang tidak
+   *  mencatat tahap baru (rencana berubah, tahapnya sama). */
+  const recordScheduleStage = (row: Schedule, isNew: boolean) => {
+    if (!isNew || !row.work_record_id || row.status !== "terjadwal" || row.backfilled_at) return;
+    const stage: WorkStageKey = row.kind === "survey" ? "survey"
+      : row.kind === "antar_kembali" ? "antar_kembali"
+      : row.kind === "kunjungan_lagi" ? "kunjungan_lagi"
+      : "terjadwal";
+    recordStage(row.work_record_id, stage, { source: "jadwal" });
+  };
+
   const saveSchedule: Store["saveSchedule"] = async (s) => {
     if (s.id) { const own = guardDocument("schedule", s.id); if (own) return own; }
     if (s.work_record_id) { const own = guardDocument("work", s.work_record_id); if (own) return own; }
@@ -2616,6 +2907,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
+    // Satu kartu satu jadwal aktif per jenis (keluar/antar kembali/
+    // survey/kunjungan lagi boleh beda jenis). Jadwal selesai/batal
+    // tidak menghalangi jadwal berikutnya.
+    if (row.work_record_id && row.status === "terjadwal") {
+      const kind = row.kind || "keluar";
+      const linked = linkedScheduleForWork(dbRef.current.schedules, row.work_record_id, kind, row.id);
+      if (linked) {
+        return {
+          ok: false, id: linked.id,
+          error: `Kartu pekerjaan ini sudah punya jadwal aktif jenis yang sama (${linked.title}, ${linked.scheduled_date}). Jadwal baru tidak dibuat supaya tidak dobel; ubah jadwal yang sudah ada atau batalkan dulu bila memang diganti.`,
+        };
+      }
+    }
     if (!row.title) return { ok: false, error: "Judul/jenis pekerjaan wajib diisi." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.scheduled_date)) return { ok: false, error: "Tanggal jadwal wajib diisi." };
     if (row.duration_minutes != null && row.duration_minutes < 0) return { ok: false, error: "Durasi tidak boleh negatif." };
@@ -2636,6 +2940,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { created_at: _fc, updated_at: _fu, guest_name: _fg, guest_whatsapp: _fw, ...fallbackPayload } = fallbackRow;
       const retry = await upsertRow("schedules", fallbackPayload as Schedule, applyRow(fallbackRow));
       if (!retry.ok) return { ok: false, error: scheduleTableError(retry.error || "Gagal menyimpan jadwal.") };
+      recordScheduleStage(row, !existing);
       return {
         ok: true,
         id: row.id,
@@ -2645,12 +2950,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
     }
     if (!res.ok && !isDemo) return { ok: false, error: scheduleTableError(res.error || "Gagal menyimpan jadwal.") };
+    if (res.ok) recordScheduleStage(row, !existing);
     return { ...res, id: row.id };
   };
 
   const setScheduleStatus: Store["setScheduleStatus"] = async (id, status, workRecordId) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("schedule", id); if (own) return own;
+    if (status === "terjadwal") {
+      const sched = dbRef.current.schedules.find((x) => x.id === id);
+      const workId = workRecordId !== undefined ? workRecordId : sched?.work_record_id;
+      if (sched && workId) {
+        const linked = linkedScheduleForWork(
+          dbRef.current.schedules, workId, sched.kind || "keluar", id);
+        if (linked) {
+          return { ok: false, error: `Kartu pekerjaan ini sudah punya jadwal aktif jenis yang sama (${linked.title}, ${linked.scheduled_date}). Jadwal ini tidak diaktifkan supaya tidak dobel.` };
+        }
+      }
+    }
     if (isDemo) {
       const d = dbRef.current;
       if (!d.schedules.some((x) => x.id === id)) return { ok: false, error: "Jadwal tidak ditemukan." };
@@ -2810,6 +3127,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (res.warning) warnings.push(res.warning);
     }
 
+    recordPaymentStages(
+      { ...inv, work_record_id: workId },
+      dbRef.current.payments, dbRef.current.items,
+      "dicatat_belakangan", true);
     logAudit("invoice", invoiceId, "lengkapi-riwayat",
       `Melengkapi riwayat invoice INV/${String(inv.no).padStart(5, "0")} dicatat belakangan tanggal ${date}: ${createdCard ? "kartu pekerjaan dibuat" : "kartu pekerjaan yang sudah ada dipakai"}, ${createdSchedule ? "jadwal selesai dibuat" : "jadwal yang sudah ada dipakai"}`);
     const warning = [...new Set(warnings)].join(" ");
@@ -2818,6 +3139,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 
   // --- RAB (Rencana Anggaran Biaya / penawaran) ---
+  /** Tahap RAB pada kartu terhubung dicatat otomatis. */
+  const recordRabStage = (
+    workId: string | null | undefined,
+    status: RabStatus,
+    isNew: boolean,
+    prevStatus?: RabStatus,
+  ) => {
+    if (!workId) return;
+    if (isNew) recordStage(workId, "rab_dibuat", { source: "rab" });
+    if (status !== prevStatus && status === "terkirim") {
+      recordStage(workId, "menunggu_persetujuan_rab", { source: "rab" });
+    }
+    if (status !== prevStatus && status === "disetujui") {
+      recordStage(workId, "rab_disetujui", { source: "rab" });
+    }
+  };
+
+  const deleteSchedule: Store["deleteSchedule"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("schedule", id); if (own) return own;
+    const schedule = dbRef.current.schedules.find((x) => x.id === id);
+    if (!schedule) return { ok: false, error: "Jadwal tidak ditemukan." };
+    // Jadwal tes/tanpa dokumen terhubung boleh dihapus. Jadwal yang
+    // menjadi riwayat nyata (kartu berjalan/selesai, atau kartunya
+    // punya RAB/Invoice/Tanda Terima aktif) tidak dihapus diam-diam:
+    // sebabnya disebut, pilihannya Batalkan Jadwal.
+    const work = schedule.work_record_id
+      ? dbRef.current.work.find((x) => x.id === schedule.work_record_id) : undefined;
+    if (work) {
+      const rab = linkedRabForWork(dbRef.current.rabs, work);
+      const invoice = linkedInvoiceForWork(dbRef.current.invoices, work.id);
+      const receipt = linkedReceiptForWork(dbRef.current.receipts, work.id);
+      const flow = effectiveFlow(work);
+      const progressed = !["booking_masuk", "terjadwal_keluar", "ditunda"].includes(flow)
+        || work.status === "selesai" || schedule.status === "selesai";
+      // Jadwal hasil Lengkapi Riwayat (dicatat belakangan) boleh
+      // dihapus; invoice-nya tidak ikut terhapus dan tidak berubah.
+      const backfilledHistory = (isBackfilledWork(work) || isBackfilledSchedule(schedule))
+        && !rab && !receipt;
+      if (!backfilledHistory && (rab || invoice || receipt || progressed)) {
+        const sebab = [
+          rab ? `RAB ${rabNoLabel(rab.no)}` : "",
+          invoice ? `Invoice ${invoiceStockLabel(invoice.no)}` : "",
+          receipt ? `Tanda Terima ${receiptNoLabel(receipt.no)}` : "",
+          progressed ? `pekerjaan sudah berjalan (${WORK_FLOW_LABEL[flow] || flow})` : "",
+        ].filter(Boolean).join(", ");
+        return { ok: false, error: `Jadwal ini tidak dihapus karena terhubung riwayat nyata: ${sebab}. Pakai Batalkan Jadwal bila tidak jadi berangkat, atau hapus dari kartu Pekerjaan bila kartunya memang tes tanpa dokumen.` };
+      }
+    }
+    const res = await deleteRow("schedules", id, (d) => ({
+      ...d, schedules: d.schedules.filter((x) => x.id !== id),
+    }));
+    if (res.ok) logAudit("jadwal", id, "hapus", `Menghapus jadwal ${schedule.title} ${schedule.scheduled_date}`);
+    return res;
+  };
+
   const saveRab: Store["saveRab"] = async (input) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (!input.title.trim()) return { ok: false, error: "Perihal/judul RAB wajib diisi." };
@@ -2833,6 +3210,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const existing = input.id ? dbRef.current.rabs.find((r) => r.id === input.id) : undefined;
     if (input.id && !existing) return { ok: false, error: "RAB tidak ditemukan." };
+    // Satu kartu satu RAB aktif. RAB batal tidak menghalangi pengganti.
+    {
+      const workId = input.work_record_id !== undefined
+        ? input.work_record_id : existing?.work_record_id ?? null;
+      if (workId && input.status !== "batal") {
+        const work = dbRef.current.work.find((w) => w.id === workId);
+        const linked = linkedRabForWork(dbRef.current.rabs, work || { id: workId, rab_id: null });
+        if (linked && linked.id !== input.id) {
+          return {
+            ok: false, id: linked.id,
+            error: `Kartu pekerjaan ini sudah punya RAB aktif ${rabNoLabel(linked.no)}. RAB baru tidak dibuat supaya tidak dobel; buka RAB yang sudah terhubung.`,
+          };
+        }
+      }
+    }
     if (existing) { const own = guardOwn(existing.created_by, "RAB"); if (own) return own; }
     const clientGuard = guardClientChoice(input.client_id, existing?.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(items); if (catalog) return catalog;
@@ -2859,6 +3251,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         rabs: existing ? d.rabs.map((r) => (r.id === rab.id ? rab : r)) : [rab, ...d.rabs],
         rabItems: [...rabItems, ...d.rabItems.filter((i) => i.rab_id !== rab.id)],
       });
+      recordRabStage(rab.work_record_id, input.status, !existing, existing?.status);
       return { ok: true, id: rab.id };
     }
     const sb = getSupabase();
@@ -2892,6 +3285,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await reload();
       return { ok: false, error: rabTableError(insRes.error) };
     }
+    recordRabStage(
+      input.work_record_id !== undefined ? input.work_record_id : existing?.work_record_id,
+      input.status, !existing, existing?.status);
     await reload();
     if (existing) notifyTelegram("rab", existing.share_token);
     const warning = itemWarnings(insRes);
@@ -2911,14 +3307,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setRabStatus: Store["setRabStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("rab", id); if (own) return own;
+    const rabBefore = dbRef.current.rabs.find((r) => r.id === id);
+    if (status !== "batal" && rabBefore?.status === "batal" && rabBefore.work_record_id) {
+      const work = dbRef.current.work.find((w) => w.id === rabBefore.work_record_id);
+      const linked = linkedRabForWork(dbRef.current.rabs, work || { id: rabBefore.work_record_id, rab_id: null });
+      if (linked && linked.id !== id) {
+        return { ok: false, error: `Kartu pekerjaan RAB ini sudah punya RAB aktif ${rabNoLabel(linked.no)}, jadi RAB batal ini tidak diaktifkan lagi supaya tidak dobel.` };
+      }
+    }
     if (isDemo) {
       persistDemo({ ...dbRef.current, rabs: dbRef.current.rabs.map((r) => (r.id === id ? { ...r, status } : r)) });
+      recordRabStage(rabBefore?.work_record_id, status, false, rabBefore?.status);
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const { error } = await sb.from("rabs").update({ status }).eq("id", id);
     if (error) return { ok: false, error: rabTableError(error.message) };
+    recordRabStage(rabBefore?.work_record_id, status, false, rabBefore?.status);
     await reload();
     notifyTelegram("rab", dbRef.current.rabs.find((r) => r.id === id)?.share_token);
     return { ok: true };
@@ -2955,8 +3361,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .sort((a, b) => groupOrder[a.group_name] - groupOrder[b.group_name]);
     if (items.length === 0) return { ok: false, error: "RAB belum punya item." };
     const issueDate = todayISO();
+    const linkedWork = rab.work_record_id
+      ? d.work.find((w) => w.id === rab.work_record_id) : undefined;
+    const canLinkWork = Boolean(linkedWork
+      && (user?.role === "admin" || linkedWork.created_by === user?.id));
     const res = await createInvoice({
-      client_id: rab.client_id, work_record_id: null, issue_date: issueDate,
+      client_id: rab.client_id,
+      work_record_id: canLinkWork ? rab.work_record_id! : null,
+      issue_date: issueDate,
       // Sama seperti invoice manual: jatuh tempo bawaan 7 hari dari
       // tanggal terbit, tetap bisa diubah manual di editor invoice.
       due_date: addDaysISO(issueDate, 7), discount: rab.discount,
@@ -2970,6 +3382,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       initialPayment: 0, paymentMethod: "Tunai",
     });
     if (!res.ok || !res.id) return res;
+    recordRabStage(rab.work_record_id, "disetujui", false, rab.status);
     if (isDemo) {
       const fresh = dbRef.current;
       persistDemo({
@@ -3001,6 +3414,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // (wajib alasan + tercatat), tidak lewat edit biasa.
     if (existing && (input.estimated_done || null) !== (existing.estimated_done || null)) {
       return { ok: false, error: "Estimasi selesai tidak diubah dari edit biasa. Pakai menu Update Estimasi & Berita di detail tanda terima supaya alasan dan riwayatnya tercatat." };
+    }
+    // Satu kartu satu tanda terima aktif. Yang sudah diambil
+    // (arsip) tidak menghalangi tanda terima berikutnya.
+    {
+      const workId = input.work_record_id !== undefined
+        ? input.work_record_id : existing?.work_record_id ?? null;
+      if (workId && input.status !== "sudah_diambil") {
+        const linked = linkedReceiptForWork(dbRef.current.receipts, workId);
+        if (linked && linked.id !== input.id) {
+          return {
+            ok: false, id: linked.id,
+            error: `Kartu pekerjaan ini sudah punya tanda terima aktif ${receiptNoLabel(linked.no)}. Tanda terima baru tidak dibuat supaya tidak dobel; buka tanda terima yang sudah terhubung.`,
+          };
+        }
+      }
     }
     const header = {
       client_id: input.client_id, item_name: input.item_name.trim(),
@@ -3094,6 +3522,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setReceiptStatus: Store["setReceiptStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("receipt", id); if (own) return own;
+    if (status !== "sudah_diambil") {
+      const current0 = dbRef.current.receipts.find((r) => r.id === id);
+      if (current0?.status === "sudah_diambil" && current0.work_record_id) {
+        const linked = linkedReceiptForWork(dbRef.current.receipts, current0.work_record_id);
+        if (linked && linked.id !== id) {
+          return { ok: false, error: `Kartu pekerjaan tanda terima ini sudah punya tanda terima aktif ${receiptNoLabel(linked.no)}, jadi yang sudah diambil ini tidak diaktifkan lagi supaya tidak dobel.` };
+        }
+      }
+    }
     const current = dbRef.current.receipts.find((r) => r.id === id);
     const status_history = current ? appendStatusHistory(current, status) : undefined;
     if (isDemo) {
@@ -3292,13 +3729,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, stageError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
     saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
-    setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
+    setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, deleteSchedule, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, kasSqlMissing]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, kasSqlMissing, stageError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

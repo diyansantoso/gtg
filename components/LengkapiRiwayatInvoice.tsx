@@ -13,7 +13,7 @@
  */
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarCheck2, Check, ChevronDown, ClipboardList, History } from "lucide-react";
+import { CalendarCheck2, Check, ChevronDown, ClipboardList, History, Trash2 } from "lucide-react";
 import { Btn, Card, CardBody, CardHeader, Field, inputCls } from "./ui";
 import { useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
@@ -29,7 +29,7 @@ export function LengkapiRiwayatInvoice({ invoice, items, client }: {
   items: InvoiceItem[];
   client: Client | null;
 }) {
-  const { db, completeInvoiceHistory } = useStore();
+  const { db, completeInvoiceHistory, deleteWork } = useStore();
   const state = invoiceHistoryState(invoice, db.work, db.schedules);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,6 +63,20 @@ export function LengkapiRiwayatInvoice({ invoice, items, client }: {
     });
   }
 
+  async function removeHistory() {
+    if (!state.work) return;
+    if (!confirm("Hapus riwayat terhubung invoice ini? Kartu pekerjaan dan jadwal hasil dicatat belakangan akan hilang permanen. Invoice ini TIDAK ikut terhapus; invoice tetap utuh dan kembali Belum Terhubung, pembayaran/kas/stoknya tidak berubah.")) return;
+    setBusy(true);
+    setNotice({ tone: "warn", text: "Memproses penghapusan riwayat… invoice tidak disentuh." });
+    const res = await deleteWork(state.work.id);
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: "error", text: `Riwayat tidak dihapus: ${res.error || "coba lagi."}` });
+      return;
+    }
+    setNotice({ tone: "ok", text: "Berhasil: riwayat terhubung dihapus. Invoice tetap utuh dan sekarang Belum Terhubung." });
+  }
+
   return (
     <Card>
       <CardHeader title="Riwayat Pekerjaan" action={state.complete ? (
@@ -89,6 +103,12 @@ export function LengkapiRiwayatInvoice({ invoice, items, client }: {
               <Link href={`/jadwal?tanggal=${state.schedule.scheduled_date}`}>
                 <Btn variant="outline"><CalendarCheck2 className="h-4 w-4" /> Lihat Jadwal</Btn>
               </Link>
+              {backfilled && (
+                <Btn variant="outline" disabled={busy} onClick={() => void removeHistory()}
+                  className="border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40">
+                  <Trash2 className="h-4 w-4" /> Hapus Riwayat Terhubung
+                </Btn>
+              )}
             </div>
           </>
         ) : (

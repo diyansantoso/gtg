@@ -19,6 +19,7 @@ import {
 import type { Invoice, InvoiceItem } from "../../lib/types";
 import type { DB } from "../../lib/demo";
 import { itemKind, itemProfit, summarizeProfit } from "../../lib/profit";
+import { AnalisaDurasiPanel } from "../../components/AnalisaDurasiPanel";
 
 type Periode = "harian" | "mingguan" | "bulanan" | "tahunan";
 type Metrik = "pendapatan" | "invoice" | "pekerjaan";
@@ -557,7 +558,7 @@ function KeuntunganPanel({ db, notaValid, itemsByInvoice, today }: {
 }
 
 export default function LaporanPage() {
-  const { db, user } = useStore();
+  const { db, user, stageError } = useStore();
   const today = todayISO();
   const [periode, setPeriode] = useState<Periode>("harian");
   const [metrik, setMetrik] = useState<Metrik>("pendapatan");
@@ -813,6 +814,8 @@ export default function LaporanPage() {
           {user?.role === "admin" && (
             <KeuntunganPanel db={db} notaValid={notaValid} itemsByInvoice={itemsByInvoice} today={today} />
           )}
+
+          <AnalisaDurasiPanel db={db} stageError={stageError} clientName={clientName} />
 
           {/* Tab periode */}
           <div className="mb-2 flex flex-wrap items-center gap-3">

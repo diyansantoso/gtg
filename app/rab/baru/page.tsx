@@ -1,12 +1,14 @@
 "use client";
 
 import { Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Shell } from "../../../components/Shell";
-import { PageTitle } from "../../../components/ui";
+import { Btn, Card, PageTitle } from "../../../components/ui";
 import { RabEditor } from "../../../components/RabEditor";
 import { useStore } from "../../../lib/store";
-import { addDaysISO, todayISO } from "../../../lib/utils";
+import { addDaysISO, rabNoLabel, todayISO } from "../../../lib/utils";
+import { linkedRabForWork } from "../../../lib/durasi-tahap";
 
 function RabBaruInner() {
   const { db, saveRab } = useStore();
@@ -14,11 +16,33 @@ function RabBaruInner() {
   const params = useSearchParams();
   const workId = params.get("work");
   const work = workId ? db.work.find((w) => w.id === workId) : undefined;
+  const linkedRab = linkedRabForWork(db.rabs, work);
   const nextNo = Math.max(0, ...db.rabs.map((r) => r.no)) + 1;
   const today = todayISO();
   return (
     <Shell>
       <PageTitle title="Buat RAB" subtitle="Susun penawaran harga; nomor RAB dibuat otomatis saat disimpan." />
+      {linkedRab ? (
+        <Card className="p-5 sm:p-6">
+          <p role="status" className="text-base font-extrabold text-navy-700 dark:text-slate-50">
+            Kartu pekerjaan ini sudah punya RAB aktif {rabNoLabel(linkedRab.no)}.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            Satu kartu hanya satu RAB aktif, jadi RAB baru tidak dibuat
+            supaya tidak dobel. Buka RAB yang sudah terhubung untuk
+            mengedit atau mengirimnya. RAB pengganti bisa dibuat sesudah
+            RAB lama dibatalkan.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <Link href={`/rab/detail/${linkedRab.id}`}>
+              <Btn variant="navy">Lihat RAB {rabNoLabel(linkedRab.no)}</Btn>
+            </Link>
+            <Link href="/rab/baru">
+              <Btn variant="outline">Buat RAB Terpisah Tanpa Kartu</Btn>
+            </Link>
+          </div>
+        </Card>
+      ) : (
       <RabEditor
         previewNo={nextNo}
         submitLabel="Simpan RAB"
@@ -36,6 +60,7 @@ function RabBaruInner() {
           return res;
         }}
       />
+      )}
     </Shell>
   );
 }

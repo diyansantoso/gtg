@@ -42,6 +42,36 @@ export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> 
 ];
 export const WORK_FLOW_LABEL: Record<string, string> = Object.fromEntries(
   WORK_FLOW_OPTIONS.map((o) => [o.value, o.label]));
+/**
+ * Tahap yang waktunya dicatat otomatis untuk analisa durasi
+ * (Tahap I). Sebagian sama dengan status alur kartu, sebagian
+ * kejadian di dokumen terhubung (RAB, jadwal antar, invoice,
+ * pembayaran). Diyan tidak mengisi apa pun: store mencatatnya
+ * sendiri setiap transisi terjadi.
+ */
+export type WorkStageKey =
+  | "booking" | "survey" | "rab_dibuat" | "menunggu_persetujuan_rab"
+  | "rab_disetujui" | "terjadwal" | "berangkat" | "dikerjakan_lokasi"
+  | "selesai_lokasi" | "barang_workshop" | "menunggu_sparepart"
+  | "sparepart_datang" | "siap_diantar" | "antar_kembali"
+  | "kunjungan_lagi" | "ditunda" | "selesai" | "invoice_dibuat"
+  | "pembayaran_pertama" | "belum_lunas" | "lunas";
+/** Satu catatan waktu tahap pekerjaan (tabel work_stage_events). */
+export interface WorkStageEvent {
+  id: string;
+  work_record_id: string;
+  stage: WorkStageKey;
+  /** Kapan tahap itu terjadi (bukan kapan barisnya ditulis). */
+  occurred_at: string;
+  /** Jalur pencatatnya: otomatis/jadwal/rab/invoice/pembayaran/kas/
+   * tanda_terima/edit/dicatat_belakangan. */
+  source: string;
+  /** True = riwayat dilengkapi belakangan (Lengkapi Riwayat);
+   * bawaan tidak ikut rata-rata analisa durasi. */
+  is_backfilled: boolean;
+  created_by: string | null;
+  created_at: string;
+}
 export type SparepartOrderStatus = "belum_dipesan" | "sudah_dipesan" | "dalam_pengiriman";
 export const SPAREPART_STATUS_OPTIONS: Array<{ value: SparepartOrderStatus; label: string }> = [
   { value: "belum_dipesan", label: "Belum Dipesan" },

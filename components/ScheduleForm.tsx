@@ -6,7 +6,8 @@ import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
-import { SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
+import { SCHEDULE_KIND_LABEL, SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
+import { linkedScheduleForWork } from "../lib/durasi-tahap";
 import { addDaysISO, formatDateId, formatDurationMinutes, todayISO } from "../lib/utils";
 import {
   resolveScheduleGuest, scheduleGuestDisplayName, scheduleLocationRequired, WORKSHOP_LOCATION,
@@ -329,6 +330,21 @@ export function ScheduleForm({ initial, reactivateOnSave = false, rescheduleFrom
           </div>
         )}
 
+        {(() => {
+          const kind = form.kind || initial.kind || "keluar";
+          const dup = linkedScheduleForWork(
+            db.schedules, form.work_record_id ?? initial.work_record_id, kind, savedId || form.id);
+          const willBeActive = (reactivateOnSave ? "terjadwal" : form.status || initial.status || "terjadwal") === "terjadwal";
+          return dup && willBeActive ? (
+            <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              Kartu pekerjaan ini sudah punya jadwal aktif {SCHEDULE_KIND_LABEL[kind]}:
+              {" "}{dup.title}, {formatDateId(dup.scheduled_date)}. Satu kartu hanya
+              satu jadwal aktif per jenis, jadi jadwal ini tidak akan tersimpan
+              sebagai dobel. Ubah jadwal yang sudah ada, pilih jenis lain, atau
+              batalkan jadwal lama dulu.
+            </p>
+          ) : null;
+        })()}
         <ErrorBox text={error} />
         {notice && (
           <p role="status" className="rounded-xl bg-teal-50 px-4 py-3 text-sm font-bold leading-relaxed text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">

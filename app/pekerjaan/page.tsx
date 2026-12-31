@@ -16,6 +16,8 @@ import { guestForWork } from "../../lib/schedule-guest";
 import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type SparepartOrderStatus, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { cashAmount, formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
 import { lateDays, lateLabel } from "../../lib/terlewat";
+import { GarisWaktuTahap } from "../../components/GarisWaktuTahap";
+import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -49,7 +51,7 @@ function flowStepIndex(flow: WorkFlowStatus): number {
 }
 
 function PekerjaanInner() {
-  const { db, user, schedulesError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
+  const { db, user, schedulesError, stageError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
@@ -72,6 +74,7 @@ function PekerjaanInner() {
   const [movingId, setMovingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Partial<WorkRecord> | null>(null);
   const [error, setError] = useState("");
+  const [lastNotice, setLastNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [scheduleId, setScheduleId] = useState<string | null>(null);
   const [scheduleTitle, setScheduleTitle] = useState("");
@@ -94,6 +97,7 @@ function PekerjaanInner() {
     const work = db.work.find((w) => w.id === id);
     if (!work) return;
     handledKartu.current = id;
+    if (params.get("detail") === "1") setDetailFor(work);
     if (work.status !== "batal") setTab(work.status);
     setHighlightId(id);
     const timer = setTimeout(() => {
@@ -251,11 +255,12 @@ function PekerjaanInner() {
     }
   }
 
+  /** RAB aktif satu-satunya untuk kartu ini (batal tidak menghalangi). */
   function linkedRab(w: WorkRecord) {
-    return w.rab_id ? db.rabs.find((r) => r.id === w.rab_id) : db.rabs.find((r) => r.work_record_id === w.id);
+    return linkedRabForWork(db.rabs, w) || undefined;
   }
   function linkedInvoice(w: WorkRecord) {
-    return db.invoices.find((i) => i.work_record_id === w.id);
+    return linkedInvoiceForWork(db.invoices, w.id) || undefined;
   }
   function linkedReceipts(w: WorkRecord) {
     return db.receipts.filter((r) => r.work_record_id === w.id);
@@ -320,8 +325,12 @@ function PekerjaanInner() {
           run: () => void moveFlow(w, linkedReceipts(w).length ? "barang_workshop" : "dikerjakan_lokasi") };
       case "barang_workshop":
         return { label: "Siap Diantar", hint: "Barang selesai di workshop dan siap diantar kembali.", run: () => void moveFlow(w, "siap_diantar") };
-      case "siap_diantar":
-        return { label: "Jadwal Antar Kembali", hint: "Atur jadwal antar kembali ke pelanggan.", run: () => void moveFlow(w, "terjadwal") };
+      case "siap_diantar": {
+        const antar = linkedScheduleForWork(db.schedules, w.id, "antar_kembali");
+        return antar
+          ? { label: "Lihat Jadwal Antar Kembali", hint: `Jadwal antar kembali sudah ada ${formatDateId(antar.scheduled_date)}.`, run: () => router.push(`/jadwal?tanggal=${antar.scheduled_date}`) }
+          : { label: "Jadwal Antar Kembali", hint: "Atur jadwal antar kembali ke pelanggan.", run: () => void moveFlow(w, "terjadwal") };
+      }
       case "kunjungan_lagi":
         return { label: "Jadwalkan Lagi", hint: "Perlu kunjungan berikutnya ke lokasi.", run: () => void moveFlow(w, "terjadwal") };
       case "ditunda":
@@ -329,7 +338,7 @@ function PekerjaanInner() {
       case "selesai":
       case "invoice_dibuat":
         return invoice
-          ? { label: "Lihat Invoice", hint: "Invoice sudah terhubung ke kartu ini.", run: () => router.push(`/invoice/detail/${invoice.id}`) }
+          ? { label: `Lihat Invoice ${invoiceNoLabel(invoice.no)}`, hint: `Invoice ${invoiceNoLabel(invoice.no)} sudah terhubung ke kartu ini.`, run: () => router.push(`/invoice/detail/${invoice.id}`) }
           : isClaim && w.warranty_status === "berlaku"
             ? { label: "Buat Invoice Garansi Rp0", hint: "Garansi berlaku: invoice terisi layanan garansi Rp0.", run: () => router.push(`/invoice/baru?work=${w.id}`) }
             : isClaim
@@ -338,6 +347,16 @@ function PekerjaanInner() {
       default:
         return null;
     }
+  }
+
+  async function removeWork(w: WorkRecord) {
+    const inv = linkedInvoice(w);
+    if (!confirm(`Hapus pekerjaan "${w.description}"? Kartu tes atau riwayat dicatat belakangan akan hilang permanen beserta jadwalnya.${inv ? ` Invoice ${invoiceNoLabel(inv.no)} TIDAK ikut terhapus; invoice tetap utuh dan kembali Belum Terhubung, pembayaran/kas/stoknya tidak berubah.` : ""} Kartu riwayat nyata lain akan ditolak dengan sebabnya.`)) return;
+    setError(""); setLastNotice("");
+    setCardNotice((prev) => ({ ...prev, [w.id]: { ok: true, text: "Memproses penghapusan pekerjaan…" } }));
+    const res = await deleteWork(w.id);
+    if (!res.ok) setCardNotice((prev) => ({ ...prev, [w.id]: { ok: false, text: `Tidak dihapus: ${res.error || "pekerjaan tidak bisa dihapus."}` } }));
+    else setLastNotice(`Berhasil: pekerjaan "${w.description}" dihapus.`);
   }
 
   /** Menu titik tiga: Edit, RAB, Invoice, pilihan jarang, Hapus. */
@@ -361,9 +380,9 @@ function PekerjaanInner() {
             <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); setEditing(w); }} className={itemCls}>
               <Pencil className="h-4 w-4 shrink-0" aria-hidden /> Edit Pekerjaan
             </button>
-            {linkedReceipts(w).length > 0 ? (
-              <Link href={`/tanda-terima/detail/${linkedReceipts(w)[0].id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
-                <PackageCheck className="h-4 w-4 shrink-0" aria-hidden /> Tanda Terima {receiptNoLabel(linkedReceipts(w)[0].no)}
+            {linkedReceiptForWork(db.receipts, w.id) ? (
+              <Link href={`/tanda-terima/detail/${linkedReceiptForWork(db.receipts, w.id)!.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
+                <PackageCheck className="h-4 w-4 shrink-0" aria-hidden /> Lihat Tanda Terima {receiptNoLabel(linkedReceiptForWork(db.receipts, w.id)!.no)}
               </Link>
             ) : (flow === "barang_workshop" || flow === "menunggu_sparepart") && w.status !== "batal" && (
               <Link href={`/tanda-terima/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
@@ -377,7 +396,7 @@ function PekerjaanInner() {
             )}
             {rab ? (
               <Link href={`/rab/detail/${rab.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
-                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat RAB ({rab.status})
+                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat RAB {rabNoLabel(rab.no)} ({rab.status})
               </Link>
             ) : w.status !== "batal" && flow !== "selesai" && flow !== "invoice_dibuat" && (
               <Link href={`/rab/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
@@ -386,7 +405,7 @@ function PekerjaanInner() {
             )}
             {invoice ? (
               <Link href={`/invoice/detail/${invoice.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
-                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat Invoice
+                <FileText className="h-4 w-4 shrink-0" aria-hidden /> Lihat Invoice {invoiceNoLabel(invoice.no)}
               </Link>
             ) : w.status !== "batal" && (
               <Link href={`/invoice/baru?work=${w.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
@@ -426,8 +445,8 @@ function PekerjaanInner() {
                 <Ban className="h-4 w-4 shrink-0" aria-hidden /> Batalkan Pekerjaan
               </button>
             )}
-            <button type="button" role="menuitem"
-              onClick={() => { setOpenMenuId(""); if (confirm("Hapus catatan pekerjaan ini?")) void deleteWork(w.id); }}
+            <button type="button" role="menuitem" disabled={!!movingId}
+              onClick={() => { setOpenMenuId(""); void removeWork(w); }}
               className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 dark:text-red-300 dark:hover:bg-red-950/40">
               <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Pekerjaan
             </button>
@@ -687,10 +706,20 @@ function PekerjaanInner() {
             Jadwal “{completed.title}” selesai dan catatan pekerjaan sudah tersimpan.
           </p>
           <span className="flex flex-wrap gap-2">
-            <Link href={`/invoice/baru?work=${completed.workId}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-              <FileText className="h-3.5 w-3.5" /> Buat Invoice
-            </Link>
+            {(() => {
+              const linked = linkedInvoiceForWork(db.invoices, completed.workId);
+              return linked ? (
+                <Link href={`/invoice/detail/${linked.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+                  <FileText className="h-3.5 w-3.5" /> Lihat Invoice {invoiceNoLabel(linked.no)}
+                </Link>
+              ) : (
+                <Link href={`/invoice/baru?work=${completed.workId}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
+                  <FileText className="h-3.5 w-3.5" /> Buat Invoice
+                </Link>
+              );
+            })()}
             <Link href="/jadwal"
               className="inline-flex items-center rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:text-emerald-200">
               Lihat Jadwal
@@ -699,6 +728,9 @@ function PekerjaanInner() {
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
+      {!editing && lastNotice && (
+        <p role="status" className="mb-4 rounded-xl bg-teal-50 px-4 py-3 text-sm font-bold leading-relaxed text-teal-900 dark:bg-teal-950/40 dark:text-teal-100">{lastNotice}</p>
+      )}
       <PerluPerhatianPanel items={alerts} className="mb-4" />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark">
         <div className="flex items-center gap-2">
@@ -1055,6 +1087,17 @@ function PekerjaanInner() {
                 {w.notes && row("Catatan", w.notes)}
               </div>
               <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Semua dokumen di atas menempel ke satu kartu pekerjaan ini. Harga hanya dari RAB/Invoice katalog; pembayaran dicatat di detail Invoice.</p>
+              <GarisWaktuTahap
+                work={w}
+                events={(db.workStageEvents || []).filter((e) => e.work_record_id === w.id)}
+                invoice={invoice || null}
+                payments={invoice ? db.payments.filter((x) => x.invoice_id === invoice.id) : []}
+                invoiceTotal={invoice
+                  ? Math.max(db.items.filter((i) => i.invoice_id === invoice.id)
+                      .reduce((sum, i) => sum + i.subtotal, 0) - (invoice.discount || 0), 0)
+                  : 0}
+                stageError={stageError}
+              />
               <FormActions>
                 <Btn variant="navy" className="flex-1" onClick={() => { setDetailFor(null); setEditing(w); }}>Edit Pekerjaan</Btn>
                 <Btn variant="outline" onClick={() => setDetailFor(null)}>Tutup</Btn>

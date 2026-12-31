@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Ban, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
-  ArrowRight, Clock3, Copy, MapPin, MessageCircle, MoreVertical, Pencil, Plus, RotateCcw, User, Wrench, X,
+  ArrowRight, Clock3, Copy, MapPin, MessageCircle, MoreVertical, Pencil, Plus, RotateCcw, Trash2, User, Wrench, X,
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
@@ -21,6 +21,8 @@ import {
   belumBerangkat, doneDateTimeError, isOverdueSchedule, lateDays, lateLabel,
   localDateTimeInputValue, parseLocalDateTimeInput,
 } from "../../lib/terlewat";
+import { linkedInvoiceForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { invoiceNoLabel } from "../../lib/utils";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
   id uuid primary key default gen_random_uuid(),
@@ -70,7 +72,7 @@ function sortSchedules(list: Schedule[]): Schedule[] {
 }
 
 function JadwalInner() {
-  const { db, schedulesError, setScheduleStatus, setWorkFlow, saveWork } = useStore();
+  const { db, schedulesError, setScheduleStatus, deleteSchedule, setWorkFlow, saveWork } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const today = todayISO();
@@ -250,6 +252,13 @@ function JadwalInner() {
     if (!work) return "Terjadwal Keluar";
     return WORK_FLOW_LABEL[effectiveFlow(work)] || "Terjadwal Keluar";
   }
+  /** Sesudah selesai: Lihat Invoice bila sudah terhubung, Buat bila belum. */
+  function nextInvoiceText(workId: string | null | undefined): string {
+    const linked = linkedInvoiceForWork(db.invoices, workId);
+    return linked
+      ? `Invoice ${invoiceNoLabel(linked.no)} sudah terhubung ke kartu ini.`
+      : "Berikutnya Buat Invoice dari kartu pekerjaan.";
+  }
   function notice(id: string, ok: boolean, text: string) {
     setCardNotice((prev) => ({ ...prev, [id]: { ok, text } }));
   }
@@ -362,8 +371,8 @@ function JadwalInner() {
       return;
     }
     setDoneFor("");
-    setLastNotice(`Berhasil: "${s.title}" selesai tercatat ${formatDateTimeId(doneIso)}. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. Berikutnya Buat Invoice dari kartu pekerjaan di menu Pekerjaan.`);
-    notice(s.id, true, `Berhasil: selesai tercatat ${formatDateTimeId(doneIso)}. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. Berikutnya Buat Invoice dari kartu pekerjaan.`);
+    setLastNotice(`Berhasil: "${s.title}" selesai tercatat ${formatDateTimeId(doneIso)}. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. ${nextInvoiceText(workId)}`);
+    notice(s.id, true, `Berhasil: selesai tercatat ${formatDateTimeId(doneIso)}. Tanggal rencana lama ${formatDateId(s.scheduled_date)} tetap apa adanya. ${nextInvoiceText(workId)}`);
   }
   /** Jadwal terlewat yang kartunya sudah selesai: tinggal tandai jadwalnya. */
   async function markScheduleDone(s: Schedule) {
@@ -409,18 +418,26 @@ function JadwalInner() {
     const flow = work ? effectiveFlow(work) : null;
     const antar = (s.kind || "keluar") === "antar_kembali";
     if (s.status === "selesai" || flow === "selesai" || flow === "invoice_dibuat") {
+      const linkedInvoice = linkedInvoiceForWork(db.invoices, s.work_record_id);
+      if (linkedInvoice) {
+        return {
+          label: `Lihat Invoice ${invoiceNoLabel(linkedInvoice.no)}`,
+          hint: `Invoice ${invoiceNoLabel(linkedInvoice.no)} sudah terhubung ke kartu pekerjaan ini.`,
+          run: () => router.push(`/invoice/detail/${linkedInvoice.id}`),
+        };
+      }
       if (s.work_record_id) return { label: "Buat Invoice", hint: "Pekerjaan selesai. Buat invoice dari kartu ini.", run: () => router.push(`/invoice/baru?work=${s.work_record_id}`) };
       return { label: "Buat Catatan Pekerjaan", hint: "Simpan hasil pekerjaan ini sebagai catatan.", run: () => router.push(`/pekerjaan?schedule=${s.id}`) };
     }
     if (antar) {
       if (flow === "berangkat" || flow === "dikerjakan_lokasi")
-        return { label: "Sampai & Serahkan Barang", hint: "Tekan setelah barang diterima pelanggan.", run: () => void moveStage(s, "selesai", "Berhasil: barang sudah diserahkan, jadwal selesai. Berikutnya Buat Invoice.") };
+        return { label: "Sampai & Serahkan Barang", hint: "Tekan setelah barang diterima pelanggan.", run: () => void moveStage(s, "selesai", `Berhasil: barang sudah diserahkan, jadwal selesai. ${nextInvoiceText(s.work_record_id)}`) };
       return { label: "Berangkat Antar Kembali", hint: "Tekan saat mulai perjalanan antar kembali.", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat antar kembali, waktu tercatat.") };
     }
     if (flow === "berangkat")
       return { label: "Sampai & Mulai Dikerjakan", hint: "Tekan setelah sampai di lokasi pelanggan.", run: () => void moveStage(s, "dikerjakan_lokasi", "Berhasil: status Dikerjakan di Lokasi, waktu mulai tercatat.") };
     if (flow === "dikerjakan_lokasi")
-      return { label: "Selesai di Lokasi", hint: "Pekerjaan beres di lokasi pelanggan.", run: () => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.") };
+      return { label: "Selesai di Lokasi", hint: "Pekerjaan beres di lokasi pelanggan.", run: () => void moveStage(s, "selesai", `Berhasil: selesai di lokasi, jadwal selesai. ${nextInvoiceText(s.work_record_id)}`) };
     if (flow === "menunggu_sparepart") {
       const hasReceipt = db.receipts.some((r) => r.work_record_id === s.work_record_id);
       return { label: "Sparepart Datang", hint: `${work?.sparepart_name || "Sparepart"} sudah tiba? Tekan untuk lanjut mengerjakan${hasReceipt ? " di workshop" : " di lokasi"}.`,
@@ -428,7 +445,15 @@ function JadwalInner() {
     }
     if (flow === "barang_workshop")
       return { label: "Siap Diantar", hint: "Tekan setelah pekerjaan workshop selesai.", run: () => void moveStage(s, "siap_diantar", "Berhasil: barang siap diantar. Berikutnya Jadwal Antar Kembali.") };
-    if (flow === "siap_diantar")
+    if (flow === "siap_diantar") {
+      const antar = linkedScheduleForWork(db.schedules, s.work_record_id, "antar_kembali", s.id);
+      if (antar) {
+        return {
+          label: "Lihat Jadwal Antar Kembali",
+          hint: `Jadwal antar kembali sudah ada ${formatDateId(antar.scheduled_date)}.`,
+          run: () => router.push(`/jadwal?tanggal=${antar.scheduled_date}`),
+        };
+      }
       return { label: "Jadwal Antar Kembali", hint: "Atur tanggal dan jam antar kembali ke pelanggan.", run: () => {
         setReactivate(false);
         const guest = resolveScheduleGuest(s).guest;
@@ -440,6 +465,7 @@ function JadwalInner() {
           kind: "antar_kembali", work_record_id: s.work_record_id,
         });
       } };
+    }
     return { label: "Berangkat Sekarang", hint: "Tekan saat mulai perjalanan ke lokasi.", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat, waktu tercatat. Berikutnya Sampai & Mulai Dikerjakan.") };
   }
 
@@ -452,6 +478,17 @@ function JadwalInner() {
     setBusyId(""); setOpenMenuId("");
     if (!res.ok) { setActionError(res.error || "Gagal membatalkan jadwal."); notice(s.id, false, `Gagal: ${res.error || "jadwal tidak bisa dibatalkan."}`); }
     else { setLastNotice(`Berhasil: jadwal "${s.title}" dibatalkan.`); notice(s.id, true, "Berhasil: jadwal dibatalkan."); }
+  }
+
+  async function removeSchedule(s: Schedule) {
+    const inv = linkedInvoiceForWork(db.invoices, s.work_record_id);
+    if (!confirm(`Hapus jadwal "${s.title}" pada ${formatDateLongId(s.scheduled_date)}? Jadwal tes/riwayat dicatat belakangan akan hilang permanen.${inv ? ` Invoice ${invoiceNoLabel(inv.no)} TIDAK ikut terhapus dan tidak berubah.` : ""} Jadwal riwayat nyata lain akan ditolak dengan sebabnya.`)) return;
+    setBusyId(s.id); setActionError("");
+    notice(s.id, true, "Memproses penghapusan jadwal…");
+    const res = await deleteSchedule(s.id);
+    setBusyId(""); setOpenMenuId("");
+    if (!res.ok) { setActionError(res.error || "Gagal menghapus jadwal."); notice(s.id, false, `Tidak dihapus: ${res.error || "jadwal tidak bisa dihapus."}`); }
+    else setLastNotice(`Berhasil: jadwal "${s.title}" ${formatDateLongId(s.scheduled_date)} dihapus.`);
   }
 
   async function copySql() {
@@ -538,6 +575,10 @@ function JadwalInner() {
                 <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> {s.status === "batal" ? "Jadwalkan Ulang" : "Tunda / Jadwalkan Ulang"}
               </button>
             )}
+            <button type="button" role="menuitem" disabled={busy} onClick={() => void removeSchedule(s)}
+              className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40">
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Jadwal
+            </button>
             {s.status === "terjadwal" && (
               <button type="button" role="menuitem" disabled={busy} onClick={() => void cancelSchedule(s)}
                 className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40">
@@ -766,14 +807,14 @@ function JadwalInner() {
                   </div>
                   <div className="mt-3 grid gap-2.5 lg:grid-cols-3">
                     <button type="button" disabled={busy}
-                      onClick={() => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.")}
+                      onClick={() => void moveStage(s, "selesai", `Berhasil: selesai di lokasi, jadwal selesai. ${nextInvoiceText(s.work_record_id)}`)}
                       className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 px-4 py-3 text-left transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-emerald-500 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                         <CheckCircle2 className="h-5 w-5" aria-hidden />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-[15px] font-extrabold leading-snug text-emerald-900 dark:text-emerald-100">{busy ? "Memproses…" : "Selesai di Lokasi"}</span>
-                        <span className="mt-0.5 block text-[13px] leading-snug text-emerald-800 dark:text-emerald-200">Pekerjaan beres, lanjut Buat Invoice</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-emerald-800 dark:text-emerald-200">{linkedInvoiceForWork(db.invoices, s.work_record_id) ? `Pekerjaan beres, invoice ${invoiceNoLabel(linkedInvoiceForWork(db.invoices, s.work_record_id)!.no)} sudah terhubung` : "Pekerjaan beres, lanjut Buat Invoice"}</span>
                       </span>
                     </button>
                     <button type="button" disabled={busy}
