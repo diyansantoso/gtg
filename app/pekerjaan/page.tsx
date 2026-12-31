@@ -10,6 +10,7 @@ import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
+import { guestForWork } from "../../lib/schedule-guest";
 import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type SparepartOrderStatus, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
 
@@ -118,6 +119,13 @@ function PekerjaanInner() {
   }, [params, db.schedules, db.work, schedulesError]);
 
   const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "-");
+  // Kartu pelanggan umum: nama/WA dibaca dari jadwal terhubung
+  // (kolom resmi guest_name/guest_whatsapp), bukan salinan di kartu.
+  const workClientName = (w: WorkRecord): string => {
+    if (w.client_id) return clientName(w.client_id);
+    const guest = guestForWork(db.schedules, w.id);
+    return guest ? `${guest.name} (Pelanggan Umum)` : clientName(w.client_id);
+  };
   // Harga tidak lagi dimasukkan di kartu pekerjaan. Nilai yang tampil
   // diambil dari Invoice/RAB terhubung (itemnya dari katalog Produk &
   // Jasa). Biaya manual lama hanya tampil sebagai riwayat, tidak diubah.
@@ -142,9 +150,9 @@ function PekerjaanInner() {
   const filtered = useMemo(() => db.work.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return [w.description, w.job_type, w.device || "", w.complaint || "", w.sparepart_name || "", w.origin_work_id ? "komplain garansi" : "", clientName(w.client_id)].join(" ").toLowerCase().includes(q);
+    return [w.description, w.job_type, w.device || "", w.complaint || "", w.sparepart_name || "", w.origin_work_id ? "komplain garansi" : "", workClientName(w), guestForWork(db.schedules, w.id)?.whatsapp || ""].join(" ").toLowerCase().includes(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [db.work, db.clients, search]);
+  }), [db.work, db.clients, db.schedules, search]);
 
   const byStatus = useMemo(() => {
     const map: Record<WorkStatus, WorkRecord[]> = { menunggu: [], proses: [], selesai: [], batal: [] };
@@ -256,14 +264,14 @@ function PekerjaanInner() {
       if (w.status === "batal") continue;
       const flow = effectiveFlow(w);
       if (flow === "menunggu_sparepart" && w.sparepart_eta && w.sparepart_eta < today)
-        out.push({ id: `sp-${w.id}`, href: "/pekerjaan", text: `Sparepart lewat estimasi: ${w.sparepart_name || "sparepart"} untuk ${w.description} (${clientName(w.client_id)}), estimasi ${formatDateId(w.sparepart_eta)}.` });
+        out.push({ id: `sp-${w.id}`, href: "/pekerjaan", text: `Sparepart lewat estimasi: ${w.sparepart_name || "sparepart"} untuk ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.sparepart_eta)}.` });
       if (flow === "menunggu_persetujuan_rab") {
         const rab = linkedRab(w);
         if (rab?.valid_until && rab.valid_until < today)
-          out.push({ id: `rab-${w.id}`, href: `/rab/detail/${rab.id}`, text: `RAB belum disetujui dan masa berlaku lewat: ${w.description} (${clientName(w.client_id)}), berlaku sampai ${formatDateId(rab.valid_until)}.` });
+          out.push({ id: `rab-${w.id}`, href: `/rab/detail/${rab.id}`, text: `RAB belum disetujui dan masa berlaku lewat: ${w.description} (${workClientName(w)}), berlaku sampai ${formatDateId(rab.valid_until)}.` });
       }
       if (flow === "siap_diantar" && w.estimated_done && w.estimated_done < today)
-        out.push({ id: `antar-${w.id}`, href: "/jadwal", text: `Siap diantar lewat estimasi: ${w.description} (${clientName(w.client_id)}), estimasi ${formatDateId(w.estimated_done)}.` });
+        out.push({ id: `antar-${w.id}`, href: "/jadwal", text: `Siap diantar lewat estimasi: ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.estimated_done)}.` });
     }
     for (const r of db.receipts) {
       if (r.status !== "sudah_diambil" && r.estimated_done && r.estimated_done < today)
@@ -577,7 +585,7 @@ function PekerjaanInner() {
         className={`min-w-0 cursor-grab rounded-3xl border border-slate-200/70 bg-white ${big ? "p-6" : "p-4"} shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""}`}>
         <p className={`break-words font-extrabold leading-snug text-navy-700 dark:text-slate-50 ${big ? "text-lg" : "text-base"}`}>{w.description}</p>
         <p className="mt-1 break-words text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
-          {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
+          {workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
         </p>
         <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">{formatDateId(w.work_date)}</p>
         {w.notes && <p className="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">{w.notes}</p>}
@@ -597,7 +605,7 @@ function PekerjaanInner() {
         className={`min-w-0 cursor-grab rounded-2xl border border-slate-200/70 bg-white p-3 shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""}`}>
         <p className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
         <p className="mt-0.5 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
-          {clientName(w.client_id)} · {formatDateId(w.work_date)}
+          {workClientName(w)} · {formatDateId(w.work_date)}
         </p>
         {statusPanel(w, true)}
         {priceLine(w)}
@@ -727,7 +735,7 @@ function PekerjaanInner() {
               <div className="min-w-[200px] flex-1">
                 <p className={`break-words text-sm font-semibold leading-snug text-slate-800 dark:text-slate-100 ${w.status === "batal" ? "line-through" : ""}`}>{w.description}</p>
                 <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">
-                  {clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}
+                  {workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}
                 </p>
               </div>
               <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)]}</span>
@@ -757,10 +765,10 @@ function PekerjaanInner() {
                   <td className="min-w-0 px-4 py-3">
                     <p className={`break-words font-semibold leading-snug text-slate-800 dark:text-slate-100 ${w.status === "batal" ? "line-through" : ""}`}>{w.description}</p>
                     <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">
-                      <span className="md:hidden">{clientName(w.client_id)} · </span>{w.job_type}{w.device ? ` · ${w.device}` : ""}<span className="lg:hidden"> · {formatDateId(w.work_date)}</span>
+                      <span className="md:hidden">{workClientName(w)} · </span>{w.job_type}{w.device ? ` · ${w.device}` : ""}<span className="lg:hidden"> · {formatDateId(w.work_date)}</span>
                     </p>
                   </td>
-                  <td className="hidden break-words px-4 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(w.client_id)}</td>
+                  <td className="hidden break-words px-4 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{workClientName(w)}</td>
                   <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{formatDateId(w.work_date)}</td>
                   <td className="px-4 py-3"><span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)]}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50">{(() => { const price = linkedPrice(w); return <span title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</span>; })()}</td>
@@ -837,7 +845,7 @@ function PekerjaanInner() {
               <div key={w.id} className="min-w-0 rounded-3xl border border-slate-200/70 bg-white p-4 opacity-75 dark:border-slate-800 dark:bg-slate-900">
                 <p className="break-words font-semibold leading-snug text-slate-600 line-through dark:text-slate-300">{w.description}</p>
                 <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">
-                  {clientName(w.client_id)} · {w.job_type} · {formatDateId(w.work_date)}
+                  {workClientName(w)} · {w.job_type} · {formatDateId(w.work_date)}
                 </p>
                 <div className="mt-3 flex items-stretch gap-2.5">
                   <button type="button" disabled={!!movingId} onClick={() => void move(w, "menunggu")}
@@ -970,7 +978,7 @@ function PekerjaanInner() {
         <Modal title="Menunggu Sparepart" onClose={() => setSparepartFor(null)}>
           <form onSubmit={submitSparepart} className="space-y-4">
             <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm font-semibold leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
-              {sparepartFor.description} · {clientName(sparepartFor.client_id)}. Isi sparepart yang ditunggu supaya statusnya jelas di papan dan pengingat estimasi jalan.
+              {sparepartFor.description} · {workClientName(sparepartFor)}. Isi sparepart yang ditunggu supaya statusnya jelas di papan dan pengingat estimasi jalan.
             </p>
             <Field label="Sparepart apa">
               <input required value={spareForm.name} onChange={(e) => setSpareForm({ ...spareForm, name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />
@@ -1015,7 +1023,7 @@ function PekerjaanInner() {
           <Modal title="Detail Kartu & Dokumen" onClose={() => setDetailFor(null)}>
             <div>
               <p className="break-words text-lg font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
-              <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{clientName(w.client_id)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}</p>
+              <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}</p>
               <div className="mt-4">
                 {row("Status sekarang", w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
                 {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}

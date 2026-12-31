@@ -10,6 +10,7 @@ import { Shell } from "../components/Shell";
 import { Card, CardBody, CardHeader, Empty, StatusBadge } from "../components/ui";
 import { invoiceSummary, useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
+import { scheduleGuestDisplayName } from "../lib/schedule-guest";
 import { summarizeProfit } from "../lib/profit";
 import {
   addDaysISO, cx, formatDateId, formatDateLongId, formatDurationMinutes, formatRp,
@@ -233,7 +234,7 @@ export default function DashboardPage() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-extrabold text-navy-700 dark:text-slate-50">{s.title}</span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    <span className="truncate">{clientName(s.client_id)}</span>
+                    <span className="truncate">{s.client_id ? clientName(s.client_id) : scheduleGuestDisplayName(s) || clientName(s.client_id)}</span>
                     {s.duration_minutes ? (
                       <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{formatDurationMinutes(s.duration_minutes)}</span>
                     ) : null}

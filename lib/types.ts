@@ -230,6 +230,11 @@ export interface Schedule {
   location: string | null; status: ScheduleStatus; work_record_id: string | null;
   /** Jenis jadwal (kolom opsional sebelum SQL workflow-jadwal-pekerjaan). */
   kind?: ScheduleKind | null;
+  /** Pelanggan umum: nama panggilan (kolom resmi, opsional sebelum
+   *  SQL pelanggan-umum-jadwal; sebelum itu data berlabel di catatan). */
+  guest_name?: string | null;
+  /** Pelanggan umum: nomor WA (mengikuti konvensi clients.whatsapp). */
+  guest_whatsapp?: string | null;
   created_by: string | null; created_at: string; updated_at?: string;
 }
 /** Dokumen Rencana Anggaran Biaya (penawaran, bukan tagihan). */

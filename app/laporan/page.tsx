@@ -11,6 +11,7 @@ import { Btn, Empty, PageTitle, StatusBadge, inputCls } from "../../components/u
 import { AreaChart, DonutChart, RankBars, type AreaPoint } from "../../components/charts";
 import { invoiceSummary, useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
+import { guestForWork } from "../../lib/schedule-guest";
 import {
   BULAN_SINGKAT, addDaysISO, cx, deriveStatus, downloadCsv, formatDateId, formatRp, formatRpSingkat,
   invoiceNoLabel, invoiceTotal, todayISO,
@@ -767,7 +768,11 @@ export default function LaporanPage() {
   function exportWork() {
     downloadCsv("catatan-pekerjaan.csv", [
       ["Tanggal", "Pelanggan", "Jenis", "Deskripsi", "Perangkat", "Status", "Biaya Jasa", "Biaya Sparepart", "Total", "Metode Bayar"],
-      ...db.work.map((w) => [w.work_date, clientName(w.client_id), w.job_type, w.description, w.device || "", w.status, String(w.service_fee), String(w.parts_cost), String(w.total), w.payment_method || ""]),
+      ...db.work.map((w) => {
+        const guest = w.client_id ? null : guestForWork(db.schedules, w.id);
+        const pelanggan = guest ? `${guest.name} (Pelanggan Umum)${guest.whatsapp ? ` · WA ${guest.whatsapp}` : ""}` : clientName(w.client_id);
+        return [w.work_date, pelanggan, w.job_type, w.description, w.device || "", w.status, String(w.service_fee), String(w.parts_cost), String(w.total), w.payment_method || ""];
+      }),
     ]);
   }
   function exportInvoices() {

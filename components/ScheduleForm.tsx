@@ -9,7 +9,7 @@ import { clientDisplayName } from "../lib/client";
 import { SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
 import { addDaysISO, formatDurationMinutes, todayISO } from "../lib/utils";
 import {
-  buildScheduleDescription, parseScheduleGuest, scheduleLocationRequired, WORKSHOP_LOCATION,
+  resolveScheduleGuest, scheduleGuestDisplayName, scheduleLocationRequired, WORKSHOP_LOCATION,
 } from "../lib/schedule-guest";
 
 const DURATIONS = [
@@ -35,9 +35,10 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
   onSaved?: (id: string) => void;
 }) {
   const { db, saveSchedule, saveClient } = useStore();
-  // Pelanggan umum tersimpan berlabel di awal catatan (lihat
-  // lib/schedule-guest.ts); di form, catatan bebas dipisah dari label.
-  const initialGuest = parseScheduleGuest(initial.description);
+  // Pelanggan umum dibaca dari kolom resmi guest_name/guest_whatsapp,
+  // label lama di catatan hanya fallback sebelum SQL migrasi (lihat
+  // lib/schedule-guest.ts); catatan bebas tampil bersih tanpa label.
+  const initialGuest = resolveScheduleGuest(initial);
   const [form, setForm] = useState<Partial<Schedule>>({
     scheduled_date: addDaysISO(todayISO(), 1),
     duration_minutes: 60,
@@ -79,7 +80,9 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
     });
   }, [db.schedules, form.id, form.scheduled_date, form.start_time, form.duration_minutes]);
 
-  const clientName = (id: string | null) => clientDisplayName(db.clients.find((c) => c.id === id), "Tanpa pelanggan");
+  const scheduleClientName = (s: Schedule) => s.client_id
+    ? clientDisplayName(db.clients.find((c) => c.id === s.client_id), "Tanpa pelanggan")
+    : scheduleGuestDisplayName(s) || "Tanpa pelanggan";
   const selectedClient = !guestMode ? db.clients.find((c) => c.id === form.client_id) : undefined;
   const clientAddress = (selectedClient?.address || "").trim();
   const locationText = (form.location || "").trim();
@@ -110,10 +113,12 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
       id: savedId || form.id,
       client_id: guestMode ? null : form.client_id || null,
       title,
-      description: buildScheduleDescription(
-        guestMode ? { name: guestName, whatsapp: guestWhatsapp } : null,
-        form.description,
-      ),
+      // Catatan bebas bersih; nama/WA pelanggan umum ke kolom resmi.
+      // Sebelum SQL kolom itu, store menyimpan berlabel di catatan
+      // dan mengembalikan warning (ditampilkan di dekat tombol).
+      description: (form.description || "").trim() || null,
+      guest_name: guestMode ? guestName.trim() : null,
+      guest_whatsapp: guestMode ? guestWhatsapp.trim() || null : null,
       scheduled_date: form.scheduled_date,
       start_time: form.start_time || null,
       duration_minutes: form.duration_minutes ?? null,
@@ -128,6 +133,14 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
       return;
     }
     setSavedId(res.id);
+    if (res.warning) {
+      // Tersimpan, tetapi ada yang belum permanen (kolom resmi belum
+      // ada): notice jelas di dekat tombol, form tidak ditutup diam-diam.
+      setBusy(false);
+      setNotice(res.warning);
+      onSaved?.(res.id);
+      return;
+    }
     // Alamat pelanggan hanya diperbarui bila centang dipilih; lokasi
     // jadwal sendiri adalah salinan saat itu.
     if (showSaveAddress && saveAddressToClient && selectedClient) {
@@ -286,7 +299,7 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
                 Jam ini tumpang tindih dengan jadwal lain pada tanggal yang sama:
                 {conflicts.map((s) => (
                   <span key={s.id} className="mt-1 block font-semibold">
-                    • {s.start_time?.slice(0, 5)} — {s.title} ({clientName(s.client_id)})
+                    • {s.start_time?.slice(0, 5)} — {s.title} ({scheduleClientName(s)})
                     {s.duration_minutes ? ` · ${formatDurationMinutes(s.duration_minutes)}` : ""}
                   </span>
                 ))}

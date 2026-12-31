@@ -11,6 +11,7 @@ import {
 import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
 import { clientDisplayName } from "../lib/client";
+import { guestForWork, resolveScheduleGuest } from "../lib/schedule-guest";
 import { applyThemePreference, loadThemePreference } from "../lib/theme";
 import { cx, invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
@@ -205,8 +206,22 @@ export function AppShell({ children }: { children: ReactNode }) {
       ...db.invoices.map((i) => ({ label: invoiceNoLabel(i.no), sub: clientName(i.client_id), href: `/invoice/detail/${i.id}`, type: "Invoice" })),
       ...db.rabs.map((r) => ({ label: `${rabNoLabel(r.no)} · ${r.title}`, sub: clientName(r.client_id), href: `/rab/detail/${r.id}`, type: "RAB" })),
       ...db.receipts.map((r) => ({ label: `${receiptNoLabel(r.no)} · ${r.item_name}`, sub: clientName(r.client_id), href: `/tanda-terima/detail/${r.id}`, type: "Tanda Terima" })),
-      ...db.work.map((w) => ({ label: w.description, sub: `${clientName(w.client_id)} · ${w.job_type}`, href: "/pekerjaan", type: "Pekerjaan" })),
-      ...db.schedules.map((s) => ({ label: s.title, sub: clientName(s.client_id), href: `/jadwal?tanggal=${s.scheduled_date}`, type: "Jadwal" })),
+      ...db.work.map((w) => {
+        const guest = w.client_id ? null : guestForWork(db.schedules, w.id);
+        return {
+          label: w.description,
+          sub: `${guest ? `${guest.name} (Pelanggan Umum)${guest.whatsapp ? ` · ${guest.whatsapp}` : ""}` : clientName(w.client_id)} · ${w.job_type}`,
+          href: "/pekerjaan", type: "Pekerjaan",
+        };
+      }),
+      ...db.schedules.map((s) => {
+        const guest = s.client_id ? null : resolveScheduleGuest(s).guest;
+        return {
+          label: s.title,
+          sub: guest ? `${guest.name} (Pelanggan Umum)${guest.whatsapp ? ` · ${guest.whatsapp}` : ""}` : clientName(s.client_id),
+          href: `/jadwal?tanggal=${s.scheduled_date}`, type: "Jadwal",
+        };
+      }),
       ...db.products.map((p) => ({ label: p.name, sub: p.category, href: "/produk-jasa?tab=produk", type: "Produk" })),
       ...db.services.map((s) => ({ label: s.name, sub: s.category, href: "/produk-jasa?tab=jasa", type: "Jasa" })),
     ];

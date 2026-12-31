@@ -11,7 +11,7 @@ import { ScheduleForm } from "../../components/ScheduleForm";
 import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
-import { parseScheduleGuest } from "../../lib/schedule-guest";
+import { resolveScheduleGuest } from "../../lib/schedule-guest";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
 import { SCHEDULE_KIND_LABEL, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WORK_FLOW_LABEL, effectiveFlow, type Schedule, type SparepartOrderStatus, type WorkFlowStatus } from "../../lib/types";
 import {
@@ -240,9 +240,14 @@ function JadwalInner() {
     if (!workId) {
       // Jadwal belum punya kartu pekerjaan: buat kartunya dulu dari
       // jadwal ini, lalu hubungkan, supaya status alur tercatat.
+      const guest = resolveScheduleGuest(s).guest;
       const created = await saveWork({
         description: s.title, client_id: s.client_id, work_date: s.scheduled_date,
-        job_type: "Home Service", notes: s.location ? `Lokasi: ${s.location}` : null,
+        job_type: "Home Service",
+        notes: [
+          guest ? `Pelanggan umum: ${guest.name}${guest.whatsapp ? ` (WA ${guest.whatsapp})` : ""}` : "",
+          s.location ? `Lokasi: ${s.location}` : "",
+        ].filter(Boolean).join("\n") || null,
         status: "proses", flow_status: flow,
       });
       if (!created.ok || !created.id) {
@@ -292,7 +297,12 @@ function JadwalInner() {
     const res = await saveWork(work
       ? { ...work, flow_status: "menunggu_sparepart", status: "proses", sparepart_name: spareForm.name.trim(), sparepart_status: spareForm.status, sparepart_eta: spareForm.eta, estimated_done: spareForm.estimatedDone || null }
       : { description: s.title, client_id: s.client_id, work_date: s.scheduled_date, job_type: "Home Service",
-          notes: s.location ? `Lokasi: ${s.location}` : null, status: "proses", flow_status: "menunggu_sparepart",
+          notes: [
+            resolveScheduleGuest(s).guest
+              ? `Pelanggan umum: ${resolveScheduleGuest(s).guest!.name}${resolveScheduleGuest(s).guest!.whatsapp ? ` (WA ${resolveScheduleGuest(s).guest!.whatsapp})` : ""}`
+              : "",
+            s.location ? `Lokasi: ${s.location}` : "",
+          ].filter(Boolean).join("\n") || null, status: "proses", flow_status: "menunggu_sparepart",
           sparepart_name: spareForm.name.trim(), sparepart_status: spareForm.status, sparepart_eta: spareForm.eta, estimated_done: spareForm.estimatedDone || null });
     if (!res.ok || !res.id) { setBusyId(""); setSpareError(res.error || "Gagal menyimpan menunggu sparepart."); notice(s.id, false, `Gagal: ${res.error || "menunggu sparepart tidak bisa disimpan."}`); return; }
     if (!s.work_record_id) await setScheduleStatus(s.id, s.status, res.id);
@@ -327,9 +337,11 @@ function JadwalInner() {
     if (flow === "siap_diantar")
       return { label: "Jadwal Antar Kembali", hint: "Atur tanggal dan jam antar kembali ke pelanggan.", run: () => {
         setReactivate(false);
+        const guest = resolveScheduleGuest(s).guest;
         setEditing({
           title: `Antar Kembali — ${s.title}`, client_id: s.client_id, location: s.location,
-          description: s.description,
+          description: resolveScheduleGuest(s).notes || null,
+          guest_name: guest?.name || null, guest_whatsapp: guest?.whatsapp || null,
           scheduled_date: today, duration_minutes: 60, status: "terjadwal",
           kind: "antar_kembali", work_record_id: s.work_record_id,
         });
@@ -357,7 +369,7 @@ function JadwalInner() {
 
   function waLink(s: Schedule): string | null {
     const client = clientOf(s.client_id);
-    const guest = parseScheduleGuest(s.description).guest;
+    const guest = resolveScheduleGuest(s).guest;
     const whatsapp = client?.whatsapp || guest?.whatsapp;
     const number = waNumber(whatsapp);
     if (!number) return null;
@@ -370,13 +382,13 @@ function JadwalInner() {
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,
       location: s.location,
-      description: parseScheduleGuest(s.description).notes || null,
+      description: resolveScheduleGuest(s).notes || null,
     }));
   }
 
   function ScheduleCard({ s }: { s: Schedule }) {
     const client = clientOf(s.client_id);
-    const guestInfo = parseScheduleGuest(s.description);
+    const guestInfo = resolveScheduleGuest(s);
     const displayClientName = client
       ? clientDisplayName(client, "Tanpa pelanggan")
       : guestInfo.guest

@@ -1684,6 +1684,13 @@ Urutan logis bila harus menjalankan dari awal per fitur:
     `pelanggan-perusahaan-tempat.sql`; jangan menjalankan ulang
     SQL dokumen lama sesudahnya. **Lokal 22 Desember 2026, belum
     dijalankan Diyan dan belum push/deploy.**
+28. `pelanggan-umum-jadwal.sql` — kolom resmi
+    `schedules.guest_name` + `schedules.guest_whatsapp` untuk
+    Pelanggan Umum Jadwal, migrasi label lama dari catatan ke
+    kolom itu, catatan dibersihkan. Idempoten, mandiri (tidak
+    bergantung SQL fitur lain, cukup tabel `schedules` ada).
+    Aplikasi aman sebelum SQL ini: data berlabel di catatan +
+    notice di form. Detail Bab 27.20.
 
 ### 19.3 Aturan SQL baru
 - SQL fitur baru wajib: idempoten, aditif (tidak menghapus/mengubah
@@ -2508,3 +2515,47 @@ terkonfirmasi.
   (ScheduleForm, halaman Jadwal, dokumen ini, ada
   README-RESTORE.txt; restore dengan menyalin kembali struktur
   sama dan menghapus `lib/schedule-guest.ts`).
+
+### 27.20 Pelanggan Umum Jadwal: Kolom Resmi (31 Desember 2026)
+
+- Nama/WA Pelanggan Umum Jadwal pindah dari label di catatan ke
+  kolom resmi `schedules.guest_name` dan
+  `schedules.guest_whatsapp` (konvensi sama dengan
+  `clients.whatsapp`). Kartu pekerjaan tidak punya kolom sendiri:
+  nama/WA kartu dibaca dari jadwal terhubungnya, satu kebenaran.
+- SQL satu file idempoten `supabase/pelanggan-umum-jadwal.sql`
+  (tangan Diyan, sekali jalan di Supabase SQL Editor project
+  gtg): tambah dua kolom, pindahkan label lama
+  `Pelanggan umum: ...` / `WA pelanggan umum: ...` dari catatan
+  ke kolom (kolom terisi tidak ditimpa), bersihkan label dari
+  catatan, lalu tampilkan bukti hitungan
+  (`label_tersisa_di_catatan` harus 0). Salinan file untuk Diyan:
+  `~/workspace/your_files/workflow-diagram-it-gtg/pelanggan-umum-jadwal.sql`.
+- UI aman sebelum SQL dijalankan: baca kolom resmi dulu, label
+  lama fallback (`resolveScheduleGuest` di
+  `lib/schedule-guest.ts`). Simpan Pelanggan Umum sebelum SQL
+  tidak ditolak dan tidak hilang: store menyimpan ulang berlabel
+  di catatan seperti cara lama dan form menampilkan notice jelas
+  di dekat tombol simpan bahwa kolom resmi belum ada dan SQL
+  mana yang harus dijalankan; form tidak tertutup diam-diam.
+  Sesudah SQL, simpan langsung ke kolom resmi dan catatan bebas
+  tampil bersih.
+- Yang membaca kolom resmi (fallback label lama): kartu Jadwal
+  "Nama (Pelanggan Umum)" + catatan bersih, tombol WhatsApp
+  Pelanggan, jadwal Antar Kembali membawa nama/WA yang sama,
+  pencarian global Ctrl K (jadwal dan kartu pekerjaan, termasuk
+  nomor WA), agenda Beranda, papan Pekerjaan (nama + pencarian),
+  dan ekspor CSV pekerjaan di Laporan. Kartu pekerjaan yang
+  dibuat dari jadwal pelanggan umum mencatat nama/WA di catatan
+  kartu.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-pelanggan-umum-kolom-resmi-20261231-1218/`
+  (semua file yang diubah + README-RESTORE.txt; restore kode
+  dengan menyalin kembali struktur sama dan menghapus
+  `supabase/pelanggan-umum-jadwal.sql`; catatan database di
+  README itu, termasuk query pengembalian label bila kode lama
+  dipakai lagi sesudah SQL).
+- Belum terbukti sampai SQL dijalankan Diyan: migrasi data lama
+  berlabel di database sungguhan dan simpan kolom resmi di data
+  sungguhan. Cek visual HP/desktop form + kartu Pelanggan Umum
+  juga masih tersisa untuk Diyan.

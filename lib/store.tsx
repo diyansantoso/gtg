@@ -11,6 +11,7 @@ import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
 import { clientDisplayName, isNoClientSalutation, normalizeClientSalutation, NO_CLIENT_SALUTATION } from "./client";
+import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -321,6 +322,8 @@ function normalizeSchedule(s: Schedule): Schedule {
     location: s.location ?? null,
     status: s.status || "terjadwal",
     work_record_id: s.work_record_id ?? null,
+    guest_name: s.guest_name?.trim() || null,
+    guest_whatsapp: s.guest_whatsapp?.trim() || null,
   };
 }
 
@@ -2264,6 +2267,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       status: s.status || existing?.status || "terjadwal",
       work_record_id: s.work_record_id !== undefined ? s.work_record_id : existing?.work_record_id ?? null,
       kind: s.kind !== undefined ? s.kind : existing?.kind ?? null,
+      guest_name: s.guest_name !== undefined ? (s.guest_name?.trim() || null) : existing?.guest_name ?? null,
+      guest_whatsapp: s.guest_whatsapp !== undefined ? (s.guest_whatsapp?.trim() || null) : existing?.guest_whatsapp ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -2273,8 +2278,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { created_at: _c, updated_at: _u, ...payload } = row;
     const sortSchedules = (list: Schedule[]) => [...list].sort((a, b) =>
       a.scheduled_date.localeCompare(b.scheduled_date) || (a.start_time || "").localeCompare(b.start_time || ""));
-    const res = await upsertRow("schedules", isDemo ? row : (payload as Schedule),
-      (d) => ({ ...d, schedules: sortSchedules(replaceById(d.schedules, row)) }));
+    const applyRow = (r: Schedule) => (d: DB) => ({ ...d, schedules: sortSchedules(replaceById(d.schedules, r)) });
+    const res = await upsertRow("schedules", isDemo ? row : (payload as Schedule), applyRow(row));
+    if (!res.ok && !isDemo && /guest_name|guest_whatsapp/i.test(res.error || "")) {
+      // Kolom resmi pelanggan umum belum ada (SQL pelanggan-umum-jadwal
+      // belum dijalankan): simpan ulang tanpa kolom itu, data pelanggan
+      // umum berlabel di catatan seperti cara lama supaya TIDAK hilang.
+      // SQL itu nanti memindahkan label ke kolom resmi dan membersihkan
+      // catatan. Pemanggil menampilkan warning ini di dekat tombol simpan.
+      const guest = row.guest_name ? { name: row.guest_name, whatsapp: row.guest_whatsapp || "" } : null;
+      const cleanNotes = parseScheduleGuest(row.description).notes;
+      const fallbackRow: Schedule = { ...row, description: buildScheduleDescription(guest, cleanNotes) };
+      const { created_at: _fc, updated_at: _fu, guest_name: _fg, guest_whatsapp: _fw, ...fallbackPayload } = fallbackRow;
+      const retry = await upsertRow("schedules", fallbackPayload as Schedule, applyRow(fallbackRow));
+      if (!retry.ok) return { ok: false, error: scheduleTableError(retry.error || "Gagal menyimpan jadwal.") };
+      return {
+        ok: true,
+        id: row.id,
+        warning: guest
+          ? "Jadwal tersimpan. Kolom resmi Pelanggan Umum belum ada di database, jadi nama/WA sementara disimpan berlabel di catatan jadwal (tidak hilang). Jalankan SQL supabase/pelanggan-umum-jadwal.sql sekali di Supabase SQL Editor project gtg; SQL itu memindahkan data berlabel ke kolom resmi dan membersihkan catatan."
+          : undefined,
+      };
+    }
     if (!res.ok && !isDemo) return { ok: false, error: scheduleTableError(res.error || "Gagal menyimpan jadwal.") };
     return { ...res, id: row.id };
   };
