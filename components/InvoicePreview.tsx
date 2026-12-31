@@ -65,7 +65,10 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
   const [fitFailed, setFitFailed] = useState(false);
   const dataSignature = JSON.stringify(data);
   useEffect(() => { setFitFailed(false); }, [dataSignature]);
-  const pages = paginateItems(data.items, (i) => 1 + (i.detail ? Math.ceil(i.detail.length / 58) * 0.38 : 0) + (i.warranty ? Math.ceil(i.warranty.length / 58) * 0.38 : 0), 14, 18, 10, fitFailed ? undefined : 18);
+  // Tinggi item dihitung per baris teks (detail multi-baris dari katalog,
+  // mis. ruang lingkup Instal Ulang) supaya paginasi A4 tidak memotong.
+  const textLines = (t?: string | null) => t ? t.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 58)), 0) : 0;
+  const pages = paginateItems(data.items, (i) => 1 + textLines(i.detail) * 0.38 + textLines(i.warranty) * 0.38, 14, 18, 10, fitFailed ? undefined : 18);
 
   // Kotak Info Pembayaran kecil di bawah terbilang (mockup disetujui
   // Diyan 29 Des 2026): rekening dari Pengaturan, cadangan bank_info lama.
@@ -159,8 +162,8 @@ export function InvoicePreview({ data, settings, paper }: { data: InvoiceViewDat
                           <td className="px-3 py-2.5 text-center">{startNo + idx + 1}</td>
                           <td className="px-3 py-2.5">
                             <span className="font-semibold">{i.description}</span>
-                            {i.detail && <span className="block text-xs text-slate-500">{i.detail}</span>}
-                            {i.warranty && <span className="block text-[11px] italic leading-snug text-slate-600">Garansi: {i.warranty.replace(/^garansi\s*:?\s*/i, "")}</span>}
+                            {i.detail && <span className="block whitespace-pre-line text-xs leading-relaxed text-slate-500">{i.detail}</span>}
+                            {i.warranty && <span className="block whitespace-pre-line text-[11px] italic leading-snug text-slate-600">Garansi: {i.warranty.replace(/^garansi\s*:?\s*/i, "")}</span>}
                           </td>
                           <td className="px-3 py-2.5 text-center">{i.qty}</td>
                           <td className="px-3 py-2.5 text-center">{(i.unit || "").trim() || "unit"}</td>

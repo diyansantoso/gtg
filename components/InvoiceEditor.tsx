@@ -226,9 +226,9 @@ export function InvoiceEditor({
                     className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-red-200 dark:border-red-900 px-2.5 py-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
-                  <input value={item.detail || ""} aria-label="Detail item (opsional)"
+                  <textarea rows={6} value={item.detail || ""} aria-label="Detail item (opsional)"
                     onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, detail: e.target.value || null } : x))}
-                    className={`${inputCls} mt-1`} placeholder="Spesifikasi, boleh dikosongkan" />
+                    className={`${inputCls} mt-1 leading-relaxed`} placeholder="Ruang lingkup pekerjaan, satu baris per poin. Boleh dikosongkan." />
                 </label>
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Garansi (opsional)
                   <input value={item.warranty || ""} aria-label="Garansi item (opsional)" list="invoice-warranty"

@@ -247,9 +247,9 @@ export function RabEditor({
                     className={`${inputCls} mt-1`} placeholder="cth. Harddisk CCTV 500GB" />
                 </label>
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Detail (opsional)
-                  <input value={item.detail || ""} aria-label="Detail item (opsional)"
+                  <textarea rows={6} value={item.detail || ""} aria-label="Detail item (opsional)"
                     onChange={(e) => patchItem(idx, { detail: e.target.value || null })}
-                    className={`${inputCls} mt-1`} placeholder="Spesifikasi, boleh dikosongkan" />
+                    className={`${inputCls} mt-1 leading-relaxed`} placeholder="Ruang lingkup pekerjaan, satu baris per poin. Boleh dikosongkan." />
                 </label>
                 <label className="mt-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">Garansi (opsional)
                   <input value={item.warranty || ""} aria-label="Garansi item (opsional)" list="rab-warranty"

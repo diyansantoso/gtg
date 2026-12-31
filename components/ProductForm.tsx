@@ -116,7 +116,7 @@ export function ProductForm({ initial, onClose, onSaved }: { initial: Partial<Pr
         </div>
       )}
       <Field label="Deskripsi / detail (spesifikasi)" optional>
-        <textarea rows={3} value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value || null })} className={inputCls} />
+        <textarea rows={8} value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value || null })} className={inputCls} />
       </Field>
       <Field label="Garansi" optional>
         <input value={form.warranty || ""} onChange={(e) => setForm({ ...form, warranty: e.target.value || null })} className={inputCls}

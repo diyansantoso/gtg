@@ -64,7 +64,9 @@ function buildRows(items: RabViewItem[]): Row[] {
     rows.push({ kind: "group", group, continued: false, height: 0.8 });
     for (const item of groupItems) {
       number += 1;
-      rows.push({ kind: "item", item, number, height: 1 + (item.detail ? Math.ceil(item.detail.length / 58) * 0.38 : 0) + (item.warranty ? Math.ceil(item.warranty.length / 58) * 0.38 : 0) });
+      // Tinggi per baris teks detail multi-baris agar paginasi A4 akurat.
+      const textLines = (t?: string | null) => t ? t.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 58)), 0) : 0;
+      rows.push({ kind: "item", item, number, height: 1 + textLines(item.detail) * 0.38 + textLines(item.warranty) * 0.38 });
     }
     rows.push({
       kind: "subtotal", group,
@@ -209,8 +211,8 @@ export function RabPreview({ data, settings }: { data: RabViewData; settings: Se
                             <td className="px-3 py-2.5 text-center">{row.number}</td>
                             <td className="px-3 py-2.5">
                               <span className="font-semibold">{i.description}</span>
-                              {i.detail && <span className="block text-xs text-slate-500">{i.detail}</span>}
-                              {i.warranty && <span className="block text-[11px] italic leading-snug text-slate-600">Garansi: {i.warranty.replace(/^garansi\s*:?\s*/i, "")}</span>}
+                              {i.detail && <span className="block whitespace-pre-line text-xs leading-relaxed text-slate-500">{i.detail}</span>}
+                              {i.warranty && <span className="block whitespace-pre-line text-[11px] italic leading-snug text-slate-600">Garansi: {i.warranty.replace(/^garansi\s*:?\s*/i, "")}</span>}
                             </td>
                             <td className="px-3 py-2.5 text-center">{i.volume}</td>
                             <td className="px-3 py-2.5 text-center">{i.unit}</td>

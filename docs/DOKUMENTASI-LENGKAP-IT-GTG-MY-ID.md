@@ -2446,3 +2446,28 @@ terkonfirmasi.
   aplikasi tetap jalan; menyimpan Menunggu Sparepart atau
   tanda terima terhubung ditolak dengan pesan SQL, tidak
   hilang diam-diam.
+
+### 27.18 Keterangan Invoice Instal Ulang Multi-Baris (31 Desember 2026)
+
+- Detail item Invoice dan RAB kini textarea 6 baris; deskripsi
+  katalog Produk/Jasa textarea 8 baris. Tampilan Invoice, RAB,
+  tautan publik, Print, dan Unduh memakai `whitespace-pre-line`
+  untuk detail dan garansi, jadi ruang lingkup pekerjaan tampil
+  per baris bullet, tidak menyatu satu paragraf.
+- Paginasi A4 Invoice/RAB menghitung tinggi item per baris teks
+  detail/garansi (termasuk baris yang membungkus), bukan hanya
+  panjang total karakter.
+- Tiga paket katalog jasa diperbarui keterangannya menjadi
+  profesional: **Jasa Instal Ulang Windows 10/11 — Paket
+  Basic/Standar/Lengkap**, deskripsi berisi `Unit: [merek dan
+  tipe unit]` + ruang lingkup pekerjaan per baris + pengecualian
+  paket, garansi terpisah "Garansi jasa instalasi berlaku sesuai
+  ketentuan GTG Computer.", satuan `paket`. Data demo disamakan.
+- SQL idempoten `supabase/keterangan-instal-ulang.sql` hanya
+  memperbarui tiga paket yang sudah ada (nama lama atau baru),
+  **harga katalog tidak diubah** dan tidak membuat entri baru;
+  diakhiri SELECT verifikasi 3 baris. Katalog live baru terisi
+  sesudah Diyan menjalankan SQL ini di Supabase project gtg.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-keterangan-instal-ulang-20261231-1157/`
+  (komponen + dokumen + demo, ada README-RESTORE.txt).
