@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
-import { boardStatusFromFlow, effectiveFlow, isProfileApproved, profileApprovalStatus } from "./types";
+import { WORK_FLOW_LABEL, boardStatusFromFlow, effectiveFlow, isProfileApproved, profileApprovalStatus } from "./types";
 import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStatus } from "./types";
 import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
@@ -1646,7 +1646,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: "RAB belum disetujui pelanggan, pekerjaan belum bisa dijadwalkan keluar. Tandai RAB Disetujui dulu." };
     }
     const res = await saveWork({ ...existing, flow_status: flow, status: boardStatusFromFlow(flow) });
-    if (res.ok) logAudit("pekerjaan", id, "status-alur", `Status alur ${existing.description}: ${effectiveFlow(existing)} -> ${flow}`);
+    if (res.ok) logAudit("pekerjaan", id, "status-alur", `Status alur ${existing.description}: ${WORK_FLOW_LABEL[effectiveFlow(existing)] || effectiveFlow(existing)} -> ${WORK_FLOW_LABEL[flow] || flow}`);
     return res;
   };
 
@@ -2223,20 +2223,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (isDemo) {
       const d = dbRef.current;
       if (!d.schedules.some((x) => x.id === id)) return { ok: false, error: "Jadwal tidak ditemukan." };
+      const schedDemo = d.schedules.find((x) => x.id === id);
       persistDemo({
         ...d,
         schedules: d.schedules.map((x) => x.id === id
           ? { ...x, status, work_record_id: workRecordId !== undefined ? workRecordId : x.work_record_id }
           : x),
       });
+      if (schedDemo && schedDemo.status !== status) {
+        logAudit("jadwal", id, "status", `Status jadwal ${schedDemo.title}: ${schedDemo.status} -> ${status}`);
+      }
       return { ok: true };
     }
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const patch: Partial<Schedule> = { status };
     if (workRecordId !== undefined) patch.work_record_id = workRecordId;
+    const schedBefore = dbRef.current.schedules.find((x) => x.id === id);
     const { error } = await sb.from("schedules").update(patch).eq("id", id);
     if (error) return { ok: false, error: scheduleTableError(error.message) };
+    if (schedBefore && schedBefore.status !== status) {
+      logAudit("jadwal", id, "status", `Status jadwal ${schedBefore.title}: ${schedBefore.status} -> ${status}`);
+    }
     await reload();
     return { ok: true };
   };

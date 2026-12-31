@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **31 Desember 2026** (Bab 27.12: Harga Pekerjaan/Jadwal Terhubung Katalog) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.13: Update Status Jadwal Satu Tombol) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -2270,4 +2270,35 @@ terkonfirmasi.
   mulai biaya manual nol. Tidak ada SQL baru.
 - Backup sebelum perubahan:
   `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-harga-katalog-2026-12-31/gtg-kerja-app-sebelum-harga-katalog.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+
+### 27.13 Update Status Jadwal Satu Tombol (31 Desember 2026)
+
+- Mockup disetujui Diyan 31 Desember 2026 ("nah itu jelas
+  kerjakan"), dicatat sebagai Tahap 10 di
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
+  dan di Catatan Kerja Muse sebelum dikerjakan.
+- Kartu Jadwal menampilkan Status sekarang besar dan garis progres
+  Terjadwal -> Berangkat -> Dikerjakan -> Selesai. Satu tombol
+  biru besar selalu tahap berikutnya: Berangkat Sekarang ->
+  Sampai & Mulai Dikerjakan -> Selesai di Lokasi -> Buat Invoice.
+  Cabang Barang Dibawa ke Workshop hanya tampil saat Dikerjakan,
+  lalu Siap Diantar -> Jadwal Antar Kembali -> Berangkat Antar
+  Kembali -> Sampai & Serahkan Barang -> Buat Invoice.
+- Edit, WhatsApp, Tunda / Jadwalkan Ulang, dan Batalkan pindah ke
+  menu titik tiga supaya kartu tidak membingungkan.
+- Setiap tombol memberi notice di kartu: Memproses, Berhasil
+  beserta tahap berikutnya, atau Gagal beserta penyebabnya.
+- Status mengikuti status alur kartu Pekerjaan terhubung; jadwal
+  yang belum punya kartu dibuatkan kartunya otomatis saat
+  Berangkat dan langsung dihubungkan. Aturan RAB belum disetujui
+  tetap menolak dijadwalkan keluar/berangkat.
+- Waktu mulai dikerjakan dan selesai tercatat otomatis dan tampil
+  di kartu. Perubahan status alur dan status jadwal tercatat di
+  Audit Log dengan label yang terbaca manusia.
+- Tidak ada SQL baru; memakai kolom workflow Bab 27.11. Sebelum
+  SQL workflow dijalankan, perubahan status alur ditolak dengan
+  pesan menjalankan SQL itu, tidak hilang diam-diam.
+- Backup sebelum perubahan:
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-update-status-jadwal-2026-12-31/gtg-kerja-app-sebelum-update-status-jadwal.tar.gz`.
   Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.

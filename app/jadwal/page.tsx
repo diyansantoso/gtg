@@ -1,11 +1,10 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Ban, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
-  Clock3, Copy, FileText, MapPin, MessageCircle, Pencil, Plus, RotateCcw, User, X,
+  Clock3, Copy, MapPin, MessageCircle, MoreVertical, Pencil, Plus, RotateCcw, User, X,
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
@@ -13,7 +12,7 @@ import { Btn, Card, Empty, ErrorBox, PageTitle, StatusBadge } from "../../compon
 import { useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
-import { SCHEDULE_KIND_LABEL, type Schedule } from "../../lib/types";
+import { SCHEDULE_KIND_LABEL, WORK_FLOW_LABEL, effectiveFlow, type Schedule, type WorkFlowStatus } from "../../lib/types";
 import {
   addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDurationMinutes, todayISO, waNumber,
 } from "../../lib/utils";
@@ -66,7 +65,7 @@ function sortSchedules(list: Schedule[]): Schedule[] {
 }
 
 function JadwalInner() {
-  const { db, schedulesError, setScheduleStatus } = useStore();
+  const { db, schedulesError, setScheduleStatus, setWorkFlow, saveWork } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const today = todayISO();
@@ -82,6 +81,8 @@ function JadwalInner() {
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [copied, setCopied] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState("");
+  const [cardNotice, setCardNotice] = useState<Record<string, { ok: boolean; text: string }>>({});
   const openedNew = useRef(false);
 
   const initialCursor = selectedDate || today;
@@ -201,12 +202,116 @@ function JadwalInner() {
     setEditing({ ...s, scheduled_date: s.scheduled_date < today ? tomorrow : s.scheduled_date });
   }
 
+
+  // --- Update status satu tombol tahap berikutnya (Tahap 10) ---
+  // Kartu Jadwal mengikuti status alur kartu Pekerjaan terhubung.
+  // Satu tombol biru besar = tahap berikutnya; cabang workshop hanya
+  // muncul saat Dikerjakan; Edit/WhatsApp/Tunda/Batalkan di titik tiga.
+  const FLOW_STEPS = ["Terjadwal", "Berangkat", "Dikerjakan", "Selesai"];
+  function flowStepIndex(s: Schedule): number {
+    if (s.status === "selesai") return 3;
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    if (!work) return 0;
+    const flow = effectiveFlow(work);
+    if (flow === "selesai" || flow === "invoice_dibuat") return 3;
+    if (flow === "berangkat") return 1;
+    if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "siap_diantar") return 2;
+    return 0;
+  }
+  function currentStatusLabel(s: Schedule): string {
+    if (s.status === "batal") return "Dibatalkan";
+    if (s.status === "selesai") return "Selesai";
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    if (!work) return "Terjadwal Keluar";
+    return WORK_FLOW_LABEL[effectiveFlow(work)] || "Terjadwal Keluar";
+  }
+  function notice(id: string, ok: boolean, text: string) {
+    setCardNotice((prev) => ({ ...prev, [id]: { ok, text } }));
+  }
+  async function moveStage(s: Schedule, flow: WorkFlowStatus, doneText: string) {
+    if (busyId) return;
+    setBusyId(s.id); setActionError(""); setOpenMenuId("");
+    notice(s.id, true, "Memproses…");
+    let workId = s.work_record_id;
+    if (!workId) {
+      // Jadwal belum punya kartu pekerjaan: buat kartunya dulu dari
+      // jadwal ini, lalu hubungkan, supaya status alur tercatat.
+      const created = await saveWork({
+        description: s.title, client_id: s.client_id, work_date: s.scheduled_date,
+        job_type: "Home Service", notes: s.location ? `Lokasi: ${s.location}` : null,
+        status: "proses", flow_status: flow,
+      });
+      if (!created.ok || !created.id) {
+        setBusyId("");
+        notice(s.id, false, `Gagal: ${created.error || "kartu pekerjaan tidak bisa dibuat."}`);
+        return;
+      }
+      workId = created.id;
+      const linked = await setScheduleStatus(s.id, s.status, workId);
+      if (!linked.ok) {
+        setBusyId("");
+        notice(s.id, false, `Gagal menghubungkan kartu pekerjaan: ${linked.error || "kesalahan tidak dikenal."}`);
+        return;
+      }
+    } else {
+      const res = await setWorkFlow(workId, flow);
+      if (!res.ok) {
+        setBusyId("");
+        notice(s.id, false, `Gagal: ${res.error || "status alur tidak bisa diubah."}`);
+        return;
+      }
+    }
+    if (flow === "selesai") {
+      const done = await setScheduleStatus(s.id, "selesai", workId);
+      if (!done.ok) {
+        setBusyId("");
+        notice(s.id, false, `Pekerjaan selesai, tetapi jadwal belum tertandai selesai: ${done.error || "kesalahan tidak dikenal."}`);
+        return;
+      }
+    }
+    setBusyId("");
+    notice(s.id, true, doneText);
+  }
+  function primaryAction(s: Schedule): { label: string; run: () => void } | null {
+    if (s.status === "batal") return null;
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    const flow = work ? effectiveFlow(work) : null;
+    const antar = (s.kind || "keluar") === "antar_kembali";
+    if (s.status === "selesai" || flow === "selesai" || flow === "invoice_dibuat") {
+      if (s.work_record_id) return { label: "Buat Invoice", run: () => router.push(`/invoice/baru?work=${s.work_record_id}`) };
+      return { label: "Buat Catatan Pekerjaan", run: () => router.push(`/pekerjaan?schedule=${s.id}`) };
+    }
+    if (antar) {
+      if (flow === "berangkat" || flow === "dikerjakan_lokasi")
+        return { label: "Sampai & Serahkan Barang", run: () => void moveStage(s, "selesai", "Berhasil: barang sudah diserahkan, jadwal selesai. Berikutnya Buat Invoice.") };
+      return { label: "Berangkat Antar Kembali", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat antar kembali, waktu tercatat.") };
+    }
+    if (flow === "berangkat")
+      return { label: "Sampai & Mulai Dikerjakan", run: () => void moveStage(s, "dikerjakan_lokasi", "Berhasil: status Dikerjakan di Lokasi, waktu mulai tercatat.") };
+    if (flow === "dikerjakan_lokasi")
+      return { label: "Selesai di Lokasi", run: () => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.") };
+    if (flow === "barang_workshop")
+      return { label: "Siap Diantar", run: () => void moveStage(s, "siap_diantar", "Berhasil: barang siap diantar. Berikutnya Jadwal Antar Kembali.") };
+    if (flow === "siap_diantar")
+      return { label: "Jadwal Antar Kembali", run: () => {
+        setReactivate(false);
+        setEditing({
+          title: `Antar Kembali — ${s.title}`, client_id: s.client_id, location: s.location,
+          scheduled_date: today, duration_minutes: 60, status: "terjadwal",
+          kind: "antar_kembali", work_record_id: s.work_record_id,
+        });
+      } };
+    return { label: "Berangkat Sekarang", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat, waktu tercatat. Berikutnya Sampai & Mulai Dikerjakan.") };
+  }
+
   async function cancelSchedule(s: Schedule) {
     if (!confirm(`Batalkan jadwal "${s.title}" pada ${formatDateLongId(s.scheduled_date)}?`)) return;
     setBusyId(s.id); setActionError("");
+    notice(s.id, true, "Memproses pembatalan…");
     const res = await setScheduleStatus(s.id, "batal");
-    setBusyId("");
-    if (!res.ok) setActionError(res.error || "Gagal membatalkan jadwal.");
+    setBusyId(""); setOpenMenuId("");
+    if (!res.ok) { setActionError(res.error || "Gagal membatalkan jadwal."); notice(s.id, false, `Gagal: ${res.error || "jadwal tidak bisa dibatalkan."}`); }
+    else notice(s.id, true, "Berhasil: jadwal dibatalkan.");
   }
 
   async function copySql() {
@@ -238,6 +343,13 @@ function JadwalInner() {
     const client = clientOf(s.client_id);
     const isOverdue = s.status === "terjadwal" && s.scheduled_date < today;
     const wa = waLink(s);
+    const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
+    const flow = work ? effectiveFlow(work) : null;
+    const primary = primaryAction(s);
+    const stepIdx = flowStepIndex(s);
+    const jam = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : null;
+    const mulaiJam = jam(work?.started_at);
+    const selesaiJam = jam(work?.completed_at);
     return (
       <article className={cx(
         "rounded-3xl border bg-white/80 p-4 shadow-soft ring-1 backdrop-blur-xl transition hover:shadow-card",
@@ -274,68 +386,81 @@ function JadwalInner() {
             </p>
             {s.description && <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              {s.status === "terjadwal" && (
-                <>
-                  <button type="button" onClick={() => router.push(`/pekerjaan?schedule=${s.id}`)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Selesai
-                  </button>
-                  {wa && (
-                    <a href={wa} target="_blank" rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-white hover:brightness-95">
-                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-                    </a>
-                  )}
-                  {isOverdue ? (
-                    <button type="button" onClick={() => openReschedule(s)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
-                      <RotateCcw className="h-3.5 w-3.5" /> Jadwalkan Ulang
-                    </button>
-                  ) : (
-                    <button type="button" onClick={() => openEdit(s)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </button>
-                  )}
-                  <button type="button" disabled={busyId === s.id} onClick={() => void cancelSchedule(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 dark:border-red-900 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50">
-                    <Ban className="h-3.5 w-3.5" /> {busyId === s.id ? "Membatalkan…" : "Batalkan"}
-                  </button>
-                </>
-              )}
-              {s.status === "selesai" && (
-                <>
-                  {s.work_record_id ? (
-                    <Link href={`/invoice/baru?work=${s.work_record_id}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-                      <FileText className="h-3.5 w-3.5" /> Buat Invoice
-                    </Link>
-                  ) : (
-                    <button type="button" onClick={() => router.push(`/pekerjaan?schedule=${s.id}`)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600">
-                      <FileText className="h-3.5 w-3.5" /> Buat Catatan
-                    </button>
-                  )}
-                  <button type="button" onClick={() => openEdit(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                </>
-              )}
-              {s.status === "batal" && (
-                <>
-                  <button type="button" onClick={() => openReschedule(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-bold text-white hover:bg-brand-dark">
-                    <RotateCcw className="h-3.5 w-3.5" /> Jadwalkan Ulang
-                  </button>
-                  <button type="button" onClick={() => openEdit(s)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                </>
+            {/* Status sekarang besar + garis progres tahap */}
+            <div className="mt-3 rounded-2xl bg-navy-50/70 px-3 py-2.5 dark:bg-navy-800/40">
+              <p className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
+                Status sekarang: {currentStatusLabel(s)}
+              </p>
+              <div className="mt-2 flex items-center gap-1" aria-label={`Progres: ${FLOW_STEPS[stepIdx]}`}>
+                {FLOW_STEPS.map((label, i) => (
+                  <span key={label} className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className={cx("h-1.5 rounded-full", s.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-gradient-to-r from-brand to-teal-500" : "bg-slate-200 dark:bg-slate-700")} />
+                    <span className={cx("truncate text-[10px] font-bold", i === stepIdx ? "text-navy-700 dark:text-slate-50" : "text-slate-400 dark:text-slate-500")}>{label}</span>
+                  </span>
+                ))}
+              </div>
+              {(mulaiJam || selesaiJam) && (
+                <p className="mt-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {mulaiJam ? `Mulai dikerjakan ${mulaiJam}` : ""}{mulaiJam && selesaiJam ? " · " : ""}{selesaiJam ? `Selesai ${selesaiJam}` : ""}
+                </p>
               )}
             </div>
+
+            {/* Satu tombol tahap berikutnya + menu titik tiga */}
+            <div className="relative mt-3 flex flex-wrap items-center gap-2">
+              {primary && (
+                <button type="button" disabled={busyId === s.id} onClick={primary.run}
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-navy-700 via-brand to-sky2 px-4 py-3 text-sm font-extrabold text-white shadow-soft hover:brightness-110 disabled:opacity-50 sm:flex-none sm:px-6">
+                  <CheckCircle2 className="h-4 w-4" /> {busyId === s.id ? "Memproses…" : primary.label}
+                </button>
+              )}
+              {flow === "dikerjakan_lokasi" && s.status === "terjadwal" && (
+                <button type="button" disabled={busyId === s.id}
+                  onClick={() => void moveStage(s, "barang_workshop", "Berhasil: barang dibawa ke workshop. Berikutnya Siap Diantar.")}
+                  className="inline-flex min-h-[48px] items-center justify-center rounded-2xl border border-amber-300 px-4 py-3 text-sm font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/40">
+                  Barang Dibawa ke Workshop
+                </button>
+              )}
+              <button type="button" aria-label="Menu jadwal" aria-expanded={openMenuId === s.id}
+                onClick={() => setOpenMenuId(openMenuId === s.id ? "" : s.id)}
+                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-2xl border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+                <MoreVertical className="h-5 w-5" />
+              </button>
+              {openMenuId === s.id && (
+                <div className="absolute bottom-full right-0 z-20 mb-2 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900">
+                  <button type="button" onClick={() => { setOpenMenuId(""); openEdit(s); }}
+                    className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                    <Pencil className="h-4 w-4" /> Edit
+                  </button>
+                  {wa && s.status === "terjadwal" && (
+                    <a href={wa} target="_blank" rel="noreferrer" onClick={() => setOpenMenuId("")}
+                      className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                      <MessageCircle className="h-4 w-4" /> WhatsApp
+                    </a>
+                  )}
+                  {s.status !== "selesai" && (
+                    <button type="button" onClick={() => { setOpenMenuId(""); openReschedule(s); }}
+                      className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                      <RotateCcw className="h-4 w-4" /> {s.status === "batal" ? "Jadwalkan Ulang" : "Tunda / Jadwalkan Ulang"}
+                    </button>
+                  )}
+                  {s.status === "terjadwal" && (
+                    <button type="button" disabled={busyId === s.id} onClick={() => void cancelSchedule(s)}
+                      className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40">
+                      <Ban className="h-4 w-4" /> Batalkan
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {cardNotice[s.id] && (
+              <p role="status" className={cx(
+                "mt-2 rounded-xl px-3 py-2 text-xs font-bold",
+                cardNotice[s.id].ok
+                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
+              )}>{cardNotice[s.id].text}</p>
+            )}
           </div>
         </div>
       </article>
