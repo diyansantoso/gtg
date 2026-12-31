@@ -325,15 +325,49 @@ create trigger on_auth_user_created_gtg_kerja
 -- Aturan: stok produk terlacak berkurang saat item masuk invoice yang
 -- TIDAK batal, kembali saat item dihapus / invoice dibatalkan, dan
 -- berkurang lagi bila invoice batal diaktifkan kembali.
-create or replace function public.adjust_product_stock(p_product_id uuid, p_delta integer)
+drop function if exists public.adjust_product_stock(uuid, integer);
+
+create or replace function public.adjust_product_stock(
+  p_product_id uuid,
+  p_delta integer,
+  p_reason text default null
+)
 returns void as $$
+declare
+  v_product public.products%rowtype;
+  v_balance integer;
 begin
   if p_product_id is null or p_delta = 0 then
     return;
   end if;
+
+  select * into v_product from public.products
+   where id = p_product_id for update;
+  -- Produk tidak ada atau stoknya tidak dilacak: tidak dipaksa.
+  if not found or not v_product.track_stock then
+    return;
+  end if;
+
+  v_balance := coalesce(v_product.stock, 0) + p_delta;
+  if p_delta < 0 and v_balance < 0 then
+    raise exception 'Stok % tidak cukup: tersedia % %, invoice memakai %. Kurangi qty, tambah stok di menu Persediaan, atau matikan Lacak Stok produk ini bila memang beli per penjualan.',
+      v_product.name, coalesce(v_product.stock, 0), v_product.unit, abs(p_delta);
+  end if;
+
   update public.products
-     set stock = stock + p_delta
-   where id = p_product_id and track_stock;
+     set stock = v_balance
+   where id = p_product_id;
+
+  if to_regclass('public.stock_movements') is not null then
+    insert into public.stock_movements
+      (product_id, product_name, delta, balance_after, reason, created_by)
+    values
+      (p_product_id, v_product.name, p_delta, v_balance,
+       coalesce(nullif(trim(coalesce(p_reason, '')), ''),
+         case when p_delta < 0 then 'Keluar — invoice'
+              else 'Kembali — invoice diubah/dibatalkan' end),
+       auth.uid());
+  end if;
 end;
 $$ language plpgsql security definer set search_path = public;
 
@@ -341,29 +375,53 @@ create or replace function public.invoice_item_stock()
 returns trigger as $$
 declare
   v_status text;
+  v_no integer;
+  v_label text;
 begin
   if tg_op = 'INSERT' then
-    select status into v_status from public.invoices where id = new.invoice_id;
+    select status, no into v_status, v_no
+      from public.invoices where id = new.invoice_id;
     if coalesce(v_status, '') <> 'batal' then
-      perform public.adjust_product_stock(new.product_id, -round(new.qty)::integer);
+      v_label := 'INV/' || lpad(coalesce(v_no, 0)::text, 5, '0');
+      perform public.adjust_product_stock(
+        new.product_id, -round(new.qty)::integer,
+        'Keluar — invoice ' || v_label);
     end if;
     return new;
   elsif tg_op = 'DELETE' then
-    select status into v_status from public.invoices where id = old.invoice_id;
-    -- Bila invoice sedang dihapus (cascade), baris invoice mungkin sudah
-    -- tidak ada; stok tetap dikembalikan agar tidak hilang.
+    select status, no into v_status, v_no
+      from public.invoices where id = old.invoice_id;
+    -- Invoice sedang dihapus (cascade): baris invoice sudah
+    -- tidak ada, stok tetap dikembalikan agar tidak hilang.
     if coalesce(v_status, '') <> 'batal' then
-      perform public.adjust_product_stock(old.product_id, round(old.qty)::integer);
+      if v_no is null then
+        perform public.adjust_product_stock(
+          old.product_id, round(old.qty)::integer,
+          'Kembali — invoice dihapus');
+      else
+        v_label := 'INV/' || lpad(v_no::text, 5, '0');
+        perform public.adjust_product_stock(
+          old.product_id, round(old.qty)::integer,
+          'Kembali — invoice ' || v_label || ' diubah');
+      end if;
     end if;
     return old;
   elsif tg_op = 'UPDATE' then
-    select status into v_status from public.invoices where id = new.invoice_id;
+    select status, no into v_status, v_no
+      from public.invoices where id = new.invoice_id;
     if coalesce(v_status, '') <> 'batal' then
+      v_label := 'INV/' || lpad(coalesce(v_no, 0)::text, 5, '0');
       if old.product_id is distinct from new.product_id then
-        perform public.adjust_product_stock(old.product_id, round(old.qty)::integer);
-        perform public.adjust_product_stock(new.product_id, -round(new.qty)::integer);
+        perform public.adjust_product_stock(
+          old.product_id, round(old.qty)::integer,
+          'Kembali — invoice ' || v_label || ' diubah');
+        perform public.adjust_product_stock(
+          new.product_id, -round(new.qty)::integer,
+          'Keluar — invoice ' || v_label || ' diubah');
       elsif old.qty is distinct from new.qty then
-        perform public.adjust_product_stock(new.product_id, round(old.qty - new.qty)::integer);
+        perform public.adjust_product_stock(
+          new.product_id, round(old.qty - new.qty)::integer,
+          'Koreksi — invoice ' || v_label || ' diubah');
       end if;
     end if;
     return new;
@@ -381,17 +439,23 @@ create or replace function public.invoice_status_stock()
 returns trigger as $$
 declare
   r record;
+  v_label text;
 begin
   if old.status is distinct from new.status then
+    v_label := 'INV/' || lpad(new.no::text, 5, '0');
     if new.status = 'batal' and old.status <> 'batal' then
-      -- Invoice dibatalkan: kembalikan stok semua item.
-      for r in select product_id, qty from public.invoice_items where invoice_id = new.id loop
-        perform public.adjust_product_stock(r.product_id, round(r.qty)::integer);
+      for r in select product_id, qty from public.invoice_items
+                where invoice_id = new.id loop
+        perform public.adjust_product_stock(
+          r.product_id, round(r.qty)::integer,
+          'Kembali — invoice ' || v_label || ' dibatalkan');
       end loop;
     elsif old.status = 'batal' and new.status <> 'batal' then
-      -- Invoice batal diaktifkan lagi: kurangi stok kembali.
-      for r in select product_id, qty from public.invoice_items where invoice_id = new.id loop
-        perform public.adjust_product_stock(r.product_id, -round(r.qty)::integer);
+      for r in select product_id, qty from public.invoice_items
+                where invoice_id = new.id loop
+        perform public.adjust_product_stock(
+          r.product_id, -round(r.qty)::integer,
+          'Keluar — invoice ' || v_label || ' diaktifkan lagi');
       end loop;
     end if;
   end if;
@@ -4622,25 +4686,47 @@ grant execute on function public.adjust_stock_manual(uuid, integer, text, text, 
 -- dihapus/invoice dibatalkan) ikut tercatat di riwayat Persediaan.
 -- Fungsi ini menggantikan versi lama dengan perilaku stok sama
 -- persis, hanya menambah catatan riwayat.
-create or replace function public.adjust_product_stock(p_product_id uuid, p_delta integer)
+drop function if exists public.adjust_product_stock(uuid, integer);
+
+create or replace function public.adjust_product_stock(
+  p_product_id uuid,
+  p_delta integer,
+  p_reason text default null
+)
 returns void as $$
 declare
-  v_name text;
+  v_product public.products%rowtype;
   v_balance integer;
 begin
   if p_product_id is null or p_delta = 0 then
     return;
   end if;
+
+  select * into v_product from public.products
+   where id = p_product_id for update;
+  -- Produk tidak ada atau stoknya tidak dilacak: tidak dipaksa.
+  if not found or not v_product.track_stock then
+    return;
+  end if;
+
+  v_balance := coalesce(v_product.stock, 0) + p_delta;
+  if p_delta < 0 and v_balance < 0 then
+    raise exception 'Stok % tidak cukup: tersedia % %, invoice memakai %. Kurangi qty, tambah stok di menu Persediaan, atau matikan Lacak Stok produk ini bila memang beli per penjualan.',
+      v_product.name, coalesce(v_product.stock, 0), v_product.unit, abs(p_delta);
+  end if;
+
   update public.products
-     set stock = stock + p_delta
-   where id = p_product_id and track_stock
-  returning name, stock into v_name, v_balance;
-  if found and to_regclass('public.stock_movements') is not null then
+     set stock = v_balance
+   where id = p_product_id;
+
+  if to_regclass('public.stock_movements') is not null then
     insert into public.stock_movements
       (product_id, product_name, delta, balance_after, reason, created_by)
     values
-      (p_product_id, v_name, p_delta, v_balance,
-       case when p_delta < 0 then 'Keluar — invoice' else 'Kembali — invoice diubah/dibatalkan' end,
+      (p_product_id, v_product.name, p_delta, v_balance,
+       coalesce(nullif(trim(coalesce(p_reason, '')), ''),
+         case when p_delta < 0 then 'Keluar — invoice'
+              else 'Kembali — invoice diubah/dibatalkan' end),
        auth.uid());
   end if;
 end;

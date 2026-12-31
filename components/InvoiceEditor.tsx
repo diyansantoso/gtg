@@ -120,6 +120,29 @@ export function InvoiceEditor({
     return out;
   })();
   const isEdit = mode === "edit";
+  // Stok produk terlacak tidak boleh minus (Tahap B): hitung pemakaian
+  // invoice ini vs stok tersedia. Edit: pemakaian item lama kembali
+  // dulu. Jasa dan produk tidak terlacak tidak dipaksa stok.
+  const stockIssues = (() => {
+    const usageOf = (list: InvoiceDraftItem[]) => {
+      const usage = new Map<string, number>();
+      for (const item of list) {
+        if (!item.product_id) continue;
+        usage.set(item.product_id, (usage.get(item.product_id) || 0) + Math.round(item.qty));
+      }
+      return usage;
+    };
+    const needed = usageOf(items);
+    const returned = isEdit ? usageOf(initial.items) : new Map<string, number>();
+    const issues: Array<{ name: string; needed: number; available: number; unit: string }> = [];
+    for (const [productId, qty] of needed) {
+      const product = db.products.find((x) => x.id === productId);
+      if (!product || !product.track_stock) continue;
+      const available = product.stock + (returned.get(productId) || 0);
+      if (qty > available) issues.push({ name: product.name, needed: qty, available, unit: product.unit });
+    }
+    return issues;
+  })();
   const previewPaid = isEdit ? paidAmount : Math.min(initialPayment, total);
   const overpaid = isEdit ? Math.max(paidAmount - total, 0) : 0;
   const previewStatus = previewPaid > 0 && previewPaid >= total ? "lunas" : previewPaid > 0 ? "dp" : "belum_lunas";
@@ -256,6 +279,17 @@ export function InvoiceEditor({
                     <p className="mt-1 flex min-h-12 items-center truncate rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5 text-sm font-extrabold text-navy-700 dark:text-slate-50" title={formatRp(Math.round(item.qty * item.unit_price))}>{formatRp(Math.round(item.qty * item.unit_price))}</p>
                   </div>
                 </div>
+                {(() => {
+                  const product = item.product_id ? db.products.find((x) => x.id === item.product_id) : undefined;
+                  if (!product || !product.track_stock) return null;
+                  const issue = stockIssues.find((x) => x.name === product.name);
+                  return (
+                    <p className={`mt-2 text-xs font-semibold ${issue ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"}`}>
+                      Stok terlacak tercatat {product.stock} {product.unit}
+                      {issue ? ` — tidak cukup untuk invoice ini (butuh ${issue.needed}, tersedia ${issue.available}).` : " — berkurang otomatis saat invoice disimpan, tercatat di Persediaan."}
+                    </p>
+                  );
+                })()}
                 {isAdmin && (
                   <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl border border-dashed border-teal-300/70 bg-teal-50/60 px-3 py-2.5 dark:border-teal-800 dark:bg-teal-950/30 sm:grid-cols-3">
                     <label className="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400">Jenis item
@@ -329,14 +363,21 @@ export function InvoiceEditor({
                 Pembayaran tercatat tidak diubah; setelah disimpan sisa tampil Rp0 dan status menjadi Lunas. Anda akan diminta konfirmasi sebelum menyimpan.
               </p>
             )}
+            {stockIssues.length > 0 && (
+              <p className="rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200" role="alert">
+                Stok tidak cukup, invoice belum bisa disimpan:{" "}
+                {stockIssues.map((x) => `${x.name} butuh ${x.needed} ${x.unit}, tersedia ${x.available} ${x.unit}`).join("; ")}.
+                Kurangi qty, tambah stok di menu Persediaan, atau matikan Lacak Stok produk ini bila memang beli per penjualan.
+              </p>
+            )}
             <ErrorBox text={error} />
             <div className="glass sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 -mx-2 rounded-3xl border border-slate-200/80 p-2 shadow-lift dark:border-slate-800 dark:shadow-card-dark lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
               <div className="mb-1.5 flex items-center justify-between px-2 text-sm lg:hidden">
                 <span className="font-semibold text-slate-500 dark:text-slate-400">Total</span>
                 <span className="font-extrabold text-navy-700 dark:text-slate-50">{formatRp(total)}</span>
               </div>
-              <Btn disabled={busy || items.length === 0} onClick={() => void submit()} className="w-full py-3.5 text-[15px]">
-                {busy ? "Menyimpan…" : submitLabel}
+              <Btn disabled={busy || items.length === 0 || stockIssues.length > 0} onClick={() => void submit()} className="w-full py-3.5 text-[15px]">
+                {busy ? "Menyimpan…" : stockIssues.length > 0 ? "Stok Tidak Cukup — Periksa di Atas" : submitLabel}
               </Btn>
             </div>
           </CardBody>

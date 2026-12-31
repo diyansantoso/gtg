@@ -897,6 +897,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   /**
+   * Stok produk terlacak tidak boleh minus lewat invoice (Tahap B).
+   * Jasa (product_id kosong) dan produk tidak terlacak tidak dipaksa
+   * stok, sesuai cara GTG beli per penjualan. Pada edit invoice,
+   * pemakaian item lama kembali dulu, jadi tersedia = stok tercatat
+   * + pemakaian lama invoice ini. Qty dibulatkan per item, sama
+   * seperti trigger database.
+   */
+  const trackedUsage = (items: Array<{ product_id: string | null; qty: number }>) => {
+    const usage = new Map<string, number>();
+    for (const item of items) {
+      if (!item.product_id) continue;
+      usage.set(item.product_id, (usage.get(item.product_id) || 0) + Math.round(item.qty));
+    }
+    return usage;
+  };
+  const guardInvoiceStock = (
+    items: Array<{ product_id: string | null; qty: number }>,
+    oldItems: Array<{ product_id: string | null; qty: number }> = [],
+  ): Result | null => {
+    const needed = trackedUsage(items);
+    const returned = trackedUsage(oldItems);
+    for (const [productId, qty] of needed) {
+      const product = dbRef.current.products.find((x) => x.id === productId);
+      if (!product || !product.track_stock) continue;
+      const available = product.stock + (returned.get(productId) || 0);
+      if (qty > available) {
+        return {
+          ok: false,
+          error: `Stok ${product.name} tidak cukup: invoice ini memakai ${qty} ${product.unit}, stok tersedia ${available} ${product.unit}. Kurangi qty, tambah stok di menu Persediaan, atau matikan Lacak Stok produk ini bila memang beli per penjualan. Invoice belum disimpan.`,
+        };
+      }
+    }
+    return null;
+  };
+  /**
+   * Demo: terapkan perubahan stok invoice + catat riwayatnya berlabel
+   * nomor invoice, meniru trigger database di mode Supabase.
+   */
+  const demoInvoiceStock = (products: Product[], deltas: Map<string, number>, reason: string) => {
+    const movements: StockMovement[] = [];
+    const next = products.map((product) => {
+      const delta = deltas.get(product.id) || 0;
+      if (!product.track_stock || !delta) return product;
+      const balance = product.stock + delta;
+      movements.push({
+        id: uid(), product_id: product.id, product_name: product.name, delta,
+        balance_after: balance, reason, note: null, cost_price: null,
+        created_by: user?.id || null, created_at: new Date().toISOString(),
+      });
+      return { ...product, stock: balance };
+    });
+    return { products: next, movements };
+  };
+  const invoiceStockLabel = (no: number) => `INV/${String(no).padStart(5, "0")}`;
+
+  /**
    * Pelanggan yang dipilih untuk dokumen/pekerjaan/jadwal baru harus
    * buatan teknisi sendiri. Pelanggan yang sudah terikat pada
    * dokumen lama yang sedang diedit boleh dipertahankan (namanya
@@ -1721,6 +1777,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const clientGuard = guardClientChoice(input.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
+    const stockGuard = guardInvoiceStock(input.items); if (stockGuard) return stockGuard;
     const total = Math.max(input.items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0) - input.discount, 0);
     const paid = Math.min(input.initialPayment || 0, total);
     const status = total > 0 && paid >= total ? "lunas" : paid > 0 ? "dp" : "belum_lunas";
@@ -1735,12 +1792,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
       const items: InvoiceItem[] = input.items.map((i, idx) => ({ id: uid(), invoice_id: inv.id, ...i, unit: (i.unit || "").trim() || "unit", sort_order: (idx + 1) * 10, subtotal: Math.round(i.qty * i.unit_price) }));
       const payments: Payment[] = paid > 0 ? [{ id: uid(), invoice_id: inv.id, amount: paid, method: input.paymentMethod, paid_at: input.issue_date, note: paid >= total ? "Lunas" : "DP", proof_path: null, proof_name: null, created_by: user?.id || null, created_at: new Date().toISOString() }] : [];
-      const products = d.products.map((p) => {
-        if (!p.track_stock) return p;
-        const used = items.filter((i) => i.product_id === p.id).reduce((s, i) => s + Math.round(i.qty), 0);
-        return used ? { ...p, stock: p.stock - used } : p;
-      });
-      persistDemo({ ...d, invoices: [inv, ...d.invoices], items: [...items, ...d.items], payments: [...payments, ...d.payments], products });
+      const deltas = new Map([...trackedUsage(items)].map(([id, qty]) => [id, -qty]));
+      const stock = demoInvoiceStock(d.products, deltas, `Keluar — invoice ${invoiceStockLabel(inv.no)}`);
+      persistDemo({ ...d, invoices: [inv, ...d.invoices], items: [...items, ...d.items], payments: [...payments, ...d.payments], products: stock.products, stockMovements: [...stock.movements, ...d.stockMovements] });
       logAudit("invoice", inv.id, "buat", `Membuat invoice INV/${String(inv.no).padStart(5, "0")} total Rp${total.toLocaleString("id-ID")}${paid > 0 ? `, pembayaran awal Rp${paid.toLocaleString("id-ID")}` : ""}`);
       return { ok: true, id: inv.id };
     }
@@ -1783,6 +1837,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.issue_date)) return { ok: false, error: "Tanggal terbit wajib diisi." };
 
     const oldItems = d0.items.filter((i) => i.invoice_id === invoiceId);
+    const stockGuard = guardInvoiceStock(input.items, oldItems); if (stockGuard) return stockGuard;
     const payments = d0.payments.filter((p) => p.invoice_id === invoiceId);
     // Status dihitung ulang dari total baru vs pembayaran yang sudah tercatat
     // (pembayaran tidak disentuh; kelebihan bayar => Lunas, sisa Rp0).
@@ -1801,19 +1856,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Stok disesuaikan dari selisih pemakaian lama vs baru per produk
       // terlacak (qty dibulatkan per item, sama seperti trigger database):
       // qty berubah, produk diganti, dan item dihapus semuanya tertangani.
-      const usedOf = (list: Array<{ product_id: string | null; qty: number }>, productId: string) =>
-        list.filter((i) => i.product_id === productId).reduce((s, i) => s + Math.round(i.qty), 0);
-      const products = d0.products.map((p) => {
-        if (!p.track_stock) return p;
-        const delta = usedOf(oldItems, p.id) - usedOf(input.items, p.id);
-        return delta ? { ...p, stock: p.stock + delta } : p;
-      });
+      const oldUsage = trackedUsage(oldItems);
+      const newUsage = trackedUsage(input.items);
+      const deltas = new Map<string, number>();
+      for (const id of new Set([...oldUsage.keys(), ...newUsage.keys()])) {
+        const delta = (oldUsage.get(id) || 0) - (newUsage.get(id) || 0);
+        if (delta) deltas.set(id, delta);
+      }
+      const stock = demoInvoiceStock(
+        d0.products, deltas,
+        `Koreksi — invoice ${invoiceStockLabel(existing.no)} diubah`,
+      );
+      const products = stock.products;
       const items: InvoiceItem[] = input.items.map((i, idx) => ({
         id: uid(), invoice_id: invoiceId, ...i, unit: (i.unit || "").trim() || "unit", sort_order: (idx + 1) * 10, subtotal: Math.round(i.qty * i.unit_price),
       }));
       persistDemo({
         ...d0,
         products,
+        stockMovements: [...stock.movements, ...d0.stockMovements],
         invoices: d0.invoices.map((i) => (i.id === invoiceId
           ? { ...i, ...header, updated_at: new Date().toISOString() }
           : i)),
@@ -2107,6 +2168,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setInvoiceStatus: Store["setInvoiceStatus"] = async (invoiceId, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const own = guardDocument("invoice", invoiceId); if (own) return own;
+    // Invoice batal yang diaktifkan lagi mengurangi stok kembali:
+    // tolak bila stok sekarang tidak cukup, jangan sampai minus.
+    {
+      const inv0 = dbRef.current.invoices.find((i) => i.id === invoiceId);
+      if (inv0 && inv0.status === "batal" && status !== "batal") {
+        const stockGuard = guardInvoiceStock(
+          dbRef.current.items.filter((i) => i.invoice_id === invoiceId),
+        );
+        if (stockGuard) return stockGuard;
+      }
+    }
     if (isDemo) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
@@ -2114,16 +2186,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const wasBatal = inv.status === "batal";
       const willBatal = status === "batal";
       let products = d.products;
+      let movements: StockMovement[] = [];
       if (wasBatal !== willBatal) {
         const sign = willBatal ? 1 : -1;
-        products = d.products.map((p) => {
-          if (!p.track_stock) return p;
-          const used = d.items.filter((i) => i.invoice_id === invoiceId && i.product_id === p.id).reduce((s, i) => s + Math.round(i.qty), 0);
-          return used ? { ...p, stock: p.stock + sign * used } : p;
-        });
+        const deltas = new Map(
+          [...trackedUsage(d.items.filter((i) => i.invoice_id === invoiceId))]
+            .map(([id, qty]) => [id, sign * qty]),
+        );
+        const stock = demoInvoiceStock(
+          d.products, deltas,
+          willBatal
+            ? `Kembali — invoice ${invoiceStockLabel(inv.no)} dibatalkan`
+            : `Keluar — invoice ${invoiceStockLabel(inv.no)} diaktifkan lagi`,
+        );
+        products = stock.products;
+        movements = stock.movements;
       }
       const nextStatus = willBatal ? "batal" : deriveStatus({ ...inv, status: "belum_lunas" }, d.items.filter((i) => i.invoice_id === invoiceId), d.payments.filter((p) => p.invoice_id === invoiceId));
-      persistDemo({ ...d, products, invoices: d.invoices.map((i) => (i.id === invoiceId ? { ...i, status: nextStatus } : i)) });
+      persistDemo({ ...d, products, stockMovements: [...movements, ...d.stockMovements], invoices: d.invoices.map((i) => (i.id === invoiceId ? { ...i, status: nextStatus } : i)) });
       logAudit("invoice", invoiceId, "status", `Mengubah status invoice INV/${String(inv.no).padStart(5, "0")} menjadi ${nextStatus}`);
       return { ok: true };
     }
@@ -2150,14 +2230,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const d = dbRef.current;
       const inv = d.invoices.find((i) => i.id === invoiceId);
       let products = d.products;
+      let movements: StockMovement[] = [];
       if (inv && inv.status !== "batal") {
-        products = d.products.map((p) => {
-          if (!p.track_stock) return p;
-          const used = d.items.filter((i) => i.invoice_id === invoiceId && i.product_id === p.id).reduce((s, i) => s + Math.round(i.qty), 0);
-          return used ? { ...p, stock: p.stock + used } : p;
-        });
+        const stock = demoInvoiceStock(
+          d.products,
+          trackedUsage(d.items.filter((i) => i.invoice_id === invoiceId)),
+          `Kembali — invoice ${invoiceStockLabel(inv.no)} dihapus`,
+        );
+        products = stock.products;
+        movements = stock.movements;
       }
-      persistDemo({ ...d, products, invoices: d.invoices.filter((i) => i.id !== invoiceId), items: d.items.filter((i) => i.invoice_id !== invoiceId), payments: d.payments.filter((p) => p.invoice_id !== invoiceId) });
+      persistDemo({ ...d, products, stockMovements: [...movements, ...d.stockMovements], invoices: d.invoices.filter((i) => i.id !== invoiceId), items: d.items.filter((i) => i.invoice_id !== invoiceId), payments: d.payments.filter((p) => p.invoice_id !== invoiceId) });
       logAudit("invoice", invoiceId, "hapus", `Menghapus invoice ${inv ? `INV/${String(inv.no).padStart(5, "0")}` : invoiceId}`);
       return { ok: true };
     }

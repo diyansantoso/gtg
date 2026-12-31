@@ -2559,3 +2559,69 @@ terkonfirmasi.
   berlabel di database sungguhan dan simpan kolom resmi di data
   sungguhan. Cek visual HP/desktop form + kartu Pelanggan Umum
   juga masih tersisa untuk Diyan.
+
+### 27.21 Pergerakan Stok dari Invoice (31 Desember 2026, Tahap B)
+
+- Audit dulu, tidak duplikasi: pergerakan otomatis sudah ada
+  sejak Persediaan live 30 Desember 2026 (Bab 27.7) lewat
+  trigger database `trg_invoice_item_stock` dan
+  `trg_invoice_status_stock` ke `adjust_product_stock`, yang
+  mencatat riwayat di `stock_movements`. Celah yang diisi
+  tahap ini hanya yang nyata: riwayat belum berlabel nomor
+  invoice, stok masih bisa minus, dan peringatan Beranda
+  hanya hitungan "Stok rendah" tanpa nama/habis-menipis.
+- Invoice produk terlacak mengurangi stok dan riwayatnya
+  berlabel nomor invoice: "Keluar — invoice INV/00091".
+  Edit invoice: "Kembali — invoice INV/00091 diubah" lalu
+  "Keluar — invoice INV/00091" sebesar qty baru (item lama
+  diganti utuh, stok akhir benar, tidak hilang diam-diam).
+  Batal: "Kembali — invoice INV/00091 dibatalkan".
+  Diaktifkan lagi: "Keluar — invoice INV/00091 diaktifkan
+  lagi". Hapus invoice: stok kembali tercatat "Kembali —
+  invoice dihapus" (nomor tidak terbaca lagi sesudah baris
+  invoice terhapus cascade). Mode demo meniru perilaku yang
+  sama termasuk riwayat bernomor invoice.
+- Stok tidak bisa minus: editor invoice menampilkan
+  peringatan merah di dekat tombol simpan (produk, qty
+  dibutuhkan, stok tersedia) dan tombol simpan nonaktif
+  selama stok tidak cukup; store menolak buat/edit/
+  aktifkan-lagi invoice yang melebihi stok tersedia
+  (edit: pemakaian item lama kembali dulu), dan sesudah
+  SQL tahap ini database juga menolak dengan pesan yang
+  sama. Jalan keluar disebut di peringatan: kurangi qty,
+  tambah stok di Persediaan, atau matikan Lacak Stok bila
+  memang beli per penjualan.
+- Jasa (tanpa produk katalog) dan produk tidak terlacak
+  (`track_stock` mati) tidak dipaksa stok di semua jalur:
+  buat, edit, batal, aktifkan lagi, hapus, dan konversi
+  RAB menjadi invoice (lewat jalur buat invoice yang sama).
+- Peringatan stok: Beranda (admin) menampilkan panel
+  "Stok habis: ..." dan "Stok menipis: ... sisa ..." berisi
+  nama produk, ketuk membuka Persediaan; kartu tindak
+  lanjut berbunyi "Stok habis N · menipis M". Persediaan
+  tetap menampilkan panel habis/menipis, kartu hitungan,
+  label per produk, filter, dan riwayat pergerakan.
+- SQL satu file idempoten
+  `supabase/pergerakan-stok-invoice.sql` (tangan Diyan,
+  sekali jalan di Supabase SQL Editor project gtg): tanpa
+  tabel/kolom baru, hanya mengganti fungsi trigger stok
+  agar riwayat bernomor invoice dan pengurangan melebihi
+  stok ditolak database. UI aman sebelum SQL: penolakan
+  stok minus sudah jalan dari aplikasi, riwayat tetap
+  tercatat dengan label lama "Keluar — invoice" /
+  "Kembali — invoice diubah/dibatalkan" sampai SQL
+  dijalankan. Definisi yang sama disinkronkan ke
+  `supabase/persediaan-stok.sql` dan `supabase/schema.sql`.
+  Salinan file untuk Diyan:
+  `~/workspace/your_files/workflow-diagram-it-gtg/pergerakan-stok-invoice.sql`.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-pergerakan-stok-invoice-20261231-1225/`
+  (semua file yang diubah + README-RESTORE.txt; restore kode
+  dengan menyalin kembali struktur sama dan menghapus
+  `supabase/pergerakan-stok-invoice.sql`; catatan database
+  di README itu).
+- Belum terbukti sampai SQL dijalankan Diyan dan satu
+  invoice uji dibuat: label nomor invoice pada riwayat
+  database sungguhan dan penolakan minus dari database.
+  Cek visual HP/desktop editor invoice + panel Beranda
+  juga masih tersisa untuk Diyan.

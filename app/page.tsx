@@ -68,7 +68,9 @@ export default function DashboardPage() {
 
   const overdueInvoices = unpaid.filter(({ inv }) => inv.due_date && inv.due_date < today);
   const rabMenunggu = db.rabs.filter((r) => r.status === "terkirim");
-  const stokRendah = db.products.filter((p) => p.is_active && p.track_stock && p.stock <= p.min_stock);
+  const stokHabis = db.products.filter((p) => p.is_active && p.track_stock && p.stock <= 0);
+  const stokMenipis = db.products.filter((p) => p.is_active && p.track_stock && p.stock > 0 && p.stock <= p.min_stock);
+  const stokRendah = [...stokHabis, ...stokMenipis];
   const jadwalTerlewat = db.schedules.filter((s) => s.status === "terjadwal" && s.scheduled_date < today);
 
   const adminCards = [
@@ -110,7 +112,7 @@ export default function DashboardPage() {
         { label: "Invoice lewat jatuh tempo", count: overdueInvoices.length, href: "/invoice", icon: AlertTriangle, tone: "bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-300" },
         { label: "RAB menunggu persetujuan", count: rabMenunggu.length, href: "/rab", icon: FileText, tone: "bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300" },
         { label: "Jadwal terlewat", count: jadwalTerlewat.length, href: "/jadwal", icon: CalendarClock, tone: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300" },
-        { label: "Stok rendah", count: stokRendah.length, href: "/produk-jasa?tab=produk", icon: Package, tone: "bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300" },
+        { label: `Stok habis ${stokHabis.length} · menipis ${stokMenipis.length}`, count: stokRendah.length, href: "/persediaan", icon: Package, tone: "bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300" },
       ]
     : [
         { label: "Jadwal terlewat", count: jadwalTerlewat.length, href: "/jadwal", icon: CalendarClock, tone: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300" },
@@ -269,6 +271,18 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
       </div>
+
+      {isAdmin && stokRendah.length > 0 && (
+        <Link href="/persediaan" role="alert"
+          className="mt-5 flex min-h-[52px] items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="min-w-0 break-words">
+            {stokHabis.length > 0 && <>Stok habis: {stokHabis.map((p) => p.name).join(", ")}. </>}
+            {stokMenipis.length > 0 && <>Stok menipis: {stokMenipis.map((p) => `${p.name} sisa ${p.stock} ${p.unit}`).join(", ")}. </>}
+            Ketuk untuk membuka Persediaan.
+          </span>
+        </Link>
+      )}
 
       {isAdmin && (
         <Card className="mt-5 overflow-hidden">

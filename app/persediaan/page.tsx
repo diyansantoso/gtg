@@ -185,7 +185,7 @@ export default function PersediaanPage() {
             </ul>
           )}
           <p className="mt-3 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
-            Produk yang stoknya dilacak dan dipakai di invoice akan berkurang otomatis seperti aturan lama, dan pergerakannya ikut tercatat di riwayat bawah. Produk yang belum dilacak tidak berubah apa pun sampai kamu menyesuaikan stoknya di sini.
+            Produk yang stoknya dilacak dan dipakai di invoice berkurang otomatis dan pergerakannya tercatat di riwayat bawah berlabel nomor invoice (keluar, koreksi, kembali saat dibatalkan/dihapus). Stok tidak bisa minus: invoice yang memakai melebihi stok tersedia ditolak dengan peringatan di dekat tombol simpan. Jasa dan produk yang belum dilacak tidak dipaksa stok.
           </p>
         </CardBody>
       </Card>
