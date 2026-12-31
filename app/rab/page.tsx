@@ -126,11 +126,11 @@ export default function RabPage() {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-                <SortableTh column={{ ...sortColumns[0], label: "RAB" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[34%]" />
-                <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[20%] md:table-cell" />
-                <SortableTh column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[22%]" />
-                <SortableTh column={sortColumns[6]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[24%] text-right" />
-                <th className="w-[60px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
+                <SortableTh column={{ ...sortColumns[0], label: "RAB" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[30%]" />
+                <SortableTh column={sortColumns[2]} sort={sortPref.sort} onToggle={sortPref.toggle} className="hidden w-[18%] md:table-cell" />
+                <SortableTh column={sortColumns[5]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[18%]" />
+                <SortableTh column={sortColumns[6]} sort={sortPref.sort} onToggle={sortPref.toggle} className="w-[20%] text-right" />
+                <th className="w-[112px] px-3 py-3 text-right font-extrabold sm:px-4">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -142,7 +142,7 @@ export default function RabPage() {
                   </td>
                   <td className="hidden break-words px-3 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{clientName(rab.client_id)}</td>
                   <td className="px-2 py-3 sm:px-3"><StatusBadge status={rab.status} /></td>
-                  <td className="whitespace-nowrap px-2 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50 sm:px-3">{formatRp(sum.total)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right font-extrabold tabular-nums text-navy-700 dark:text-slate-50 sm:px-3">{formatRp(sum.total)}</td>
                   <td className="px-3 py-3 sm:px-4"><div className="flex justify-end">{editAction(rab)}</div></td>
                 </tr>
               ))}

@@ -240,7 +240,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       ...db.products.map((p) => ({ label: p.name, sub: p.category, href: "/produk-jasa?tab=produk", type: "Produk" })),
       ...db.services.map((s) => ({ label: s.name, sub: s.category, href: "/produk-jasa?tab=jasa", type: "Jasa" })),
     ];
-    return all.filter((x) => `${x.label} ${x.sub} ${x.type}`.toLowerCase().includes(q)).slice(0, 12);
+    const padat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return all.filter((x) =>
+      `${x.label} ${x.sub} ${x.type}`.toLowerCase().includes(q)
+      || (padat(q).length >= 2 && padat(`${x.label} ${x.sub}`).includes(padat(q))),
+    ).slice(0, 12);
   }, [db, query]);
 
   if (publicPath) return <>{children}</>;

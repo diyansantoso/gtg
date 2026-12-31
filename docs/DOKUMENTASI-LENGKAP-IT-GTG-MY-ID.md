@@ -3385,3 +3385,27 @@ terkonfirmasi.
   seluruh animasinya mati saat `prefers-reduced-motion`.
   Belum terbukti sampai Diyan melihatnya bergerak di Jadwal,
   detail Pekerjaan, dan Invoice INV/00092 di HP/desktop.
+- **Kolom Aksi tidak lagi menimpa Total (screenshot Diyan
+  14:42).** Penyebabnya kolom Aksi tabel Invoice hanya 60px
+  padahal tombol Edit berlabel butuh ±112px, sehingga tombol
+  meluber ke kolom Total/sisa. Kolom Aksi **Invoice** dan
+  **RAB** (pola sama) kini 112px sendiri, Total rata kanan
+  `tabular-nums` dengan ruang cukup, persentase kolom lain
+  disesuaikan; audit tabel lain: Pelanggan 148px, Tanda
+  Terima 190px, Pekerjaan 24%, Produk & Jasa tabel geser
+  menyamping — tidak ada pola 60px lain. Di daftar Invoice
+  sekaligus: label **Belum Terhubung** pada invoice tanpa
+  kartu pekerjaan (kartu/daftar/tabel), **filter bulan
+  terbit** di samping filter status, chip ringkasan di atas
+  daftar mengikuti filter/sort yang tampil (jumlah invoice,
+  Total, Lunas, Sisa belum lunas, jumlah Belum Terhubung),
+  dan tombol **Ekspor Excel** mengunduh daftar yang sedang
+  tampil sebagai CSV (pola unduh yang sudah ada di Laporan)
+  dengan notice berhasil dekat tombolnya. Pencarian global
+  **Ctrl K** dipastikan menemukan nomor dokumen, termasuk
+  diketik tanpa tanda baca (INV00092, RAB0005). Ekspor PDF
+  daftar tidak dibuat (fitur baru, menunggu persetujuan).
+  Backup:
+  `~/workspace/backups/it-gtg-rapikan-aksi-invoice-20261231-0642/`.
+  Belum terbukti sampai Diyan mengecek tabel Invoice/RAB di
+  HP dan desktop tidak ada lagi tombol menimpa nominal.
