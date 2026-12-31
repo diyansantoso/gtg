@@ -10,7 +10,7 @@ import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
-import { JOB_TYPES, PAYMENT_METHODS, WORK_STATUS_OPTIONS, type WorkRecord, type WorkStatus } from "../../lib/types";
+import { effectiveFlow, JOB_TYPES, PAYMENT_METHODS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
 import { formatDateId, formatRp, parseNum, todayISO } from "../../lib/utils";
 
 function jobTypeFromSchedule(title: string): string {
@@ -45,7 +45,7 @@ const NEXT: Partial<Record<WorkStatus, { status: BoardStatus; label: string }>> 
 };
 
 function PekerjaanInner() {
-  const { db, schedulesError, saveWork, deleteWork, setWorkStatus, completeSchedule } = useStore();
+  const { db, schedulesError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
@@ -71,6 +71,7 @@ function PekerjaanInner() {
   const [busy, setBusy] = useState(false);
   const [scheduleId, setScheduleId] = useState<string | null>(null);
   const [scheduleTitle, setScheduleTitle] = useState("");
+  const [notice, setNotice] = useState("");
   const [completed, setCompleted] = useState<{ workId: string; title: string } | null>(null);
   const handledSchedule = useRef<string | null>(null);
 
@@ -178,6 +179,58 @@ function PekerjaanInner() {
     if (params.get("schedule") || params.get("baru")) router.replace("/pekerjaan");
   }
 
+  const FLOW_NEXT: Partial<Record<WorkFlowStatus, Array<{ flow: WorkFlowStatus; label: string }>>> = {
+    booking: [{ flow: "survey", label: "Survey" }, { flow: "rab_dibuat", label: "Buat RAB" }, { flow: "terjadwal", label: "Jadwalkan Keluar" }],
+    survey: [{ flow: "rab_dibuat", label: "Buat RAB" }, { flow: "terjadwal", label: "Jadwalkan Keluar" }],
+    rab_dibuat: [{ flow: "menunggu_persetujuan_rab", label: "Kirim RAB" }],
+    menunggu_persetujuan_rab: [{ flow: "rab_disetujui", label: "RAB Disetujui" }],
+    rab_disetujui: [{ flow: "terjadwal", label: "Jadwalkan Keluar" }],
+    terjadwal: [{ flow: "berangkat", label: "Berangkat" }, { flow: "ditunda", label: "Ditunda" }],
+    berangkat: [{ flow: "dikerjakan_lokasi", label: "Dikerjakan di Lokasi" }],
+    dikerjakan_lokasi: [{ flow: "selesai", label: "Selesai di Lokasi" }, { flow: "barang_workshop", label: "Bawa ke Workshop" }, { flow: "kunjungan_lagi", label: "Kunjungan Lagi" }],
+    barang_workshop: [{ flow: "siap_diantar", label: "Siap Diantar" }],
+    siap_diantar: [{ flow: "terjadwal", label: "Jadwal Antar Kembali" }, { flow: "selesai", label: "Sudah Diantar" }],
+    kunjungan_lagi: [{ flow: "terjadwal", label: "Jadwalkan Lagi" }],
+    ditunda: [{ flow: "terjadwal", label: "Jadwalkan Ulang" }],
+    selesai: [{ flow: "invoice_dibuat", label: "Invoice Dibuat" }],
+  };
+  async function moveFlow(w: WorkRecord, flow: WorkFlowStatus) {
+    if (movingId) return;
+    setMovingId(w.id); setError(""); setNotice(`Memproses: ${WORK_FLOW_LABEL[flow]}…`);
+    const res = await setWorkFlow(w.id, flow);
+    setMovingId(null);
+    if (!res.ok) { setNotice(""); setError(res.error || "Gagal mengubah status alur."); }
+    else setNotice(`Berhasil: “${w.description}” sekarang ${WORK_FLOW_LABEL[flow]}.`);
+  }
+  function flowBlock(w: WorkRecord) {
+    const flow = effectiveFlow(w);
+    const rab = w.rab_id ? db.rabs.find((r) => r.id === w.rab_id) : db.rabs.find((r) => r.work_record_id === w.id);
+    const sched = db.schedules.filter((x) => x.work_record_id === w.id && x.status === "terjadwal")
+      .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0];
+    return (
+      <div className="mt-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={flow} />
+          {rab && <Link href={`/rab/detail/${rab.id}`} className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">RAB terhubung · {rab.status}</Link>}
+          {sched && <Link href="/jadwal" className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">Jadwal {formatDateId(sched.scheduled_date)}{sched.start_time ? ` ${sched.start_time.slice(0, 5)}` : ""}</Link>}
+        </div>
+        {(FLOW_NEXT[flow] || []).length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(FLOW_NEXT[flow] || []).map((n) => (
+              <button key={n.flow} type="button" disabled={!!movingId} onClick={() => void moveFlow(w, n.flow)}
+                className="inline-flex min-h-[44px] items-center rounded-xl bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-500 disabled:opacity-50">
+                {movingId === w.id ? "Memproses…" : n.label}
+              </button>
+            ))}
+            {!rab && (flow === "booking" || flow === "survey") && (
+              <Link href={`/rab/baru?work=${w.id}`} className="inline-flex min-h-[44px] items-center rounded-xl border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300">RAB dari Kartu Ini</Link>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   function renderCard(w: WorkRecord, big = false) {
     const prev = PREV[w.status];
     const next = NEXT[w.status];
@@ -195,6 +248,7 @@ function PekerjaanInner() {
             {formatDateId(w.work_date)}{w.payment_method ? ` · ${w.payment_method}` : ""}
           </p>
           {w.notes && <p className="mt-1 break-words text-xs text-slate-400 dark:text-slate-500">{w.notes}</p>}
+          {flowBlock(w)}
         </div>
         <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
           <StatusBadge status={w.status} />
@@ -333,7 +387,7 @@ function PekerjaanInner() {
 
   return (
     <Shell>
-      <PageTitle title="Pekerjaan" subtitle="Papan proses kerja: Menunggu → Proses → Selesai. Geser kartu atau pakai tombol pindah status."
+      <PageTitle title="Pekerjaan" subtitle="Satu kartu pekerjaan: booking → RAB → jadwal keluar → lokasi / workshop → antar kembali → invoice."
         action={<Btn onClick={() => setEditing({ work_date: todayISO(), status: "menunggu", job_type: JOB_TYPES[0] })}><Plus className="h-4 w-4" /> Pekerjaan Baru</Btn>} />
       {completed && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:bg-emerald-950/40">
@@ -353,6 +407,7 @@ function PekerjaanInner() {
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
+      {notice && <div role="status" className="mb-4 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">{notice}</div>}
       <div className="glass sticky top-[4.25rem] z-30 mb-4 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark">
         <div className="flex items-center gap-2">
           <label className="relative block min-w-0 flex-1">
@@ -566,6 +621,20 @@ function PekerjaanInner() {
                 </select>
               </Field>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Status alur workflow">
+                <select value={editing.flow_status || "booking"} onChange={(e) => setEditing({ ...editing, flow_status: e.target.value as WorkFlowStatus })} className={inputCls}>
+                  {WORK_FLOW_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+              <Field label="RAB terhubung" optional>
+                <select value={editing.rab_id || ""} onChange={(e) => setEditing({ ...editing, rab_id: e.target.value || null })} className={inputCls}>
+                  <option value="">Belum ada RAB</option>
+                  {db.rabs.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.status}</option>)}
+                </select>
+              </Field>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Selama RAB belum disetujui, pekerjaan belum dijadwalkan keluar. Barang dibawa workshop: pilih Barang di Workshop, lalu Siap Diantar dan jadwal antar kembali dari menu Jadwal.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Biaya jasa (Rp)">
                 <input inputMode="numeric" value={editing.service_fee ?? ""} onChange={(e) => setEditing({ ...editing, service_fee: parseNum(e.target.value) })} className={inputCls} placeholder="0" />

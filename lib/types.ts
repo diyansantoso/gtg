@@ -8,6 +8,61 @@ export const WORK_STATUS_OPTIONS: Array<{ value: WorkStatus; label: string }> = 
 ];
 /** Urutan tampil: yang masih harus dikerjakan di atas. */
 export const WORK_STATUS_ORDER: Record<WorkStatus, number> = { proses: 0, menunggu: 1, selesai: 2, batal: 3 };
+/**
+ * Status alur workflow jadwal-pekerjaan (satu kartu pekerjaan):
+ * booking -> survey/RAB -> menunggu persetujuan RAB -> RAB disetujui
+ * -> terjadwal keluar -> berangkat -> dikerjakan di lokasi ->
+ * selesai di lokasi ATAU barang dibawa workshop -> siap diantar ->
+ * jadwal antar kembali -> selesai -> invoice dibuat.
+ * Selama menunggu_persetujuan_rab, pekerjaan BELUM dijadwalkan keluar.
+ * Kolom flow_status opsional sebelum SQL workflow-jadwal-pekerjaan;
+ * undefined/null = data lama, diturunkan dari status papan.
+ */
+export type WorkFlowStatus =
+  | "booking" | "survey" | "rab_dibuat" | "menunggu_persetujuan_rab"
+  | "rab_disetujui" | "terjadwal" | "berangkat" | "dikerjakan_lokasi"
+  | "barang_workshop" | "siap_diantar" | "kunjungan_lagi" | "ditunda"
+  | "selesai" | "invoice_dibuat";
+export const WORK_FLOW_OPTIONS: Array<{ value: WorkFlowStatus; label: string }> = [
+  { value: "booking", label: "Booking Masuk" },
+  { value: "survey", label: "Survey" },
+  { value: "rab_dibuat", label: "RAB Dibuat" },
+  { value: "menunggu_persetujuan_rab", label: "Menunggu Persetujuan RAB" },
+  { value: "rab_disetujui", label: "RAB Disetujui" },
+  { value: "terjadwal", label: "Terjadwal Keluar" },
+  { value: "berangkat", label: "Berangkat" },
+  { value: "dikerjakan_lokasi", label: "Dikerjakan di Lokasi" },
+  { value: "barang_workshop", label: "Barang di Workshop" },
+  { value: "siap_diantar", label: "Siap Diantar" },
+  { value: "kunjungan_lagi", label: "Kunjungan Lagi" },
+  { value: "ditunda", label: "Ditunda" },
+  { value: "selesai", label: "Selesai" },
+  { value: "invoice_dibuat", label: "Invoice Dibuat" },
+];
+export const WORK_FLOW_LABEL: Record<string, string> = Object.fromEntries(
+  WORK_FLOW_OPTIONS.map((o) => [o.value, o.label]));
+/** Status papan diturunkan dari status alur (satu kartu, dua tampilan). */
+export function boardStatusFromFlow(flow: WorkFlowStatus): WorkStatus {
+  if (flow === "selesai" || flow === "invoice_dibuat") return "selesai";
+  if (flow === "booking" || flow === "survey" || flow === "rab_dibuat"
+    || flow === "menunggu_persetujuan_rab" || flow === "rab_disetujui" || flow === "ditunda") return "menunggu";
+  return "proses";
+}
+/** Status alur efektif kartu: kolom baru bila ada, else dari status papan lama. */
+export function effectiveFlow(w: Pick<WorkRecord, "status" | "flow_status">): WorkFlowStatus {
+  if (w.flow_status && WORK_FLOW_LABEL[w.flow_status]) return w.flow_status;
+  return w.status === "selesai" ? "selesai" : w.status === "proses" ? "dikerjakan_lokasi" : "booking";
+}
+/** Jenis jadwal pada kartu pekerjaan yang sama. */
+export type ScheduleKind = "keluar" | "antar_kembali" | "survey" | "kunjungan_lagi";
+export const SCHEDULE_KIND_OPTIONS: Array<{ value: ScheduleKind; label: string }> = [
+  { value: "keluar", label: "Jadwal Keluar" },
+  { value: "antar_kembali", label: "Antar Kembali" },
+  { value: "survey", label: "Survey" },
+  { value: "kunjungan_lagi", label: "Kunjungan Lagi" },
+];
+export const SCHEDULE_KIND_LABEL: Record<string, string> = Object.fromEntries(
+  SCHEDULE_KIND_OPTIONS.map((o) => [o.value, o.label]));
 export type InvoiceStatus = "belum_lunas" | "dp" | "lunas" | "batal";
 export type Paper = "A4" | "A5";
 export type ScheduleStatus = "terjadwal" | "selesai" | "batal";
@@ -112,7 +167,11 @@ export interface StockMovement {
 }
 export interface WorkRecord { id: string; work_date: string; client_id: string | null; job_type: string; description: string; device: string | null; status: WorkStatus; service_fee: number; parts_cost: number; total: number; payment_method: string | null; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Waktu mulai/selesai proses (kolom opsional sebelum SQL proses-kerja). */
-  started_at?: string | null; completed_at?: string | null; }
+  started_at?: string | null; completed_at?: string | null;
+  /** Status alur workflow (kolom opsional sebelum SQL workflow-jadwal-pekerjaan). */
+  flow_status?: WorkFlowStatus | null;
+  /** RAB yang terhubung ke kartu pekerjaan ini (opsional sebelum SQL). */
+  rab_id?: string | null; }
 export interface Invoice { id: string; no: number; client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null; discount: number; status: InvoiceStatus; share_token: string; share_enabled: boolean; notes: string | null; created_by: string | null; created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (kolom opsional: database
    * lama sebelum SQL tanda-tangan-pin dijalankan belum punya kolom ini). */
@@ -139,6 +198,8 @@ export interface Schedule {
   id: string; client_id: string | null; title: string; description: string | null;
   scheduled_date: string; start_time: string | null; duration_minutes: number | null;
   location: string | null; status: ScheduleStatus; work_record_id: string | null;
+  /** Jenis jadwal (kolom opsional sebelum SQL workflow-jadwal-pekerjaan). */
+  kind?: ScheduleKind | null;
   created_by: string | null; created_at: string; updated_at?: string;
 }
 /** Dokumen Rencana Anggaran Biaya (penawaran, bukan tagihan). */
@@ -148,6 +209,8 @@ export interface RabDocument {
   discount: number; tax_percent: number; dp_amount: number; status: RabStatus;
   share_token: string; share_enabled: boolean; notes: string | null;
   invoice_id: string | null; created_by: string | null;
+  /** Kartu pekerjaan asal RAB ini (kolom opsional sebelum SQL workflow). */
+  work_record_id?: string | null;
   created_at: string; updated_at?: string;
   /** Tanda tangan elektronik pelanggan + PIN (lihat Invoice). */
   sign_pin?: string | null; signed_name?: string | null; /** Perusahaan/tempat dibekukan saat tanda tangan. */ signed_company_name?: string | null; signed_at?: string | null;

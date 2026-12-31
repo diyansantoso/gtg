@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **31 Desember 2026** (Bab 27.10: Audit Log) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.11: Workflow Jadwal dan Pekerjaan) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -2209,3 +2209,39 @@ terkonfirmasi.
   untuk catat/koreksi/batalkan yang berhasil.
 - Cara pakai: login admin → menu Sistem → Audit Log → saring jenis/
   aksi/tanggal atau cari nama.
+
+### 27.11 Workflow Jadwal dan Pekerjaan (31 Desember 2026)
+
+- Satu kartu pekerjaan (`/pekerjaan`) dari booking sampai invoice.
+  Status alur: Booking Masuk, Survey, RAB Dibuat, Menunggu
+  Persetujuan RAB, RAB Disetujui, Terjadwal Keluar, Berangkat,
+  Dikerjakan di Lokasi, Barang di Workshop, Siap Diantar,
+  Kunjungan Lagi, Ditunda, Selesai, Invoice Dibuat. Status papan
+  Menunggu/Proses/Selesai diturunkan dari status alur.
+- Aturan RAB: selama RAB terhubung belum berstatus disetujui,
+  kartu tidak bisa dijadwalkan keluar (ditolak dengan pesan).
+  RAB dibuat dari kartu lewat tombol **RAB dari Kartu Ini**
+  (`/rab/baru?work=<id>`, pelanggan dan judul terisi), atau
+  dihubungkan di form Edit Pekerjaan (RAB terhubung).
+- Jadwal (`/jadwal`) punya jenis: Jadwal Keluar, Antar Kembali,
+  Survey, Kunjungan Lagi, dan bisa dihubungkan ke kartu pekerjaan.
+  Barang dibawa workshop: ubah alur ke Barang di Workshop, lalu
+  Siap Diantar, buat jadwal Antar Kembali terhubung kartu yang
+  sama, sesudah serah terima tandai Selesai, lalu Buat Invoice.
+- Setiap tombol tahap memberi notice Memproses/Berhasil/gagal
+  beserta penyebab di halaman Pekerjaan. Perubahan status alur
+  tercatat Audit Log (jenis pekerjaan, aksi status-alur).
+- SQL: `supabase/workflow-jadwal-pekerjaan.sql` idempoten, kolom
+  `work_records.flow_status`, `work_records.rab_id`,
+  `rabs.work_record_id`, `schedules.kind`, tidak menghapus data.
+  Sebelum SQL, aplikasi tetap jalan; menyimpan status alur selain
+  Booking, RAB terhubung, atau jenis jadwal selain Keluar ditolak
+  dengan pesan menjalankan SQL (tidak hilang diam-diam).
+- Backup sebelum perubahan:
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-penerapan-2026-12-31/gtg-kerja-app-sebelum-workflow.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+  Rollback database: kolom baru boleh dibiarkan, aplikasi lama
+  mengabaikannya.
+- Task proyek: `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
+  dan `NOTE.md`, mockup
+  `MOCKUP-PENERAPAN-WORKFLOW-IT-GTG.html` (contoh fiktif).

@@ -13,7 +13,7 @@ import { Btn, Card, Empty, ErrorBox, PageTitle, StatusBadge } from "../../compon
 import { useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
-import type { Schedule } from "../../lib/types";
+import { SCHEDULE_KIND_LABEL, type Schedule } from "../../lib/types";
 import {
   addDaysISO, cx, dayNameId, formatDateId, formatDateLongId, formatDurationMinutes, todayISO, waNumber,
 } from "../../lib/utils";
@@ -264,7 +264,7 @@ function JadwalInner() {
               <h3 className="min-w-0 flex-1 break-words font-extrabold leading-snug text-navy-700 dark:text-slate-50">{s.title}</h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
                 {isOverdue && <span className="inline-flex rounded-full bg-red-100 dark:bg-red-950/60 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-300">Terlewat</span>}
-                <StatusBadge status={s.status} />
+                <span className="flex flex-wrap gap-1.5"><span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-bold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}</span><StatusBadge status={s.status} /></span>
               </span>
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">

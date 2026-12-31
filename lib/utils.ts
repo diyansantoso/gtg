@@ -128,6 +128,11 @@ export const STATUS_LABEL: Record<string, string> = {
   lunas: "Lunas", dp: "DP", belum_lunas: "Belum Lunas", batal: "Batal", terjadwal: "Terjadwal",
   draft: "Draft", terkirim: "Terkirim", disetujui: "Disetujui",
   diterima: "Diterima", siap_diambil: "Siap Diambil/Diantar", sudah_diambil: "Sudah Diambil",
+  booking: "Booking Masuk", survey: "Survey", rab_dibuat: "RAB Dibuat",
+  menunggu_persetujuan_rab: "Menunggu Persetujuan RAB", rab_disetujui: "RAB Disetujui",
+  berangkat: "Berangkat", dikerjakan_lokasi: "Dikerjakan di Lokasi",
+  barang_workshop: "Barang di Workshop", siap_diantar: "Siap Diantar",
+  kunjungan_lagi: "Kunjungan Lagi", ditunda: "Ditunda", invoice_dibuat: "Invoice Dibuat",
 };
 export function rabNoLabel(no: number): string {
   return "RAB/" + String(no).padStart(5, "0");

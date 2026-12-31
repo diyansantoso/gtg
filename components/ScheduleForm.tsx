@@ -6,7 +6,7 @@ import { Btn, ErrorBox, Field, FormActions, inputCls, Modal } from "./ui";
 import { ClientPicker } from "./ClientPicker";
 import { useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
-import { SCHEDULE_TITLE_SUGGESTIONS, type Schedule } from "../lib/types";
+import { SCHEDULE_KIND_OPTIONS, SCHEDULE_TITLE_SUGGESTIONS, type Schedule, type ScheduleKind } from "../lib/types";
 import { addDaysISO, formatDurationMinutes, todayISO } from "../lib/utils";
 
 const DURATIONS = [
@@ -84,6 +84,7 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
       location: form.location?.trim() || null,
       status: reactivateOnSave ? "terjadwal" : form.status || initial.status || "terjadwal",
       work_record_id: form.work_record_id ?? initial.work_record_id ?? null,
+      kind: form.kind ?? initial.kind ?? "keluar",
     });
     setBusy(false);
     if (!res.ok || !res.id) { setError(res.error || "Gagal menyimpan jadwal."); return; }
@@ -118,6 +119,20 @@ export function ScheduleForm({ initial, reactivateOnSave = false, onClose, onSav
             <input ref={timeRef} type="time" value={form.start_time || ""}
               onChange={(e) => { setForm({ ...form, start_time: e.target.value || null }); setShowConflict(false); }}
               className={inputCls} />
+          </Field>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Jenis jadwal">
+            <select value={form.kind || "keluar"} onChange={(e) => setForm({ ...form, kind: e.target.value as ScheduleKind })} className={inputCls}>
+              {SCHEDULE_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Kartu pekerjaan" optional>
+            <select value={form.work_record_id || ""} onChange={(e) => setForm({ ...form, work_record_id: e.target.value || null })} className={inputCls}>
+              <option value="">Tidak terhubung</option>
+              {db.work.filter((w) => w.status !== "batal").map((w) => <option key={w.id} value={w.id}>{w.description}</option>)}
+            </select>
           </Field>
         </div>
 

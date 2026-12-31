@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
-import { isProfileApproved, profileApprovalStatus } from "./types";
-import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkRecord, WorkStatus } from "./types";
+import { boardStatusFromFlow, effectiveFlow, isProfileApproved, profileApprovalStatus } from "./types";
+import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStatus } from "./types";
 import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
@@ -176,6 +176,8 @@ interface Store {
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
+  /** Ubah status alur workflow kartu pekerjaan (RAB/jadwal/workshop). */
+  setWorkFlow: (id: string, flow: WorkFlowStatus) => Promise<Result>;
   createInvoice: (input: {
     client_id: string | null; work_record_id: string | null; issue_date: string; due_date: string | null;
     discount: number; notes: string | null;
@@ -213,7 +215,7 @@ interface Store {
   saveSettings: (patch: Settings) => Promise<Result>;
   saveRab: (input: {
     id?: string; client_id: string | null; title: string; issue_date: string; valid_until: string | null;
-    discount: number; tax_percent: number; dp_amount: number; status: RabStatus; notes: string | null;
+    discount: number; tax_percent: number; dp_amount: number; status: RabStatus; notes: string | null; work_record_id?: string | null;
     items: Array<{ product_id: string | null; group_name: RabGroup; description: string; detail: string | null; warranty?: string | null; volume: number; unit: string; unit_price: number }>;
   }) => Promise<Result & { id?: string }>;
   deleteRab: (id: string) => Promise<Result>;
@@ -984,6 +986,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!retry.error) { await reload(); return { ok: true }; }
         return { ok: false, error: /check|constraint/i.test(retry.error.message) ? "Status Batal belum aktif di database. Jalankan SQL supabase/proses-kerja.sql di Supabase SQL Editor, lalu coba lagi." : retry.error.message };
       }
+      if (/flow_status|rab_id|kind|work_record_id/i.test(error.message) && /column|schema cache|PGRST204|42703/i.test(error.message)) {
+        // Kolom workflow belum ada: nilai bermakna tidak boleh hilang diam-diam.
+        const r = row as Record<string, unknown>;
+        const meaningful = (r.flow_status && r.flow_status !== "booking") || r.rab_id
+          || (r.kind && r.kind !== "keluar") || (table === "rabs" && r.work_record_id);
+        if (meaningful) {
+          return { ok: false, error: "Kolom workflow jadwal-pekerjaan belum ada di database. Jalankan SQL supabase/workflow-jadwal-pekerjaan.sql di Supabase SQL Editor project gtg, lalu coba simpan lagi. Data belum disimpan agar status alur tidak hilang diam-diam." };
+        }
+        const { flow_status: _f, rab_id: _r, kind: _k, ...rest } = r;
+        if (table === "rabs") delete rest.work_record_id;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) { await reload(); return { ok: true }; }
+        return { ok: false, error: retry.error.message };
+      }
       if (/warranty|column|schema cache|PGRST204|42703/i.test(error.message)) {
         const warranty = (row as { warranty?: string | null }).warranty;
         if (!warranty) {
@@ -1213,6 +1229,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       service_fee: service, parts_cost: parts, total: service + parts,
       payment_method: w.payment_method !== undefined ? w.payment_method : existing?.payment_method ?? null,
       notes: w.notes !== undefined ? w.notes : existing?.notes ?? null,
+      flow_status: w.flow_status !== undefined ? w.flow_status : existing?.flow_status ?? null,
+      rab_id: w.rab_id !== undefined ? w.rab_id : existing?.rab_id ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -1613,6 +1631,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     await reload();
     return { ok: true };
+  };
+
+  const setWorkFlow: Store["setWorkFlow"] = async (id, flow) => {
+    const existing = dbRef.current.work.find((x) => x.id === id);
+    if (!existing) return { ok: false, error: "Pekerjaan tidak ditemukan." };
+    // Aturan RAB: belum disetujui -> belum boleh dijadwalkan keluar.
+    const linkedRab = existing.rab_id ? dbRef.current.rabs.find((r) => r.id === existing.rab_id) : undefined;
+    if ((flow === "terjadwal" || flow === "berangkat") && linkedRab && linkedRab.status !== "disetujui") {
+      return { ok: false, error: "RAB belum disetujui pelanggan, pekerjaan belum bisa dijadwalkan keluar. Tandai RAB Disetujui dulu." };
+    }
+    const res = await saveWork({ ...existing, flow_status: flow, status: boardStatusFromFlow(flow) });
+    if (res.ok) logAudit("pekerjaan", id, "status-alur", `Status alur ${existing.description}: ${effectiveFlow(existing)} -> ${flow}`);
+    return res;
   };
 
   const createInvoice: Store["createInvoice"] = async (input) => {
@@ -2166,6 +2197,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       location: s.location !== undefined ? s.location : existing?.location ?? null,
       status: s.status || existing?.status || "terjadwal",
       work_record_id: s.work_record_id !== undefined ? s.work_record_id : existing?.work_record_id ?? null,
+      kind: s.kind !== undefined ? s.kind : existing?.kind ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -2232,6 +2264,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       client_id: input.client_id, title: input.title.trim(), issue_date: input.issue_date,
       valid_until: input.valid_until, discount: input.discount, tax_percent: input.tax_percent,
       dp_amount: input.dp_amount, status: input.status, notes: input.notes,
+      ...(input.work_record_id !== undefined ? { work_record_id: input.work_record_id } : {}),
     };
     if (isDemo) {
       const d = dbRef.current;
@@ -2257,11 +2290,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let rabId = input.id;
     if (existing) {
       const { error } = await sb.from("rabs").update(header).eq("id", existing.id);
-      if (error) return { ok: false, error: rabTableError(error.message) };
+      if (error) return { ok: false, error: /work_record_id/i.test(error.message) ? "Kolom penghubung RAB-pekerjaan belum ada. Jalankan SQL supabase/workflow-jadwal-pekerjaan.sql di Supabase SQL Editor project gtg, lalu coba lagi." : rabTableError(error.message) };
     } else {
       const { data, error } = await sb.from("rabs")
         .insert({ ...header, created_by: user?.id || null }).select().single();
-      if (error || !data) return { ok: false, error: rabTableError(error?.message || "Gagal membuat RAB.") };
+      if (error || !data) return { ok: false, error: error && /work_record_id/i.test(error.message) ? "Kolom penghubung RAB-pekerjaan belum ada. Jalankan SQL supabase/workflow-jadwal-pekerjaan.sql di Supabase SQL Editor project gtg, lalu coba lagi." : rabTableError(error?.message || "Gagal membuat RAB.") };
       rabId = data.id as string;
     }
     const oldItems = dbRef.current.rabItems.filter((i) => i.rab_id === rabId);
@@ -2653,7 +2686,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
