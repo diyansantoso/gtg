@@ -10,6 +10,18 @@ browser, OS, negara, ukuran layar, dan daftar IP pengunjung
 terakhir aktif) dengan filter dan sortir. Halaman diperbarui otomatis
 tiap 12 detik; online berarti sesi aktif dalam 60 detik terakhir.
 
+Di bar atas halaman, di samping badge LIVE, tampil badge
+**IP publik Anda: …** (31 Desember 2026, permintaan Diyan): IP publik
+perangkat/jaringan admin yang sedang membuka halaman Traffic, dibaca
+server dari header platform (`x-forwarded-for` pertama / `x-real-ip`,
+helper `clientIpAddress`) dan dikirim sebagai `viewer_ip` oleh
+`GET /api/traffic` yang khusus admin aktif. IP ini **tidak disimpan**
+ke database maupun log; ia hanya ditampilkan selama halaman dibuka
+dan diperbarui tiap muat ulang 12 detik. Retensi IP pengunjung
+website tidak berubah: khusus admin, dikosongkan sesudah 90 hari.
+Bila header platform tidak membawa IP valid, badge menampilkan
+"tidak terdeteksi".
+
 ## Daftar per pengunjung + filter/sortir
 
 Setiap kartu adalah satu sesi kunjungan hari ini (WITA): kode pendek

@@ -361,6 +361,7 @@ function RangeInsights({ data }: { data: RangeData }) {
 export default function TrafficPage() {
   const { user } = useStore();
   const [data, setData] = useState<TrafficData | null>(null);
+  const [viewerIp, setViewerIp] = useState<string | null>(null);
   const [rangeData, setRangeData] = useState<RangeData | null>(null);
   const [rangeUnavailable, setRangeUnavailable] = useState(false);
   const [range, setRange] = useState("7");
@@ -412,6 +413,7 @@ export default function TrafficPage() {
         throw new Error(body?.error || `Server menjawab ${res.status}.`);
       }
       setData(body.traffic as TrafficData);
+      setViewerIp(typeof body.viewer_ip === "string" ? body.viewer_ip : null);
       setRangeData((body.range as RangeData | null) ?? null);
       setRangeUnavailable(Boolean(body.range_unavailable));
       setHealth((body.health as HealthData | null) ?? null);
@@ -557,7 +559,17 @@ export default function TrafficPage() {
         title="Traffic gtg.my.id"
         subtitle="Pengunjung website secara real-time. Diperbarui otomatis tiap 12 detik."
         action={(
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1.5 text-xs font-extrabold tracking-wide text-sky-800 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-950/60 dark:text-sky-300"
+              title="IP publik perangkat/jaringan yang sedang membuka halaman ini, khusus admin, tidak disimpan"
+            >
+              <Globe className="h-3.5 w-3.5" aria-hidden />
+              IP publik Anda:{" "}
+              <span className="font-mono normal-case tracking-normal">
+                {viewerIp ?? (loading ? "memuat…" : "tidak terdeteksi")}
+              </span>
+            </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-extrabold tracking-wide text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300">
               <span className="h-2 w-2 rounded-full bg-emerald-500 motion-safe:animate-pulse" aria-hidden />
               LIVE

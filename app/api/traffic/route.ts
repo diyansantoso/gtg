@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireTrafficAdmin } from "../../../lib/traffic/server";
+import { clientIpAddress, requireTrafficAdmin } from "../../../lib/traffic/server";
 
 /**
  * Data dashboard traffic gtg.my.id — khusus admin aktif.
@@ -84,6 +84,12 @@ export async function GET(req: Request) {
   return NextResponse.json(
     {
       ok: true,
+      // IP publik admin yang sedang membuka dashboard, dibaca dari
+      // header platform untuk ditampilkan di bar atas halaman
+      // Traffic (permintaan Diyan 31 Des 2026). Tidak disimpan ke
+      // database/log; retensi IP pengunjung tetap aturan existing
+      // (dikosongkan sesudah 90 hari). Endpoint ini khusus admin.
+      viewer_ip: clientIpAddress(req),
       traffic: data,
       range: rangeError ? null : rangeData,
       range_unavailable: Boolean(rangeError),
