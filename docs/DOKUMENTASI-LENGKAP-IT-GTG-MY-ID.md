@@ -2302,3 +2302,34 @@ terkonfirmasi.
 - Backup sebelum perubahan:
   `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-update-status-jadwal-2026-12-31/gtg-kerja-app-sebelum-update-status-jadwal.tar.gz`.
   Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.
+
+### 27.14 Frontend Jadwal User Friendly, Dua Opsi Sejajar (31 Desember 2026)
+
+- Diminta Diyan 31 Desember 2026 sesudah melihat kartu Jadwal:
+  saat pekerjaan dikerjakan harus ada dua opsi, karena bisa selesai
+  di lokasi atau barang dibawa ke workshop. Dicatat sebagai
+  Tahap 11 di
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/TASK.md`
+  dan di Catatan Kerja Muse sebelum dikerjakan.
+- Saat status Dikerjakan di Lokasi, kartu menampilkan judul
+  **Pilih hasil pekerjaan** dan dua tombol sejajar sama besar
+  (minimal 64px, berdampingan di layar lebar, bertumpuk rapi di
+  HP): **Selesai di Lokasi** (pekerjaan beres, lanjut Buat
+  Invoice) dan **Barang Dibawa ke Workshop** (dikerjakan di
+  workshop, nanti antar kembali). Tidak ada lagi tombol utama
+  besar dan tombol cabang kecil.
+- Hierarki kartu dirapikan: judul, tanggal/pelanggan/lokasi,
+  panel Status sekarang dengan progres Terjadwal-Berangkat-
+  Dikerjakan-Selesai yang labelnya tidak terpotong, lalu bagian
+  Langkah berikutnya dengan petunjuk singkat di bawah tombol.
+  Badge status ganda dihilangkan; chip jenis jadwal tetap.
+- Target sentuh minimal 48px (tombol langkah 52px, dua opsi
+  64px, menu titik tiga 48px, tanggal kalender 48px), cincin
+  fokus keyboard, kontras teks sekunder diperkuat, kartu ringkasan
+  lebih padat, warna solid navy/teal menggantikan gradien pada
+  kartu Jadwal, menu titik tiga membuka ke bawah. Notice
+  Memproses/Berhasil/Gagal tetap di kartu di samping tombol.
+- Tidak ada SQL baru dan tidak ada perubahan data/alur; hanya
+  tampilan halaman Jadwal. Backup sebelum perubahan:
+  `~/workspace/proactivity/workflow-jadwal-pekerjaan-gtg/backup-sebelum-frontend-jadwal-2026-12-31/gtg-kerja-app-sebelum-frontend-jadwal.tar.gz`.
+  Restore: ekstrak menimpa folder `gtg-kerja-app`, build, deploy.

@@ -4,11 +4,11 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Ban, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
-  Clock3, Copy, MapPin, MessageCircle, MoreVertical, Pencil, Plus, RotateCcw, User, X,
+  ArrowRight, Clock3, Copy, MapPin, MessageCircle, MoreVertical, Pencil, Plus, RotateCcw, User, Wrench, X,
 } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
-import { Btn, Card, Empty, ErrorBox, PageTitle, StatusBadge } from "../../components/ui";
+import { Btn, Card, Empty, ErrorBox, PageTitle } from "../../components/ui";
 import { useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
@@ -109,13 +109,13 @@ function JadwalInner() {
   const countNext7 = active.filter((s) => s.scheduled_date > today && s.scheduled_date <= next7End).length;
 
   const summary = [
-    { label: "Jadwal Hari Ini", value: countToday, sub: formatDateLongId(today), icon: CalendarDays, grad: "from-navy-700 to-brand" },
-    { label: "Besok", value: countTomorrow, sub: formatDateLongId(tomorrow), icon: CalendarClock, grad: "from-brand to-sky2" },
-    { label: "7 Hari Ke Depan", value: countNext7, sub: `besok s.d. ${formatDateId(next7End)}`, icon: CalendarDays, grad: "from-sky2 to-brand" },
+    { label: "Jadwal Hari Ini", value: countToday, sub: formatDateLongId(today), icon: CalendarDays, grad: "bg-navy-700" },
+    { label: "Besok", value: countTomorrow, sub: formatDateLongId(tomorrow), icon: CalendarClock, grad: "bg-brand" },
+    { label: "7 Hari Ke Depan", value: countNext7, sub: `besok s.d. ${formatDateId(next7End)}`, icon: CalendarDays, grad: "bg-teal-600" },
     {
       label: "Terlewat", value: overdue.length,
       sub: overdue.length ? "perlu dijadwalkan ulang" : "tidak ada yang terlewat",
-      icon: AlertTriangle, grad: overdue.length ? "from-red-600 to-orange-500" : "from-slate-400 to-slate-500",
+      icon: AlertTriangle, grad: overdue.length ? "bg-red-600" : "bg-slate-500",
     },
   ];
 
@@ -272,28 +272,28 @@ function JadwalInner() {
     setBusyId("");
     notice(s.id, true, doneText);
   }
-  function primaryAction(s: Schedule): { label: string; run: () => void } | null {
+  function primaryAction(s: Schedule): { label: string; hint: string; run: () => void } | null {
     if (s.status === "batal") return null;
     const work = s.work_record_id ? db.work.find((w) => w.id === s.work_record_id) : undefined;
     const flow = work ? effectiveFlow(work) : null;
     const antar = (s.kind || "keluar") === "antar_kembali";
     if (s.status === "selesai" || flow === "selesai" || flow === "invoice_dibuat") {
-      if (s.work_record_id) return { label: "Buat Invoice", run: () => router.push(`/invoice/baru?work=${s.work_record_id}`) };
-      return { label: "Buat Catatan Pekerjaan", run: () => router.push(`/pekerjaan?schedule=${s.id}`) };
+      if (s.work_record_id) return { label: "Buat Invoice", hint: "Pekerjaan selesai. Buat invoice dari kartu ini.", run: () => router.push(`/invoice/baru?work=${s.work_record_id}`) };
+      return { label: "Buat Catatan Pekerjaan", hint: "Simpan hasil pekerjaan ini sebagai catatan.", run: () => router.push(`/pekerjaan?schedule=${s.id}`) };
     }
     if (antar) {
       if (flow === "berangkat" || flow === "dikerjakan_lokasi")
-        return { label: "Sampai & Serahkan Barang", run: () => void moveStage(s, "selesai", "Berhasil: barang sudah diserahkan, jadwal selesai. Berikutnya Buat Invoice.") };
-      return { label: "Berangkat Antar Kembali", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat antar kembali, waktu tercatat.") };
+        return { label: "Sampai & Serahkan Barang", hint: "Tekan setelah barang diterima pelanggan.", run: () => void moveStage(s, "selesai", "Berhasil: barang sudah diserahkan, jadwal selesai. Berikutnya Buat Invoice.") };
+      return { label: "Berangkat Antar Kembali", hint: "Tekan saat mulai perjalanan antar kembali.", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat antar kembali, waktu tercatat.") };
     }
     if (flow === "berangkat")
-      return { label: "Sampai & Mulai Dikerjakan", run: () => void moveStage(s, "dikerjakan_lokasi", "Berhasil: status Dikerjakan di Lokasi, waktu mulai tercatat.") };
+      return { label: "Sampai & Mulai Dikerjakan", hint: "Tekan setelah sampai di lokasi pelanggan.", run: () => void moveStage(s, "dikerjakan_lokasi", "Berhasil: status Dikerjakan di Lokasi, waktu mulai tercatat.") };
     if (flow === "dikerjakan_lokasi")
-      return { label: "Selesai di Lokasi", run: () => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.") };
+      return { label: "Selesai di Lokasi", hint: "Pekerjaan beres di lokasi pelanggan.", run: () => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.") };
     if (flow === "barang_workshop")
-      return { label: "Siap Diantar", run: () => void moveStage(s, "siap_diantar", "Berhasil: barang siap diantar. Berikutnya Jadwal Antar Kembali.") };
+      return { label: "Siap Diantar", hint: "Tekan setelah pekerjaan workshop selesai.", run: () => void moveStage(s, "siap_diantar", "Berhasil: barang siap diantar. Berikutnya Jadwal Antar Kembali.") };
     if (flow === "siap_diantar")
-      return { label: "Jadwal Antar Kembali", run: () => {
+      return { label: "Jadwal Antar Kembali", hint: "Atur tanggal dan jam antar kembali ke pelanggan.", run: () => {
         setReactivate(false);
         setEditing({
           title: `Antar Kembali — ${s.title}`, client_id: s.client_id, location: s.location,
@@ -301,7 +301,7 @@ function JadwalInner() {
           kind: "antar_kembali", work_record_id: s.work_record_id,
         });
       } };
-    return { label: "Berangkat Sekarang", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat, waktu tercatat. Berikutnya Sampai & Mulai Dikerjakan.") };
+    return { label: "Berangkat Sekarang", hint: "Tekan saat mulai perjalanan ke lokasi.", run: () => void moveStage(s, "berangkat", "Berhasil: status Berangkat, waktu tercatat. Berikutnya Sampai & Mulai Dikerjakan.") };
   }
 
   async function cancelSchedule(s: Schedule) {
@@ -347,120 +347,186 @@ function JadwalInner() {
     const flow = work ? effectiveFlow(work) : null;
     const primary = primaryAction(s);
     const stepIdx = flowStepIndex(s);
+    const busy = busyId === s.id;
+    // Saat Dikerjakan ada DUA hasil yang sama-sama sah. Keduanya
+    // ditampilkan sejajar sama besar supaya tidak ada yang terkesan
+    // pilihan utama dan pilihan sampingan (permintaan Diyan).
+    const choosingResult =
+      flow === "dikerjakan_lokasi" && s.status === "terjadwal" && (s.kind || "keluar") !== "antar_kembali";
     const jam = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : null;
     const mulaiJam = jam(work?.started_at);
     const selesaiJam = jam(work?.completed_at);
+
+    const menu = (
+      <div className="relative shrink-0">
+        <button type="button" aria-label={`Menu lain untuk jadwal ${s.title}`} aria-haspopup="menu" aria-expanded={openMenuId === s.id}
+          onClick={() => setOpenMenuId(openMenuId === s.id ? "" : s.id)}
+          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+          <MoreVertical className="h-5 w-5" aria-hidden />
+        </button>
+        {openMenuId === s.id && (
+          <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-30 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lift dark:border-slate-700 dark:bg-slate-900">
+            <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); openEdit(s); }}
+              className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800">
+              <Pencil className="h-4 w-4 shrink-0" aria-hidden /> Edit Jadwal
+            </button>
+            {wa && s.status === "terjadwal" && (
+              <a href={wa} target="_blank" rel="noreferrer" role="menuitem" onClick={() => setOpenMenuId("")}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800">
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden /> WhatsApp Pelanggan
+              </a>
+            )}
+            {s.status !== "selesai" && (
+              <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); openReschedule(s); }}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800">
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> {s.status === "batal" ? "Jadwalkan Ulang" : "Tunda / Jadwalkan Ulang"}
+              </button>
+            )}
+            {s.status === "terjadwal" && (
+              <button type="button" role="menuitem" disabled={busy} onClick={() => void cancelSchedule(s)}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40">
+                <Ban className="h-4 w-4 shrink-0" aria-hidden /> Batalkan Jadwal
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+
     return (
       <article className={cx(
-        "rounded-3xl border bg-white/80 p-4 shadow-soft ring-1 backdrop-blur-xl transition hover:shadow-card",
-        isOverdue ? "border-red-200 dark:border-red-900 ring-red-500/10" : "border-white/70 ring-navy-700/5 dark:ring-white/5",
-        s.status === "batal" && "opacity-60",
+        "rounded-2xl border bg-white p-4 shadow-soft transition hover:shadow-lift dark:bg-slate-900 sm:p-5",
+        isOverdue ? "border-red-300 dark:border-red-800" : "border-slate-200 dark:border-slate-800",
+        s.status === "batal" && "opacity-70",
       )}>
-        <div className="flex gap-3">
+        <div className="flex gap-3 sm:gap-4">
           <div className={cx(
-            "flex w-16 shrink-0 flex-col items-center justify-center rounded-2xl px-1.5 py-3 text-center text-white sm:w-[4.5rem] sm:px-2",
-            isOverdue ? "bg-gradient-to-br from-red-600 to-orange-500"
-              : s.status === "selesai" ? "bg-gradient-to-br from-emerald-600 to-teal-500"
-              : s.status === "batal" ? "bg-gradient-to-br from-slate-400 to-slate-500"
-              : "bg-gradient-to-br from-navy-700 via-brand to-sky2",
+            "flex w-[4.25rem] shrink-0 flex-col items-center justify-center self-start rounded-2xl px-1.5 py-3 text-center text-white sm:w-[4.75rem]",
+            isOverdue ? "bg-red-600"
+              : s.status === "selesai" ? "bg-emerald-600"
+              : s.status === "batal" ? "bg-slate-500"
+              : "bg-navy-700",
           )}>
-            <Clock3 className="mb-1 h-4 w-4 opacity-80" />
-            <span className="text-sm font-extrabold leading-tight">{s.start_time ? s.start_time.slice(0, 5) : "Sehari"}</span>
-            <span className="mt-0.5 text-[10px] font-semibold leading-tight text-white/85">
+            <Clock3 className="mb-1 h-4 w-4 opacity-90" aria-hidden />
+            <span className="text-base font-extrabold leading-tight">{s.start_time ? s.start_time.slice(0, 5) : "Sehari"}</span>
+            <span className="mt-0.5 text-[11px] font-semibold leading-tight text-white/90">
               {s.start_time ? (formatDurationMinutes(s.duration_minutes) || "durasi bebas") : "penuh"}
             </span>
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="min-w-0 flex-1 break-words font-extrabold leading-snug text-navy-700 dark:text-slate-50">{s.title}</h3>
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <h3 className="min-w-0 flex-1 break-words text-base font-extrabold leading-snug text-navy-700 dark:text-slate-50 sm:text-lg">{s.title}</h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
-                {isOverdue && <span className="inline-flex rounded-full bg-red-100 dark:bg-red-950/60 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-300">Terlewat</span>}
-                <span className="flex flex-wrap gap-1.5"><span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-bold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}</span><StatusBadge status={s.status} /></span>
+                {isOverdue && <span className="inline-flex min-h-[26px] items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">Terlewat</span>}
+                <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}</span>
               </span>
             </div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatDateLongId(s.scheduled_date)}</span>
-              <span className="inline-flex min-w-0 items-center gap-1"><User className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{clientDisplayName(client, "Tanpa pelanggan")}</span></span>
-              {s.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{s.location}</span></span>}
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 shrink-0" aria-hidden />{formatDateLongId(s.scheduled_date)}</span>
+              <span className="inline-flex min-w-0 items-center gap-1.5"><User className="h-4 w-4 shrink-0" aria-hidden /><span className="break-words">{clientDisplayName(client, "Tanpa pelanggan")}</span></span>
+              {s.location && <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin className="h-4 w-4 shrink-0" aria-hidden /><span className="break-words">{s.location}</span></span>}
             </p>
             {s.description && <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{s.description}</p>}
 
-            {/* Status sekarang besar + garis progres tahap */}
-            <div className="mt-3 rounded-2xl bg-navy-50/70 px-3 py-2.5 dark:bg-navy-800/40">
-              <p className="text-sm font-extrabold text-navy-700 dark:text-slate-50">
-                Status sekarang: {currentStatusLabel(s)}
-              </p>
-              <div className="mt-2 flex items-center gap-1" aria-label={`Progres: ${FLOW_STEPS[stepIdx]}`}>
-                {FLOW_STEPS.map((label, i) => (
-                  <span key={label} className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className={cx("h-1.5 rounded-full", s.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-gradient-to-r from-brand to-teal-500" : "bg-slate-200 dark:bg-slate-700")} />
-                    <span className={cx("truncate text-[10px] font-bold", i === stepIdx ? "text-navy-700 dark:text-slate-50" : "text-slate-400 dark:text-slate-500")}>{label}</span>
-                  </span>
-                ))}
+            {/* Status sekarang + progres: satu panel, label tidak terpotong */}
+            <div className="mt-4 rounded-2xl bg-navy-50 px-3.5 py-3 dark:bg-navy-800/50 sm:px-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Status sekarang:{" "}
+                  <strong className="text-[15px] font-extrabold text-navy-700 dark:text-slate-50">{currentStatusLabel(s)}</strong>
+                </p>
+                {(mulaiJam || selesaiJam) && (
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {mulaiJam ? `Mulai ${mulaiJam}` : ""}{mulaiJam && selesaiJam ? " · " : ""}{selesaiJam ? `Selesai ${selesaiJam}` : ""}
+                  </p>
+                )}
               </div>
-              {(mulaiJam || selesaiJam) && (
-                <p className="mt-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {mulaiJam ? `Mulai dikerjakan ${mulaiJam}` : ""}{mulaiJam && selesaiJam ? " · " : ""}{selesaiJam ? `Selesai ${selesaiJam}` : ""}
+              <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${FLOW_STEPS[stepIdx]} dari ${FLOW_STEPS.length}`}>
+                {FLOW_STEPS.map((label, i) => (
+                  <li key={label} aria-current={i === stepIdx ? "step" : undefined} className="min-w-0">
+                    <span className={cx("block h-1.5 rounded-full", s.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-teal-600 dark:bg-teal-400" : "bg-slate-300 dark:bg-slate-700")} aria-hidden />
+                    <span className={cx(
+                      "mt-1.5 block text-[11px] leading-tight sm:text-xs",
+                      i === stepIdx ? "font-extrabold text-navy-700 dark:text-slate-50"
+                        : i < stepIdx ? "font-bold text-teal-800 dark:text-teal-300"
+                        : "font-semibold text-slate-500 dark:text-slate-400",
+                    )}>{label}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            {/* Langkah berikutnya */}
+            <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+              {choosingResult ? (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold text-navy-700 dark:text-slate-50">Pilih hasil pekerjaan</p>
+                      <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
+                        Selesai di lokasi pelanggan, atau barang dibawa ke workshop?
+                      </p>
+                    </div>
+                    {menu}
+                  </div>
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    <button type="button" disabled={busy}
+                      onClick={() => void moveStage(s, "selesai", "Berhasil: selesai di lokasi, jadwal selesai. Berikutnya Buat Invoice.")}
+                      className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 px-4 py-3 text-left transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-emerald-500 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                        <CheckCircle2 className="h-5 w-5" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-extrabold leading-snug text-emerald-900 dark:text-emerald-100">{busy ? "Memproses…" : "Selesai di Lokasi"}</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-emerald-800 dark:text-emerald-200">Pekerjaan beres, lanjut Buat Invoice</span>
+                      </span>
+                    </button>
+                    <button type="button" disabled={busy}
+                      onClick={() => void moveStage(s, "barang_workshop", "Berhasil: barang dibawa ke workshop. Berikutnya Siap Diantar.")}
+                      className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-amber-500 bg-amber-50 px-4 py-3 text-left transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-amber-400 dark:bg-amber-950/40 dark:hover:bg-amber-950/70">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+                        <Wrench className="h-5 w-5" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-extrabold leading-snug text-amber-900 dark:text-amber-100">{busy ? "Memproses…" : "Barang Dibawa ke Workshop"}</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Dikerjakan di workshop, nanti antar kembali</span>
+                      </span>
+                    </button>
+                  </div>
+                </>
+              ) : primary ? (
+                <>
+                  <div className="flex items-stretch gap-2.5">
+                    <button type="button" disabled={busy} onClick={primary.run}
+                      className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-navy-700 px-4 py-3 text-[15px] font-extrabold text-white transition hover:bg-navy-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 dark:bg-brand dark:hover:bg-brand-dark sm:flex-none sm:px-6">
+                      {busy ? "Memproses…" : primary.label}
+                      {!busy && <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />}
+                    </button>
+                    {menu}
+                  </div>
+                  <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{primary.hint}</p>
+                </>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Tidak ada langkah berikutnya untuk jadwal ini.</p>
+                  {menu}
+                </div>
+              )}
+              {cardNotice[s.id] && (
+                <p role="status" className={cx(
+                  "mt-3 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold leading-relaxed",
+                  cardNotice[s.id].ok
+                    ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200",
+                )}>
+                  {cardNotice[s.id].ok
+                    ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+                  <span>{cardNotice[s.id].text}</span>
                 </p>
               )}
             </div>
-
-            {/* Satu tombol tahap berikutnya + menu titik tiga */}
-            <div className="relative mt-3 flex flex-wrap items-center gap-2">
-              {primary && (
-                <button type="button" disabled={busyId === s.id} onClick={primary.run}
-                  className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-navy-700 via-brand to-sky2 px-4 py-3 text-sm font-extrabold text-white shadow-soft hover:brightness-110 disabled:opacity-50 sm:flex-none sm:px-6">
-                  <CheckCircle2 className="h-4 w-4" /> {busyId === s.id ? "Memproses…" : primary.label}
-                </button>
-              )}
-              {flow === "dikerjakan_lokasi" && s.status === "terjadwal" && (
-                <button type="button" disabled={busyId === s.id}
-                  onClick={() => void moveStage(s, "barang_workshop", "Berhasil: barang dibawa ke workshop. Berikutnya Siap Diantar.")}
-                  className="inline-flex min-h-[48px] items-center justify-center rounded-2xl border border-amber-300 px-4 py-3 text-sm font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/40">
-                  Barang Dibawa ke Workshop
-                </button>
-              )}
-              <button type="button" aria-label="Menu jadwal" aria-expanded={openMenuId === s.id}
-                onClick={() => setOpenMenuId(openMenuId === s.id ? "" : s.id)}
-                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-2xl border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
-                <MoreVertical className="h-5 w-5" />
-              </button>
-              {openMenuId === s.id && (
-                <div className="absolute bottom-full right-0 z-20 mb-2 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900">
-                  <button type="button" onClick={() => { setOpenMenuId(""); openEdit(s); }}
-                    className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                    <Pencil className="h-4 w-4" /> Edit
-                  </button>
-                  {wa && s.status === "terjadwal" && (
-                    <a href={wa} target="_blank" rel="noreferrer" onClick={() => setOpenMenuId("")}
-                      className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                      <MessageCircle className="h-4 w-4" /> WhatsApp
-                    </a>
-                  )}
-                  {s.status !== "selesai" && (
-                    <button type="button" onClick={() => { setOpenMenuId(""); openReschedule(s); }}
-                      className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                      <RotateCcw className="h-4 w-4" /> {s.status === "batal" ? "Jadwalkan Ulang" : "Tunda / Jadwalkan Ulang"}
-                    </button>
-                  )}
-                  {s.status === "terjadwal" && (
-                    <button type="button" disabled={busyId === s.id} onClick={() => void cancelSchedule(s)}
-                      className="flex min-h-[48px] w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40">
-                      <Ban className="h-4 w-4" /> Batalkan
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-            {cardNotice[s.id] && (
-              <p role="status" className={cx(
-                "mt-2 rounded-xl px-3 py-2 text-xs font-bold",
-                cardNotice[s.id].ok
-                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                  : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
-              )}>{cardNotice[s.id].text}</p>
-            )}
           </div>
         </div>
       </article>
@@ -472,7 +538,7 @@ function JadwalInner() {
   return (
     <Shell>
       <PageTitle title="Jadwal Pekerjaan"
-        subtitle="Agenda hari ini, besok, dan 7 hari ke depan GTG COMPUTER."
+        subtitle="Agenda hari ini, besok, dan 7 hari ke depan. Tekan langkah berikutnya pada kartu untuk update status."
         action={(
           <Btn disabled={Boolean(schedulesError)} onClick={() => openNew()}>
             <Plus className="h-4 w-4" /> Tambah Jadwal
@@ -500,21 +566,23 @@ function JadwalInner() {
 
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         {summary.map((k) => (
-          <div key={k.label} className="rise-in min-w-0 rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
-            <span className={cx("flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft", k.grad)}>
-              <k.icon className="h-5 w-5" />
+          <div key={k.label} className="rise-in flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-soft dark:border-slate-800 dark:bg-slate-900 sm:p-4">
+            <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white", k.grad)}>
+              <k.icon className="h-5 w-5" aria-hidden />
             </span>
-            <p className="mt-3 text-2xl font-extrabold tracking-tight text-navy-700 dark:text-slate-50">{k.value}</p>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">{k.label}</p>
-            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-400 dark:text-slate-500" title={k.sub}>{k.sub}</p>
+            <span className="min-w-0">
+              <span className="block text-2xl font-extrabold leading-none tracking-tight text-navy-700 dark:text-slate-50">{k.value}</span>
+              <span className="mt-1 block text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">{k.label}</span>
+              <span className="mt-0.5 block truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400" title={k.sub}>{k.sub}</span>
+            </span>
           </div>
         ))}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+        <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-2.5 rounded-xl px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">
           <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 accent-[#2563eb]" />
+            className="h-5 w-5 rounded border-slate-300 dark:border-slate-600 accent-[#2563eb]" />
           Tampilkan jadwal dibatalkan
         </label>
         {selectedDate && (
@@ -574,15 +642,15 @@ function JadwalInner() {
 
         {/* Kalender mini */}
         <aside className="order-2 mx-auto w-full max-w-md min-w-0 md:order-1 md:max-w-none md:sticky md:top-24">
-          <div className="rounded-3xl border border-white/70 bg-white/75 dark:border-slate-800 dark:bg-slate-900/85 p-4 shadow-soft ring-1 ring-navy-700/5 dark:ring-white/5 backdrop-blur-xl">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-3 flex items-center justify-between gap-2">
               <button type="button" aria-label="Bulan sebelumnya" onClick={() => moveMonth(-1)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <p className="text-center font-extrabold text-navy-700 dark:text-slate-50">{BULAN[cursor.month]} {cursor.year}</p>
               <button type="button" aria-label="Bulan berikutnya" onClick={() => moveMonth(1)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
@@ -595,9 +663,9 @@ function JadwalInner() {
                   onClick={() => setSelectedDate((prev) => (prev === cell.iso ? null : cell.iso))}
                   aria-label={`${formatDateLongId(cell.iso)}${dotsByDate.has(cell.iso) ? ", ada jadwal" : ""}`}
                   className={cx(
-                    "flex min-h-11 flex-col items-center justify-center rounded-xl px-0.5 py-1 text-sm font-bold transition",
+                    "flex min-h-[48px] flex-col items-center justify-center rounded-xl px-0.5 py-1 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
                     selectedDate === cell.iso
-                      ? "bg-gradient-to-br from-navy-700 via-brand to-sky2 text-white shadow-soft"
+                      ? "bg-navy-700 text-white shadow-soft"
                       : cell.iso === today
                         ? "bg-brand-light text-navy-700 dark:text-slate-50 ring-1 ring-brand/40"
                         : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800",
