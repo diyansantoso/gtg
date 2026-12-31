@@ -3510,3 +3510,23 @@ terkonfirmasi.
   Invoice/Tanda Terima/Pelanggan/Pembayaran satu tombol
   Lihat per dokumen, label status dan Selesai Tuntas beda
   makna, ringkasan daftar satu tempat.
+
+### 27.33 Perbaikan label Selesai Tuntas invoice lunas (31 Desember 2026)
+
+- Screenshot Diyan 15:20: INV/00092, INV/00093, INV/00107
+  status Lunas tetapi label "Selesai · Menunggu Pembayaran".
+- Penyebab persis: `lib/selesai-tuntas.ts` menyaring
+  pembayaran per invoice tetapi tidak menyaring item, sehingga
+  `deriveStatus` menjumlah item semua invoice sebagai total
+  invoice ini; terbayar bersih selalu lebih kecil dari total
+  membengkak itu. Status Lunas daftar benar karena
+  `invoiceSummary` menyaring item dan pembayaran per invoice.
+- Perbaikan: item dan pembayaran sama-sama disaring
+  `invoice_id === inv.id` di `selesaiTuntasInfo`, satu tempat
+  bersama untuk daftar/detail Invoice, Pekerjaan, dan Jadwal.
+  Lunas = terbayar bersih refund >= total invoice itu, sisa 0,
+  sumber yang sama dengan status Lunas. Invoice lunas
+  terhubung pekerjaan selesai kini Selesai Tuntas.
+- Backup: `~/workspace/backups/it-gtg-selesai-tuntas-lunas-20261231-1520/`
+  (restore: salin lib/docs kembali, typecheck, build salinan
+  terpisah, push selektif).

@@ -35,7 +35,15 @@ export function selesaiTuntasInfo(input: {
   if (receipt && receipt.status !== "sudah_diambil") return { label: "Selesai · Belum Diambil/Diantar", tuntas: false };
   const inv = input.invoice;
   if (!inv || inv.status === "batal") return { label: "Selesai · Belum Invoice", tuntas: false };
-  const status = deriveStatus(inv, input.items || [], (input.payments || []).filter((p) => p.invoice_id === inv.id));
+  // Sumber lunas sama persis dengan invoiceSummary/status Lunas:
+  // item DAN pembayaran disaring milik invoice ini saja. Tanpa
+  // saring item, total membengkak oleh item invoice lain sehingga
+  // invoice lunas salah terbaca Menunggu Pembayaran (31 Dec 15:20).
+  const status = deriveStatus(
+    inv,
+    (input.items || []).filter((i) => i.invoice_id === inv.id),
+    (input.payments || []).filter((p) => p.invoice_id === inv.id),
+  );
   if (status !== "lunas") return { label: "Selesai · Menunggu Pembayaran", tuntas: false };
   return { label: "Selesai Tuntas", tuntas: true };
 }
