@@ -2861,3 +2861,70 @@ terkonfirmasi.
   salin Kode + PIN Status lalu buka /status dengan kode+PIN itu
   (tahap + dokumen terkait benar, PIN salah ditolak generik),
   dan tampilan panel/status di HP dan desktop.
+
+### 27.25 Preferensi Per Akun Sinkron Server + Paket Langkah Diyan (31 Desember 2026, Tahap F)
+
+- **Audit fondasi.** Preferensi tampilan per akun sudah ada
+  sejak tahap visual (font Inter/Plus Jakarta Sans/IBM Plex Sans,
+  mode Light/Dark/Ikuti Sistem, empat palet, pratinjau langsung
+  + Batal/Simpan di Pengaturan > Profil akun untuk admin dan
+  teknisi), tetapi hanya tersimpan di localStorage browser
+  (`gtg-theme-pref:<user-id>` + kunci umum anti-kedip), belum
+  sinkron antarperangkat. Baris `profiles` hanya boleh diubah
+  admin (RLS), jadi teknisi tidak bisa menyimpan preferensi ke
+  profilnya sendiri; fondasi server dibuat sebagai tabel
+  terpisah agar tidak membuka jalan mengubah peran/status.
+- **Tabel `user_preferences`** (`supabase/preferensi-per-akun.sql`,
+  idempoten, dijalankan Diyan sekali): satu baris per akun
+  (`user_id` ke `auth.users`, cascade bila akun dihapus),
+  `theme_mode`/`palette`/`font` dibatasi check constraint ke
+  nilai yang dikenal aplikasi, `updated_at` otomatis. RLS:
+  akun hanya membaca/menambah/mengubah barisnya sendiri
+  (`auth.uid() = user_id`), tanpa policy delete. Bukti hasil
+  select `jumlah_preferensi_tersimpan` di akhir file.
+- **Perilaku aplikasi** (`lib/theme.ts`,
+  `components/ThemePreference.tsx`, `components/Shell.tsx`,
+  `components/ThemeToggle.tsx`). Salinan perangkat tampil dulu
+  tanpa kedip; salinan resmi server akun yang login menang bila
+  ada dan memperbarui salinan perangkat. Simpan Preferensi
+  menyimpan salinan perangkat dulu, lalu upsert ke server,
+  dengan notice progres/sukses/gagal di dekat tombol: sukses
+  menyebut sinkron antarperangkat; sebelum SQL dijalankan
+  notice kuning menyebut tersimpan di perangkat ini dan sinkron
+  aktif sesudah SQL `preferensi-per-akun` (UI aman sebelum SQL,
+  pilihan tidak hilang); gagal jaringan notice merah + tombol
+  tetap bisa ditekan untuk mencoba lagi. Tombol gelap/terang
+  header ikut menyinkronkan mode ke server (usaha terbaik;
+  notice resmi di Pengaturan). Nilai tidak dikenal dari data
+  lama/rusak dinormalisasi ke bawaan GTG. Kop dokumen, tautan
+  publik, email, logo, izin, dan menu bawah HP tidak berubah.
+- **Checklist uji terpisah untuk Diyan** (belum dilakukan, bukan
+  bukti selesai): uji restore backup terenkripsi ke project
+  Supabase kosong terpisah (jangan produksi, passphrase tidak
+  lewat chat, hapus `.sql` polos, isi Storage tidak ikut backup
+  database) dan uji peran teknisi sungguhan (menu/data yang
+  tidak boleh terlihat, yang boleh jalan, akun menunggu) di
+  `CHECKLIST-UJI-RESTORE-DAN-PERAN-TEKNISI.md`.
+- **Paket langkah Diyan satu file**
+  `PAKET-LANGKAH-DIYAN-UPDATE-PRIORITAS.md`: SQL sekali jalan
+  berurutan workflow → komplain garansi → alur sparepart →
+  audit log → pelanggan umum → master sapaan (konfirmasi) →
+  urutan item (konfirmasi, sesudah sapaan) → pergerakan stok →
+  preferensi per akun → kas pembayaran terakhir (menambal
+  fungsi publik sesudah sapaan/urutan agar hitungan refund
+  tidak tertimpa), tanpa SQL pembayaran nyata dan persediaan
+  yang sudah sukses, tanpa SQL keterangan Instal Ulang yang
+  dilarang. Dilanjutkan uji alur utuh Booking sampai Lunas,
+  DP/verifikasi/refund, invoice stok, status pelanggan PIN,
+  email SMTP + uji, rotasi webhook secret, cek visual
+  HP/desktop/Print gabungan, dan konfirmasi SQL
+  urutan/sapaan/Tanpa Sapaan.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-preferensi-per-akun-20261231-1327/`
+  (file lokal = remote Tahap E terverifikasi blob +
+  README-RESTORE.txt).
+- Belum terbukti sampai Diyan menjalankan SQL
+  `preferensi-per-akun` lalu menyimpan preferensi dan membuka
+  akun yang sama di perangkat/browser lain (tampilan mengikuti,
+  akun lain tidak berubah), serta menjalankan paket langkah dan
+  checklist uji restore/teknisi.

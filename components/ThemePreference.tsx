@@ -5,8 +5,9 @@ import { Building2, Check, Monitor, Moon, Sun } from "lucide-react";
 import type { Profile } from "../lib/types";
 import { cx } from "../lib/utils";
 import {
-  DEFAULT_THEME, FONTS, PALETTES, applyThemePreference, loadThemePreference, saveThemePreference,
-  type FontId, type PaletteId, type ThemeMode, type ThemePreference as Pref,
+  DEFAULT_THEME, FONTS, PALETTES, applyThemePreference, fetchServerThemePreference,
+  loadThemePreference, saveServerThemePreference, saveThemePreference,
+  type FontId, type PaletteId, type ThemeMode, type ThemePreference as Pref, type ThemeSyncStatus,
 } from "../lib/theme";
 import { Card, CardBody, CardHeader } from "./ui";
 
@@ -25,13 +26,19 @@ function initials(name: string): string {
  * Plus Jakarta Sans / IBM Plex Sans, mode Light/Dark/Ikuti Sistem,
  * dan palet warna personal.
  * Pilihan tampil sebagai PRATINJAU langsung; Batal mengembalikan
- * tema tersimpan, Simpan Preferensi menyimpan per akun di browser.
+ * tema tersimpan, Simpan Preferensi menyimpan per akun ke server
+ * (user_preferences) + salinan perangkat. Sebelum SQL
+ * preferensi-per-akun dijalankan, simpan tetap aman di perangkat
+ * ini dan notice di dekat tombol menyebut sinkron belum aktif.
  * Tidak mengubah dokumen resmi, portal pelanggan, email, atau izin.
  */
 export function ThemePreference({ user }: { user: Profile }) {
   const [saved, setSaved] = useState<Pref>(DEFAULT_THEME);
   const [draft, setDraft] = useState<Pref>(DEFAULT_THEME);
   const [msg, setMsg] = useState("");
+  const [msgKind, setMsgKind] = useState<"sukses" | "peringatan" | "gagal">("sukses");
+  const [saving, setSaving] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<ThemeSyncStatus | null>(null);
   const savedRef = useRef<Pref>(DEFAULT_THEME);
   const dirtyRef = useRef(false);
 
@@ -41,6 +48,20 @@ export function ThemePreference({ user }: { user: Profile }) {
     setSaved(pref);
     setDraft(pref);
     applyThemePreference(pref);
+    // Salinan resmi per akun dari server menang atas salinan
+    // perangkat, kecuali pengguna sudah mulai mengubah pratinjau.
+    let alive = true;
+    void fetchServerThemePreference(user.id).then(({ pref: serverPref, status }) => {
+      if (!alive) return;
+      setSyncStatus(status);
+      if (!serverPref || dirtyRef.current) return;
+      saveThemePreference(user.id, serverPref);
+      savedRef.current = serverPref;
+      setSaved(serverPref);
+      setDraft(serverPref);
+      applyThemePreference(serverPref);
+    });
+    return () => { alive = false; };
   }, [user.id]);
 
   // Pergi dari halaman tanpa menyimpan: kembalikan tema tersimpan.
@@ -61,12 +82,32 @@ export function ThemePreference({ user }: { user: Profile }) {
     setMsg("");
     applyThemePreference(saved);
   }
-  function save() {
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    setMsgKind("sukses");
+    setMsg("Menyimpan preferensi…");
+    // Salinan perangkat dulu: pilihan tidak hilang walau server gagal.
     saveThemePreference(user.id, draft);
+    const status = await saveServerThemePreference(user.id, draft);
+    setSyncStatus(status);
     savedRef.current = draft;
     setSaved(draft);
     applyThemePreference(draft);
-    setMsg("Preferensi tampilan tersimpan untuk akun ini.");
+    setSaving(false);
+    if (status === "server") {
+      setMsgKind("sukses");
+      setMsg("Preferensi tampilan tersimpan untuk akun ini dan sinkron antarperangkat.");
+    } else if (status === "sql-belum") {
+      setMsgKind("peringatan");
+      setMsg("Tersimpan di perangkat ini. Sinkron antarperangkat aktif sesudah SQL preferensi-per-akun dijalankan sekali di Supabase.");
+    } else if (status === "demo") {
+      setMsgKind("peringatan");
+      setMsg("Mode demo: preferensi tersimpan di perangkat ini saja.");
+    } else {
+      setMsgKind("gagal");
+      setMsg("Tersimpan di perangkat ini, tetapi sinkron ke server gagal. Periksa koneksi lalu tekan Simpan Preferensi lagi.");
+    }
   }
 
   return (
@@ -175,15 +216,24 @@ export function ThemePreference({ user }: { user: Profile }) {
           </div>
 
           <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
-            Preferensi bersifat personal dan tidak mengubah dokumen resmi, tema portal pelanggan, email, atau izin.
+            Preferensi bersifat personal per akun dan tidak mengubah dokumen resmi, tema portal pelanggan, email, atau izin.
+            {syncStatus === "server" && " Tersimpan di server, mengikuti akun ini di perangkat lain."}
+            {syncStatus === "sql-belum" && " Saat ini tersimpan di perangkat ini; sinkron antarperangkat aktif sesudah SQL preferensi-per-akun dijalankan."}
           </p>
-          {msg && <p className="mt-2 text-sm font-bold text-emerald-600 dark:text-emerald-400" role="status">{msg}</p>}
+          {msg && (
+            <p role="status" className={cx(
+              "mt-2 text-sm font-bold",
+              msgKind === "sukses" && "text-emerald-600 dark:text-emerald-400",
+              msgKind === "peringatan" && "text-amber-600 dark:text-amber-400",
+              msgKind === "gagal" && "text-red-600 dark:text-red-400",
+            )}>{msg}</p>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={save} disabled={!dirty}
+            <button type="button" onClick={() => void save()} disabled={saving || (!dirty && syncStatus !== "gagal")}
               className="min-h-[48px] rounded-xl gtg-accent-solid px-5 py-3 text-sm font-bold text-white shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">
-              Simpan Preferensi
+              {saving ? "Menyimpan…" : "Simpan Preferensi"}
             </button>
-            <button type="button" onClick={cancel} disabled={!dirty}
+            <button type="button" onClick={cancel} disabled={!dirty || saving}
               className="min-h-[48px] rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-600 transition hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
               Batal
             </button>

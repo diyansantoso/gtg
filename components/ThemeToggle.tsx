@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { cx } from "../lib/utils";
 import { useStore } from "../lib/store";
-import { loadThemePreference, saveThemePreference } from "../lib/theme";
+import { loadThemePreference, saveServerThemePreference, saveThemePreference } from "../lib/theme";
 
-/** Tombol pengalih mode gelap/terang. Pilihan tersimpan di localStorage
- *  ("gtg-theme"); sebelum ada pilihan, mengikuti preferensi sistem
- *  (diterapkan skrip awal di app/layout.tsx). */
+/** Tombol pengalih mode gelap/terang. Pilihan tersimpan per akun
+ *  (localStorage + server user_preferences Tahap F); sebelum ada
+ *  pilihan, mengikuti preferensi sistem (skrip awal app/layout.tsx).
+ *  Sinkron server di sini usaha terbaik tanpa notice: notice resmi
+ *  ada di Pengaturan > Simpan Preferensi. */
 export function ThemeToggle({ className }: { className?: string }) {
   const { user } = useStore();
   const [dark, setDark] = useState<boolean | null>(null);
@@ -22,7 +24,11 @@ export function ThemeToggle({ className }: { className?: string }) {
     document.documentElement.classList.toggle("dark", next);
     try { localStorage.setItem("gtg-theme", next ? "dark" : "light"); } catch { /* abaikan */ }
     // Sinkronkan preferensi Profil akun agar tidak tertimpa saat login ulang.
-    if (user) saveThemePreference(user.id, { ...loadThemePreference(user.id), mode: next ? "dark" : "light" });
+    if (user) {
+      const pref = { ...loadThemePreference(user.id), mode: next ? "dark" as const : "light" as const };
+      saveThemePreference(user.id, pref);
+      void saveServerThemePreference(user.id, pref);
+    }
     setDark(next);
   }
 

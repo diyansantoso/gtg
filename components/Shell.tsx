@@ -12,7 +12,9 @@ import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
 import { clientDisplayName } from "../lib/client";
 import { guestForWork, resolveScheduleGuest } from "../lib/schedule-guest";
-import { applyThemePreference, loadThemePreference } from "../lib/theme";
+import {
+  applyThemePreference, fetchServerThemePreference, loadThemePreference, saveThemePreference,
+} from "../lib/theme";
 import { cx, invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 import { AppLogo } from "./Brand";
@@ -156,15 +158,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   // Tema personal per akun + ikuti perubahan mode sistem.
+  // Salinan perangkat tampil dulu (tanpa kedip), lalu salinan
+  // resmi server akun ini menang bila ada (Tahap F). Sebelum SQL
+  // preferensi-per-akun, server menjawab belum aktif dan salinan
+  // perangkat tetap dipakai.
   useEffect(() => {
     if (!user) return;
-    const pref = loadThemePreference(user.id);
-    applyThemePreference(pref);
-    if (pref.mode !== "system") return;
+    applyThemePreference(loadThemePreference(user.id));
+    let alive = true;
+    void fetchServerThemePreference(user.id).then(({ pref }) => {
+      if (!alive || !pref) return;
+      saveThemePreference(user.id, pref);
+      applyThemePreference(pref);
+    });
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => applyThemePreference(loadThemePreference(user.id));
+    const onChange = () => {
+      const pref = loadThemePreference(user.id);
+      if (pref.mode === "system") applyThemePreference(pref);
+    };
     mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    return () => { alive = false; mq.removeEventListener("change", onChange); };
   }, [user]);
 
   // Pencarian Ctrl K / Cmd K.
