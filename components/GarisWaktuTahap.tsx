@@ -3,20 +3,22 @@
 import { Clock3 } from "lucide-react";
 import { buildCardTimeline, formatDurasi } from "../lib/durasi-tahap";
 import { formatDateTimeId } from "../lib/utils";
-import type { Invoice, Payment, WorkRecord, WorkStageEvent } from "../lib/types";
+import type { Invoice, Payment, Profile, WorkRecord, WorkStageEvent } from "../lib/types";
 
 /**
  * Garis waktu tahap satu kartu pekerjaan (detail Pekerjaan).
  * Waktu dicatat otomatis setiap transisi; Diyan tidak mengisi
  * apa pun. Data lama tanpa catatan tampil apa adanya.
  */
-export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal, stageError }: {
+export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal, stageError, profiles }: {
   work: WorkRecord;
   events: WorkStageEvent[];
   invoice: Invoice | null;
   payments: Payment[];
   invoiceTotal: number;
   stageError: string | null;
+  /** Nama petugas per tahap (waktu + siapa yang menekan). */
+  profiles?: Profile[];
 }) {
   const timeline = buildCardTimeline({ work, events, invoice, payments, invoiceTotal });
 
@@ -71,6 +73,9 @@ export function GarisWaktuTahap({ work, events, invoice, payments, invoiceTotal,
                       <strong className="font-extrabold text-navy-700 dark:text-slate-50">{point.label}</strong>
                       <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                         {formatDateTimeId(point.at)}
+                        {point.createdBy && profiles?.find((x) => x.id === point.createdBy)
+                          ? ` · oleh ${profiles.find((x) => x.id === point.createdBy)!.name}`
+                          : ""}
                       </span>
                       {point.derived && (
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">

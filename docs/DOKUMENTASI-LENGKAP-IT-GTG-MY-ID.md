@@ -3323,3 +3323,65 @@ terkonfirmasi.
   Belum terbukti sampai Diyan mengecek: ketuk judul/Lihat
   Pekerjaan pada jadwal INV/00092 menuju detail kartu, lalu
   Lihat Jadwal kembali ke tanggalnya, di HP dan desktop.
+- **Hapus Permanen khusus admin (screenshot Diyan 14:29,
+  pekerjaan "Cek Printer Epson L14150" Selesai ditolak hapus).**
+  Data salah/tes kini bisa dibersihkan permanen dari menu titik
+  tiga **Pekerjaan** maupun **Jadwal** terhubung: tombol merah
+  **Hapus Permanen (Admin)** hanya tampil untuk admin, termasuk
+  status Selesai/Invoice Dibuat, tidak dipaksa Batalkan. Modal
+  pratinjau menyebut persis **Ikut terhapus permanen** (kartu +
+  catatan tahap, jadwal terhubung, RAB + item, Tanda Terima)
+  dan **Dipertahankan** (pelanggan, katalog, riwayat stok,
+  Audit Log). Invoice dipilih: **Pertahankan** (disarankan,
+  tautan dilepas menjadi Belum Terhubung, pembayaran/kas/stok
+  utuh) atau **Ikut hapus** hanya bila belum ada pembayaran/kas
+  sama sekali; bila sudah ada pembayaran pilihan ikut hapus
+  nonaktif beralasan "wajib dipertahankan agar kas tidak yatim"
+  beserta jumlah pembayaran dan kasnya. Konfirmasi wajib ketik
+  **HAPUS**, notice proses/gagal di dalam modal dekat tombol,
+  notice berhasil bertahan di atas daftar Pekerjaan/Jadwal,
+  dan penghapusan tercatat **Audit Log** (hapus-permanen)
+  menyebut ringkasannya. Hapus biasa kartu/jadwal tes dan
+  Hapus Riwayat Terhubung INV/00092 tetap seperti sebelumnya;
+  dokumen salah lain (Invoice/RAB/Tanda Terima) tetap bisa
+  dihapus dari detailnya masing-masing. Uji logika pratinjau
+  9 asersi lulus (tanpa pembayaran boleh ikut hapus, ada
+  pembayaran wajib pertahankan, pembayaran batal tidak
+  menghalangi). Backup:
+  `~/workspace/backups/it-gtg-hapus-permanen-workshop-20261231-0632/`.
+- **Barang dibawa ke workshop, history jelas (pertanyaan Diyan
+  14:32).** Saat **Dikerjakan di Lokasi**, Jadwal dan kartu
+  Pekerjaan menampilkan pilihan sama besar **Selesai di
+  Lokasi / Barang Dibawa ke Workshop / Menunggu Sparepart**.
+  Sekali tekan Barang Dibawa ke Workshop: status menjadi
+  **Barang di Workshop**, panel kartu/jadwal menyebut **Lokasi
+  barang sekarang: Workshop GTG** beserta waktu dibawa dan
+  **oleh siapa**, dan tombol satu ketuk **Buat Tanda Terima
+  Terhubung** ditawarkan bila belum ada (bila sudah ada,
+  tombolnya Lihat Tanda Terima bernomor). Langkah berikutnya
+  **Siap Diantar**, lalu **Jadwal Antar Kembali**, kemudian
+  Selesai. Garis waktu Detail Kartu mencatat urutan Terjadwal
+  Keluar → Berangkat → Dikerjakan di Lokasi → **Barang Dibawa
+  ke Workshop** → Siap Diantar → Antar Kembali → Selesai,
+  masing-masing tanggal+jam, **oleh petugas**, dan lama di
+  tahap itu. Belum terbukti sampai Diyan mengecek: satu
+  pekerjaan nyata dibawa ke workshop dari Jadwal, panel +
+  Tanda Terima + garis waktu terbukti, dan satu data tes
+  Selesai dihapus permanen dengan pratinjau yang benar di
+  HP/desktop.
+- **Stepper progres beranimasi (permintaan Diyan 14:35).**
+  Kartu **Jadwal** terhubung, **Detail Kartu & Dokumen
+  Pekerjaan**, dan ringkasan terhubung **detail Invoice**
+  kini menampilkan **Progres Pekerjaan**: tahap selesai
+  terisi teal berurutan dengan centang muncul, tahap aktif
+  berdenyut lembut, garis penghubung terisi beranimasi saat
+  status berubah, dan durasi tiap tahap (atau "berjalan …"
+  pada tahap aktif) tampil di bawah labelnya. Label konsisten
+  **Booking, Survey/RAB, Terjadwal, Berangkat, Dikerjakan,
+  Workshop/Sparepart (hanya bila dilalui), Siap Diantar,
+  Antar Kembali, Selesai, Invoice, Lunas**; jalur lurus
+  tanpa workshop/RAB tetap ringkas. Stepper tidak menangkap
+  klik, bisa digeser menyamping di HP, rapi di desktop, dan
+  seluruh animasinya mati saat `prefers-reduced-motion`.
+  Belum terbukti sampai Diyan melihatnya bergerak di Jadwal,
+  detail Pekerjaan, dan Invoice INV/00092 di HP/desktop.

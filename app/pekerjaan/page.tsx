@@ -8,7 +8,7 @@ import { Shell } from "../../components/Shell";
 import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, } from "../../components/ui";
 import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
-import { useStore } from "../../lib/store";
+import { invoiceSummary, useStore } from "../../lib/store";
 import { buildPerluPerhatian } from "../../lib/perlu-perhatian";
 import { PerluPerhatianPanel } from "../../components/PerluPerhatianPanel";
 import { clientDisplayName } from "../../lib/client";
@@ -20,6 +20,8 @@ import { GarisWaktuTahap } from "../../components/GarisWaktuTahap";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
 import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
+import { HapusPermanenModal } from "../../components/HapusPermanenModal";
+import { StepperProgres } from "../../components/StepperProgres";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
 function jobTypeFromSchedule(title: string): string {
@@ -88,6 +90,7 @@ function PekerjaanInner() {
   const [spareForm, setSpareForm] = useState({ name: "", status: "sudah_dipesan" as SparepartOrderStatus, eta: "", estimatedDone: "" });
   const [spareError, setSpareError] = useState("");
   const [detailFor, setDetailFor] = useState<WorkRecord | null>(null);
+  const [hapusPermanenFor, setHapusPermanenFor] = useState<WorkRecord | null>(null);
   const handledSchedule = useRef<string | null>(null);
   const [highlightId, setHighlightId] = useState("");
   const handledKartu = useRef<string | null>(null);
@@ -480,6 +483,14 @@ function PekerjaanInner() {
               className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 dark:text-red-300 dark:hover:bg-red-950/40">
               <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Pekerjaan
             </button>
+            {user?.role === "admin" && (
+              <button type="button" role="menuitem" disabled={!!movingId}
+                onClick={() => { setOpenMenuId(""); setHapusPermanenFor(w); }}
+                title="Khusus admin: hapus permanen data salah/tes termasuk status Selesai, dengan pratinjau dan ketik HAPUS"
+                className="flex min-h-[48px] w-full items-center gap-3 bg-red-50 px-4 py-3 text-left text-sm font-extrabold text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 dark:bg-red-950/40 dark:text-red-200 dark:hover:bg-red-950/70">
+                <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Permanen (Admin)
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -511,6 +522,33 @@ function PekerjaanInner() {
             ))}
           </ol>
         )}
+        {(flow === "barang_workshop" || flow === "siap_diantar") && (() => {
+          const dibawa = (db.workStageEvents || [])
+            .filter((e) => e.work_record_id === w.id && e.stage === "barang_workshop")
+            .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0];
+          const oleh = dibawa?.created_by
+            ? db.profiles.find((x) => x.id === dibawa.created_by)?.name : null;
+          const receipt = linkedReceiptForWork(db.receipts, w.id);
+          return (
+            <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              <p className="font-extrabold">
+                {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : "Barang di Workshop GTG"}
+              </p>
+              <p className="mt-0.5 font-semibold">
+                Lokasi barang sekarang: Workshop GTG
+                {dibawa ? ` · dibawa ${formatDateId(dibawa.occurred_at.slice(0, 10))} ${new Date(dibawa.occurred_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}${oleh ? ` oleh ${oleh}` : ""}` : ""}
+                . Riwayat lengkapnya di Detail Kartu &amp; Dokumen.
+              </p>
+              {!receipt && w.status !== "batal" && (
+                <Link href={`/tanda-terima/baru?work=${w.id}`}
+                  title="Buat tanda terima barang titipan terhubung kartu ini"
+                  className="mt-2 inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">
+                  <PackageCheck className="h-4 w-4" aria-hidden /> Buat Tanda Terima Terhubung
+                </Link>
+              )}
+            </div>
+          );
+        })()}
         {w.origin_work_id && (() => {
           const origin = db.work.find((x) => x.id === w.origin_work_id);
           return (
@@ -606,7 +644,7 @@ function PekerjaanInner() {
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white"><Wrench className="h-5 w-5" aria-hidden /></span>
               <span className="min-w-0">
                 <span className="block text-[15px] font-extrabold leading-snug text-amber-900 dark:text-amber-100">{busy ? "Memproses…" : "Barang Dibawa ke Workshop"}</span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Dikerjakan di workshop, nanti antar kembali</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Sekali tekan: status Barang di Workshop, lokasi Workshop GTG, waktu + petugas tercatat</span>
               </span>
             </button>
             <button type="button" disabled={!!movingId} onClick={() => openSparepart(w)}
@@ -1098,6 +1136,11 @@ function PekerjaanInner() {
           </form>
         </Modal>
       )}
+      {hapusPermanenFor && (
+        <HapusPermanenModal workId={hapusPermanenFor.id}
+          onClose={() => setHapusPermanenFor(null)}
+          onDeleted={(text) => { setError(""); setLastNotice(text); }} />
+      )}
       {detailFor && (() => {
         const w = db.work.find((x) => x.id === detailFor.id) || detailFor;
         const rab = linkedRab(w); const invoice = linkedInvoice(w);
@@ -1148,6 +1191,15 @@ function PekerjaanInner() {
                 {w.notes && row("Catatan", w.notes)}
               </div>
               <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Semua dokumen di atas menempel ke satu kartu pekerjaan ini. Harga hanya dari RAB/Invoice katalog; pembayaran dicatat di detail Invoice.</p>
+              <div className="mb-4 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-3 dark:border-slate-700 dark:bg-slate-800/50">
+                <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Progres Pekerjaan
+                </p>
+                <StepperProgres work={w} events={db.workStageEvents || []}
+                  invoice={invoice} payments={db.payments}
+                  invoiceTotal={invoice ? invoiceSummary(db, invoice).total : 0}
+                  rab={rab} />
+              </div>
               <GarisWaktuTahap
                 work={w}
                 events={(db.workStageEvents || []).filter((e) => e.work_record_id === w.id)}
@@ -1158,6 +1210,7 @@ function PekerjaanInner() {
                       .reduce((sum, i) => sum + i.subtotal, 0) - (invoice.discount || 0), 0)
                   : 0}
                 stageError={stageError}
+                profiles={db.profiles}
               />
               <FormActions>
                 <Btn variant="navy" className="flex-1" onClick={() => { setDetailFor(null); setEditing(w); }}>Edit Pekerjaan</Btn>

@@ -10,7 +10,7 @@ import {
 import { Shell } from "../../components/Shell";
 import { ScheduleForm } from "../../components/ScheduleForm";
 import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle } from "../../components/ui";
-import { useStore } from "../../lib/store";
+import { invoiceSummary, useStore } from "../../lib/store";
 import { clientCompanyName, clientDisplayName } from "../../lib/client";
 import { resolveScheduleGuest } from "../../lib/schedule-guest";
 import { scheduleWaText, waHref as buildWaHref } from "../../lib/whatsapp-template";
@@ -25,6 +25,8 @@ import {
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 import { invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../../lib/utils";
 import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
+import { HapusPermanenModal } from "../../components/HapusPermanenModal";
+import { StepperProgres } from "../../components/StepperProgres";
 import { SortMenu, useSortPreference } from "../../components/SortControls";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
@@ -76,7 +78,7 @@ function sortSchedules(list: Schedule[]): Schedule[] {
 }
 
 function JadwalInner() {
-  const { db, schedulesError, setScheduleStatus, deleteSchedule, setWorkFlow, saveWork } = useStore();
+  const { db, user, schedulesError, setScheduleStatus, deleteSchedule, setWorkFlow, saveWork } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const today = todayISO();
@@ -108,6 +110,7 @@ function JadwalInner() {
   // Hasil akhir yang kartunya hilang dari daftar (selesai/batal):
   // notice bertahan di atas agenda sampai ditutup, tidak ikut hilang.
   const [lastNotice, setLastNotice] = useState("");
+  const [hapusPermanenWorkId, setHapusPermanenWorkId] = useState("");
   const openedNew = useRef(false);
 
   const initialCursor = selectedDate || today;
@@ -610,6 +613,14 @@ function JadwalInner() {
               className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40">
               <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Jadwal
             </button>
+            {user?.role === "admin" && work && (
+              <button type="button" role="menuitem" disabled={busy}
+                onClick={() => { setOpenMenuId(""); setHapusPermanenWorkId(work.id); }}
+                title="Khusus admin: hapus permanen jadwal + kartu pekerjaan + dokumen terhubung data salah/tes, dengan pratinjau dan ketik HAPUS"
+                className="flex min-h-[48px] w-full items-center gap-3 bg-red-50 px-4 py-3 text-left text-sm font-extrabold text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 disabled:opacity-50 dark:bg-red-950/40 dark:text-red-200 dark:hover:bg-red-950/70">
+                <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> Hapus Permanen (Admin)
+              </button>
+            )}
             {s.status === "terjadwal" && (
               <button type="button" role="menuitem" disabled={busy} onClick={() => void cancelSchedule(s)}
                 className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40">
@@ -722,6 +733,47 @@ function JadwalInner() {
                 <button type="button" onClick={() => openSparepart(s)} className="mt-2 inline-flex min-h-[48px] items-center rounded-xl border-2 border-violet-500 bg-white px-3.5 py-2 text-sm font-extrabold text-violet-800 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-slate-900 dark:text-violet-200">Ubah Sparepart / Estimasi</button>
               </div>
             )}
+            {work && (
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-3 dark:border-slate-700 dark:bg-slate-800/50">
+                <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Progres Pekerjaan
+                </p>
+                <StepperProgres work={work} events={db.workStageEvents || []}
+                  invoice={linkedInvoiceForWork(db.invoices, work.id)}
+                  payments={db.payments}
+                  invoiceTotal={(() => { const inv = linkedInvoiceForWork(db.invoices, work.id); return inv ? invoiceSummary(db, inv).total : 0; })()}
+                  rab={linkedRabForWork(db.rabs, work)} />
+              </div>
+            )}
+            {(flow === "barang_workshop" || flow === "siap_diantar") && work && (() => {
+              const dibawa = (db.workStageEvents || [])
+                .filter((e) => e.work_record_id === work.id && e.stage === "barang_workshop")
+                .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0];
+              const oleh = dibawa?.created_by
+                ? db.profiles.find((x) => x.id === dibawa.created_by)?.name : null;
+              const receipt = linkedReceiptForWork(db.receipts, work.id);
+              return (
+                <div className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-3 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                  <p className="font-extrabold">
+                    {flow === "siap_diantar" ? "Siap Diantar dari Workshop GTG" : "Barang di Workshop GTG"}
+                  </p>
+                  <p className="mt-0.5 font-semibold">
+                    Lokasi barang sekarang: Workshop GTG
+                    {dibawa ? ` · dibawa ${formatDateId(dibawa.occurred_at.slice(0, 10))} ${new Date(dibawa.occurred_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}${oleh ? ` oleh ${oleh}` : ""}` : ""}
+                    . Urutan riwayat: Terjadwal Keluar, Berangkat, Dikerjakan di Lokasi,
+                    Dibawa ke Workshop, Siap Diantar, Antar Kembali, Selesai — waktu + durasi
+                    tiap tahap ada di Lihat Pekerjaan.
+                  </p>
+                  {!receipt && (
+                    <Link href={`/tanda-terima/baru?work=${work.id}`}
+                      title="Buat tanda terima barang titipan terhubung kartu ini"
+                      className="mt-2 inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">
+                      Buat Tanda Terima Terhubung
+                    </Link>
+                  )}
+                </div>
+              );
+            })()}
             {/* Langkah berikutnya */}
             <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
               {isOverdue ? (
@@ -876,14 +928,14 @@ function JadwalInner() {
                       </span>
                     </button>
                     <button type="button" disabled={busy}
-                      onClick={() => void moveStage(s, "barang_workshop", "Berhasil: barang dibawa ke workshop. Berikutnya Siap Diantar.")}
+                      onClick={() => void moveStage(s, "barang_workshop", "Berhasil: Barang Dibawa ke Workshop tercatat sekarang, lokasi barang Workshop GTG. Buat Tanda Terima Terhubung bila belum ada, lalu tekan Siap Diantar sesudah selesai.")}
                       className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-amber-500 bg-amber-50 px-4 py-3 text-left transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-amber-400 dark:bg-amber-950/40 dark:hover:bg-amber-950/70">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
                         <Wrench className="h-5 w-5" aria-hidden />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-[15px] font-extrabold leading-snug text-amber-900 dark:text-amber-100">{busy ? "Memproses…" : "Barang Dibawa ke Workshop"}</span>
-                        <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Dikerjakan di workshop, nanti antar kembali</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Sekali tekan: status Barang di Workshop, lokasi Workshop GTG, waktu + petugas tercatat</span>
                       </span>
                     </button>
                     <button type="button" disabled={busy} onClick={() => openSparepart(s)}
@@ -1114,6 +1166,11 @@ function JadwalInner() {
         </aside>
       </div>
 
+      {hapusPermanenWorkId && (
+        <HapusPermanenModal workId={hapusPermanenWorkId}
+          onClose={() => setHapusPermanenWorkId("")}
+          onDeleted={(text) => { setActionError(""); setLastNotice(text); }} />
+      )}
       {editing && (
         <ScheduleForm initial={editing} reactivateOnSave={reactivate} rescheduleFrom={rescheduleFrom}
           onClose={() => { setEditing(null); setReactivate(false); setRescheduleFrom(null); }} />

@@ -31,7 +31,7 @@ export const STAGE_LABEL: Record<WorkStageKey, string> = {
   berangkat: "Berangkat",
   dikerjakan_lokasi: "Dikerjakan di Lokasi",
   selesai_lokasi: "Selesai di Lokasi",
-  barang_workshop: "Barang di Workshop",
+  barang_workshop: "Barang Dibawa ke Workshop",
   menunggu_sparepart: "Menunggu Sparepart",
   sparepart_datang: "Sparepart Datang",
   siap_diantar: "Siap Diantar",
@@ -106,6 +106,8 @@ export interface TimelinePoint {
   /** True = dari data lama yang sudah ada (bukan catatan tahap). */
   derived: boolean;
   backfilled: boolean;
+  /** Akun yang menekan tahap ini (catatan tahap sungguhan). */
+  createdBy: string | null;
 }
 
 export interface CardTimeline {
@@ -181,32 +183,32 @@ export function buildCardTimeline(input: {
   const backfilled = isBackfilledWork(work, events);
   const pay = paymentStageTimes(input.invoice, input.payments || [], input.invoiceTotal || 0);
 
-  type Raw = { stage: WorkStageKey; at: string; derived: boolean; backfilled: boolean };
+  type Raw = { stage: WorkStageKey; at: string; derived: boolean; backfilled: boolean; createdBy: string | null };
   const raw: Raw[] = events.map((e) => ({
-    stage: e.stage, at: e.occurred_at, derived: false, backfilled: e.is_backfilled,
+    stage: e.stage, at: e.occurred_at, derived: false, backfilled: e.is_backfilled, createdBy: e.created_by ?? null,
   }));
   const has = (stage: WorkStageKey) => raw.some((r) => r.stage === stage);
 
   if (events.length === 0) {
     // Data lama: tampilkan hanya waktu nyata yang memang sudah ada.
     if (!backfilled && work.created_at) {
-      raw.push({ stage: "booking", at: work.created_at, derived: true, backfilled: false });
+      raw.push({ stage: "booking", at: work.created_at, derived: true, backfilled: false, createdBy: work.created_by ?? null });
     }
     if (work.started_at) {
-      raw.push({ stage: "berangkat", at: work.started_at, derived: true, backfilled });
+      raw.push({ stage: "berangkat", at: work.started_at, derived: true, backfilled, createdBy: null });
     }
     if (work.completed_at) {
-      raw.push({ stage: "selesai", at: work.completed_at, derived: true, backfilled });
+      raw.push({ stage: "selesai", at: work.completed_at, derived: true, backfilled, createdBy: null });
     }
   }
   if (input.invoice && input.invoice.status !== "batal" && !has("invoice_dibuat")) {
-    raw.push({ stage: "invoice_dibuat", at: input.invoice.created_at, derived: true, backfilled });
+    raw.push({ stage: "invoice_dibuat", at: input.invoice.created_at, derived: true, backfilled, createdBy: input.invoice.created_by ?? null });
   }
   if (pay.firstAt && !has("pembayaran_pertama")) {
-    raw.push({ stage: "pembayaran_pertama", at: pay.firstAt, derived: true, backfilled });
+    raw.push({ stage: "pembayaran_pertama", at: pay.firstAt, derived: true, backfilled, createdBy: null });
   }
   if (pay.isLunas && pay.lunasAt && !has("lunas")) {
-    raw.push({ stage: "lunas", at: pay.lunasAt, derived: true, backfilled });
+    raw.push({ stage: "lunas", at: pay.lunasAt, derived: true, backfilled, createdBy: null });
   }
 
   const ordered = raw
@@ -224,6 +226,7 @@ export function buildCardTimeline(input: {
       durationMs: durationMs != null && durationMs >= 0 ? durationMs : null,
       derived: r.derived,
       backfilled: r.backfilled,
+      createdBy: r.createdBy,
     };
   });
 

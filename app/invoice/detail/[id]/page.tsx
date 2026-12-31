@@ -15,6 +15,8 @@ import { StatusPelangganShare } from "../../../../components/StatusPelangganShar
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { LengkapiRiwayatInvoice } from "../../../../components/LengkapiRiwayatInvoice";
 import { LinkedWorkNav, linkedNavItems } from "../../../../components/LinkedWorkNav";
+import { StepperProgres } from "../../../../components/StepperProgres";
+import { linkedRabForWork } from "../../../../lib/durasi-tahap";
 import { isBackfilledWork } from "../../../../lib/lengkapi-riwayat";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
@@ -96,6 +98,14 @@ export default function NotaDetailPage() {
         <div className="mb-4 print:hidden">
           <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
           <LinkedWorkNav items={linkedNavItems(db, work, "invoice")} label={`Dokumen terhubung invoice ${invoiceNoLabel(inv.no)}`} />
+          <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-3 dark:border-slate-700 dark:bg-slate-800/50">
+            <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Progres Pekerjaan sampai Invoice
+            </p>
+            <StepperProgres work={work} events={db.workStageEvents || []}
+              invoice={inv} payments={db.payments} invoiceTotal={sum.total}
+              rab={linkedRabForWork(db.rabs, work)} />
+          </div>
         </div>
       )}
       {editedNotice && (

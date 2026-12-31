@@ -15,6 +15,7 @@ import { clientDisplayName, isNoClientSalutation, normalizeClientSalutation, NO_
 import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
 import { backfillNote, invoiceHistoryState, isBackfilledSchedule, isBackfilledWork } from "./lengkapi-riwayat";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork, paymentStageTimes } from "./durasi-tahap";
+import { buildWorkDeletePreview, invoiceDeleteBlockReason } from "./hapus-permanen";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -189,6 +190,14 @@ interface Store {
   reorderServiceMaster: (kind: ServiceMasterKind, orderedIds: string[]) => Promise<Result>;
   saveWork: (w: Partial<WorkRecord>) => Promise<Result & { id?: string }>;
   deleteWork: (id: string) => Promise<Result>;
+  /**
+   * Hapus Permanen kartu pekerjaan + jadwal/RAB/tanda terima
+   * terhubung, khusus admin, termasuk status Selesai/Invoice
+   * Dibuat (data salah/tes). Invoice dipertahankan (Belum
+   * Terhubung) atau ikut dihapus hanya bila belum ada
+   * pembayaran/kas. Tercatat Audit Log.
+   */
+  deleteWorkPermanent: (id: string, opts: { deleteInvoice: boolean }) => Promise<Result>;
   setWorkStatus: (id: string, status: WorkStatus) => Promise<Result>;
   /** Ubah status alur workflow kartu pekerjaan (RAB/jadwal/workshop). */
   setWorkFlow: (id: string, flow: WorkFlowStatus) => Promise<Result>;
@@ -1999,6 +2008,88 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return res;
   };
 
+  const deleteWorkPermanent: Store["deleteWorkPermanent"] = async (id, opts) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const adminOnly = guardAdmin("Hapus Permanen pekerjaan"); if (adminOnly) return adminOnly;
+    const preview = buildWorkDeletePreview(dbRef.current, id);
+    if (!preview) return { ok: false, error: "Pekerjaan tidak ditemukan. Muat ulang halaman." };
+    const { work, schedules, rab, invoice, receipts } = preview;
+    if (opts.deleteInvoice) {
+      const reason = invoiceDeleteBlockReason(preview);
+      if (reason) return { ok: false, error: reason };
+    }
+    const ringkas = [
+      `kartu "${work.description}"`,
+      schedules.length ? `${schedules.length} jadwal` : "",
+      rab ? `RAB ${rabNoLabel(rab.no)}` : "",
+      receipts.length ? receipts.map((r) => `Tanda Terima ${receiptNoLabel(r.no)}`).join(", ") : "",
+      invoice
+        ? opts.deleteInvoice
+          ? `Invoice ${invoiceStockLabel(invoice.no)} ikut dihapus (belum ada pembayaran)`
+          : `Invoice ${invoiceStockLabel(invoice.no)} dipertahankan, kembali Belum Terhubung`
+        : "",
+    ].filter(Boolean).join(", ");
+
+    if (isDemo) {
+      const d = dbRef.current;
+      let products = d.products;
+      let movements: StockMovement[] = [];
+      if (opts.deleteInvoice && invoice && invoice.status !== "batal") {
+        const stock = demoInvoiceStock(
+          d.products,
+          trackedUsage(d.items.filter((i) => i.invoice_id === invoice.id)),
+          `Kembali — invoice ${invoiceStockLabel(invoice.no)} dihapus permanen bersama kartu tes`,
+        );
+        products = stock.products;
+        movements = stock.movements;
+      }
+      persistDemo({
+        ...d, products,
+        stockMovements: [...movements, ...d.stockMovements],
+        work: d.work.filter((x) => x.id !== id),
+        schedules: d.schedules.filter((x) => x.work_record_id !== id),
+        rabs: rab ? d.rabs.filter((x) => x.id !== rab.id) : d.rabs,
+        rabItems: rab ? d.rabItems.filter((x) => x.rab_id !== rab.id) : d.rabItems,
+        receipts: d.receipts.filter((x) => x.work_record_id !== id),
+        invoices: invoice
+          ? opts.deleteInvoice
+            ? d.invoices.filter((x) => x.id !== invoice.id)
+            : d.invoices.map((x) => x.id === invoice.id ? { ...x, work_record_id: null } : x)
+          : d.invoices,
+        items: opts.deleteInvoice && invoice
+          ? d.items.filter((x) => x.invoice_id !== invoice.id) : d.items,
+        workStageEvents: d.workStageEvents.filter((x) => x.work_record_id !== id),
+      });
+      logAudit("pekerjaan", id, "hapus-permanen", `Hapus Permanen (admin): ${ringkas}`);
+      return { ok: true };
+    }
+
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const langkah: Array<[string, () => PromiseLike<{ error: { message: string } | null }>]> = [
+      ["jadwal terhubung", () => sb.from("schedules").delete().eq("work_record_id", id)],
+      ["tanda terima terhubung", () => sb.from("receipts").delete().eq("work_record_id", id)],
+    ];
+    if (rab) langkah.push([`RAB ${rabNoLabel(rab.no)}`, () => sb.from("rabs").delete().eq("id", rab.id)]);
+    if (invoice && opts.deleteInvoice) {
+      langkah.push([`Invoice ${invoiceStockLabel(invoice.no)}`, () => sb.from("invoices").delete().eq("id", invoice.id)]);
+    } else if (invoice) {
+      langkah.push([`melepas tautan Invoice ${invoiceStockLabel(invoice.no)}`,
+        () => sb.from("invoices").update({ work_record_id: null }).eq("id", invoice.id)]);
+    }
+    langkah.push(["kartu pekerjaan", () => sb.from("work_records").delete().eq("id", id)]);
+    for (const [nama, run] of langkah) {
+      const { error } = await run();
+      if (error) {
+        await reload();
+        return { ok: false, error: `Hapus Permanen berhenti pada ${nama}: ${error.message}. Bagian sebelum itu mungkin sudah terhapus; muat ulang dan periksa pratinjau lagi sebelum mengulang.` };
+      }
+    }
+    logAudit("pekerjaan", id, "hapus-permanen", `Hapus Permanen (admin): ${ringkas}`);
+    await reload();
+    return { ok: true };
+  };
+
   const setWorkStatus: Store["setWorkStatus"] = async (id, status) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     const existing = dbRef.current.work.find((x) => x.id === id);
@@ -3730,7 +3821,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
     db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, stageError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, deleteWorkPermanent, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
     setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, deleteSchedule, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,

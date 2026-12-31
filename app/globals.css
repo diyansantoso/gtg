@@ -447,8 +447,23 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .sort-pop { transform-origin: top right; animation: sort-pop 0.18s ease-out both; }
+/* Stepper progres Jadwal-Pekerjaan-Invoice: garis terisi halus
+   saat status berubah, tahap aktif berdenyut lembut, centang
+   muncul berurutan. Semua mati saat prefers-reduced-motion. */
+.stepper-fill { transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes stepper-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.45); }
+  50% { box-shadow: 0 0 0 7px rgba(20, 184, 166, 0); }
+}
+.stepper-active { animation: stepper-pulse 1.8s ease-in-out infinite; }
+@keyframes stepper-check {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: scale(1); }
+}
+.stepper-check { animation: stepper-check 0.35s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
-  .chart-line-in, .chart-area-in, .chart-bar-in, .chart-donut-in, .rise-in, .sort-pop {
+  .chart-line-in, .chart-area-in, .chart-bar-in, .chart-donut-in, .rise-in, .sort-pop,
+  .stepper-active, .stepper-check {
     animation: none;
   }
   /* Background 3D layar sambutan diam total, tampilannya tetap utuh */
