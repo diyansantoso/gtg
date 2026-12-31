@@ -104,9 +104,9 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 
 const APP_SEGMENTS = new Set(["baru", "detail", "edit"]);
 
-/** Rute tanpa sidebar: login/daftar dan tautan publik invoice/RAB/tanda terima. */
+/** Rute tanpa sidebar: login/daftar, status pelanggan, dan tautan publik invoice/RAB/tanda terima. */
 function isPublicPath(pathname: string): boolean {
-  if (pathname === "/login" || pathname === "/daftar") return true;
+  if (pathname === "/login" || pathname === "/daftar" || pathname === "/status") return true;
   const seg = pathname.split("/").filter(Boolean);
   return (seg[0] === "invoice" || seg[0] === "rab" || seg[0] === "tanda-terima") && seg.length === 2 && !APP_SEGMENTS.has(seg[1]);
 }

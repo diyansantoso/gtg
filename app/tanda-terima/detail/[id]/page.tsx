@@ -13,6 +13,7 @@ import { ReceiptEstimateUpdate } from "../../../../components/ReceiptEstimateUpd
 import { nextReceiptStatus, normalizeEstimateHistory, receiptHistoryForDisplay, receiptWaHref, receiptWaMessage } from "../../../../lib/receipt-flow";
 import { SignInfo } from "../../../../components/SignInfo";
 import { WaCopyButtons } from "../../../../components/WaCopyButtons";
+import { StatusPelangganShare } from "../../../../components/StatusPelangganShare";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { useStore } from "../../../../lib/store";
 import { RECEIPT_STATUS_OPTIONS } from "../../../../lib/types";
@@ -100,6 +101,7 @@ export default function TandaTerimaDetailPage() {
                 <MessageCircle className="h-5 w-5" /> Kirim WA: {statusLabel}
               </a>
               <WaCopyButtons waText={waText} pin={receipt.sign_pin && !receipt.signed_at ? receipt.sign_pin : null} disabled={!receipt.share_enabled} />
+              <StatusPelangganShare kind="receipt" shareToken={receipt.share_token} pin={receipt.sign_pin} disabled={!receipt.share_enabled} />
               <SendDocumentEmail kind="receipt" documentId={receipt.id} documentLabel={`Tanda Terima ${receiptNoLabel(receipt.no)}`} clientEmail={client?.email} disabled={!receipt.share_enabled} />
               <SignInfo kind="receipt" id={receipt.id} pin={receipt.sign_pin}
                 signedName={receipt.signed_name} signedCompanyName={receipt.signed_company_name} signedAt={receipt.signed_at}

@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **31 Desember 2026** (Bab 27.23: Salin Pesan WhatsApp + Salin PIN + notice env email, Tahap D) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.24: Panel Perlu Perhatian aktif + halaman status pelanggan kode+PIN, Tahap E) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -308,6 +308,8 @@ components/
   ClientGeneralNoteCard.tsx / ClientSecretNoteCard.tsx
   SendDocumentEmail.tsx     Tombol/modal/riwayat Kirim via Email
   WaCopyButtons.tsx         Salin Pesan WhatsApp + Salin PIN (live, Bab 27.23)
+  PerluPerhatianPanel.tsx   Panel Perlu Perhatian Beranda/Pekerjaan (Bab 27.24)
+  StatusPelangganShare.tsx  Salin Kode + PIN Status di kartu Bagikan (Bab 27.24)
   OwnAccountSettings.tsx  Nama user + ganti kata sandi sendiri
   ViewMode.tsx        Pilihan Kartu/Daftar/Tabel per menu
   charts.tsx ui.tsx Brand.tsx ThemeToggle.tsx ServiceWorker.tsx
@@ -1895,6 +1897,7 @@ jangan mengklaim selesai penuh.
 | Urutan item Invoice/RAB (seret desktop, panah HP, nomor otomatis) | **Live** | SQL `urutan-item-dokumen.sql` belum dijalankan; sebelum SQL simpan memberi peringatan urutan belum permanen | Tidak ada env baru | Typecheck/build lokal; uji drag/panah/simpan/publik/Print sesudah deploy + SQL |
 | Pratinjau dokumen sticky desktop (editor + detail Invoice/RAB/Tanda Terima) | **Live** | Tidak ada SQL | Tidak ada env baru | Typecheck/build lokal; cek visual desktop/HP + Print/Unduh A4 sesudah deploy |
 | Salin Pesan WhatsApp + Salin PIN | Live 31 Des 2026, Tahap D (Bab 27.23) | Tidak ada SQL | Tidak ada env | Cek visual HP/desktop + klik salin nyata oleh Diyan |
+| Panel Perlu Perhatian + status pelanggan kode+PIN | Live 31 Des 2026, Tahap E (Bab 27.24) | Tidak ada SQL baru; memakai PIN dokumen terhubung | Memakai `SUPABASE_SERVICE_ROLE_KEY` yang sudah ada | Uji kode+PIN nyata + cek visual HP/desktop oleh Diyan; notifikasi Telegram pengingat tertunda beralasan |
 | Tampilan tahap 1 Prototype 02 (Shell/Beranda/tema Profil/HP) | Live 22 Des 2026, commit `04657a8` | Tidak ada SQL | Tidak ada env; tema localStorage per akun | Diyan mengecek Pengaturan live; lebar konten dinilai terlalu sempit |
 | Lebar konten desktop maksimal 1600px | Live 22 Des 2026, commit `23aeca8` | Tidak ada SQL | Tidak ada env | Typecheck/build; cek visual Diyan sesudah deploy |
 | Font/style/warna rekomendasi GTG + ganti font di Pengaturan | **Lokal, belum deploy** | Tidak ada SQL | Tidak ada env; font/mode/palet localStorage per akun | Typecheck/build lokal; cek visual Diyan sesudah deploy |
@@ -2768,3 +2771,93 @@ terkonfirmasi.
   WhatsApp/Salin PIN nyata di HP dan desktop (tempel hasilnya),
   tampilan kartu Bagikan di HP, dan email uji sesudah env SMTP
   lengkap.
+
+### 27.24 Panel Perlu Perhatian Aktif + Status Pelanggan Kode+PIN (31 Desember 2026, Tahap E)
+
+- **Audit sebelum membangun.** Panel estimasi lewat di Pekerjaan
+  sudah ada sejak Bab 27.17 (sparepart lewat estimasi datang, RAB
+  menunggu persetujuan lewat masa berlaku, siap diantar lewat
+  estimasi, tanda terima lewat estimasi), tetapi belum ada jadwal
+  hari ini belum berangkat dan invoice jatuh tempo, dan tautan
+  sparepart/siap diantar hanya menuju halaman umum. Beranda
+  "Perlu tindak lanjut" hanya hitungan kategori dan memakai label
+  invoice lewat jatuh tempo yang belum disetujui. Kode+PIN dokumen
+  sudah ada (share_token acak + sign_pin, dipakai bot Telegram dan
+  bot chat, kunci 5x PIN salah = 15 menit bersama tanda tangan);
+  kartu pekerjaan tidak punya kode/PIN sendiri.
+- **Panel Perlu Perhatian satu logika** (`lib/perlu-perhatian.ts` +
+  `components/PerluPerhatianPanel.tsx`) tampil di Beranda (selalu,
+  kosong tampil bersih "Tidak ada yang perlu perhatian saat ini")
+  dan di atas papan Pekerjaan (kosong disembunyikan agar papan
+  tidak ramai). Isi berurutan: jadwal hari ini belum berangkat
+  (jadwal hari ini berstatus terjadwal dan kartu terhubung belum
+  berangkat/dikerjakan; pelanggan umum tampil namanya), sparepart
+  lewat estimasi datang, invoice jatuh tempo, jadwal lama belum
+  berangkat, RAB masa berlaku lewat, siap diantar lewat estimasi,
+  tanda terima lewat estimasi, stok habis/menipis. Tiap baris
+  ketuk menuju jadwal (`/jadwal?tanggal=…`), kartu pekerjaan
+  (`/pekerjaan?kartu=<id>` membuka tab papannya, menggulir ke
+  kartu, cincin sorot sesaat), atau detail dokumen/Persediaan.
+  Baris awal 6, sisanya lewat tombol Lihat semua.
+- **Invoice jatuh tempo netral.** Invoice belum lunas/DP yang
+  tanggal jatuh temponya tiba atau terlewati tampil sebagai
+  "Invoice jatuh tempo — perlu tindak lanjut" beserta nomor,
+  pelanggan, tanggal jatuh tempo, dan sisa. Label lewat jatuh
+  tempo yang belum disetujui tidak dibuat dan label lama di
+  Beranda dihapus. Item invoice dan stok khusus admin; teknisi
+  hanya melihat jadwal/pekerjaan/dokumen buatannya sendiri
+  mengikuti batas data store. Menu bawah HP tidak berubah.
+- **Halaman status pelanggan `/status`** (publik tanpa login,
+  `app/status/page.tsx` + `app/api/status-pelanggan/route.ts` +
+  `lib/server/status-pelanggan.ts`). Pelanggan memasukkan kode
+  (`inv_`/`rab_`/`tt_` + share_token, token polos, atau tempelan
+  tautan dokumen) dan PIN dokumen terhubung yang sama dengan PIN
+  tanda tangan/bot; tidak ada SQL baru dan tidak ada PIN baru.
+  Tampil: tahap pekerjaan (wording pelanggan + 4 tahap besar
+  Booking/RAB → Terjadwal → Dikerjakan → Selesai), jenis/perangkat,
+  estimasi selesai, sparepart + estimasi datang, jadwal berikutnya
+  (tanggal/jam/jenis saja, tanpa lokasi), berita terakhir tanda
+  terima, dan dokumen terkait satu kartu pekerjaan yang tautannya
+  aktif (ringkasan total/sisa/jatuh tempo invoice, total/masa
+  berlaku RAB, barang/estimasi tanda terima) dengan tautan
+  dokumennya, plus tombol WhatsApp usaha. Tanpa modal, catatan
+  rahasia/umum, audit, IP, nama/alamat/nomor HP pelanggan, dan
+  harga internal.
+- **Keamanan status.** PIN hanya di body POST, tidak pernah di URL
+  atau subjek, dikosongkan di form sesudah terkirim, jawaban
+  `Cache-Control: no-store`. Semua kegagalan (kode tidak ada,
+  tautan nonaktif, PIN belum ada/salah, terkunci) dijawab satu
+  pesan generik 401 yang sama sehingga tidak membocorkan
+  ada/tidaknya kode; percobaan dibatasi per IP (8 per 15 menit)
+  ditambah kunci PIN dokumen 5x salah = 15 menit. Notice
+  memeriksa/berhasil/gagal tampil di dekat tombol Lihat Status.
+  Memakai `SUPABASE_SERVICE_ROLE_KEY` yang sudah ada di Vercel
+  (jalur bot yang sama); tanpa kunci itu halaman menjawab cek
+  status belum aktif dan mengarahkan ke WhatsApp.
+- **Cara membagikan ke pelanggan.** Di kartu Bagikan ke Pelanggan
+  detail Invoice/RAB/Tanda Terima ada blok Status Pelanggan:
+  kode tampil, tombol **Salin Kode + PIN Status** menyalin teks
+  siap tempel (alamat /status, kode, PIN monospace baris sendiri)
+  dengan notice sukses/gagal di dekat tombol. PIN status tetap
+  berlaku sesudah dokumen ditandatangani, sama seperti bot.
+  Tautan nonaktif atau PIN belum tersedia: tombol mati dan
+  alasannya tampil di blok yang sama.
+- **Notifikasi Telegram pengingat: tertunda beralasan, tidak
+  dibangun diam-diam.** Jalur yang sudah ada adalah notifikasi
+  pelanggan saat status dokumen berubah dan notifikasi booking
+  baru ke owner; pengingat Perlu Perhatian ke Diyan butuh pemicu
+  terjadwal + penanda sudah terkirim agar tidak spam/dobel, yang
+  belum ada di aplikasi, dan rotasi webhook secret Telegram masih
+  tertunda di paket Diyan. Webhook secret tidak disentuh tahap
+  ini. Panel di Beranda/Pekerjaan adalah sumber pengingatnya
+  sampai pemicu terjadwal disetujui.
+- Tidak ada SQL dan tidak ada perubahan data pada tahap ini.
+  Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-perlu-perhatian-status-pelanggan-20261231-1325/`
+  (file lokal = remote Tahap D terverifikasi blob + README-RESTORE.txt).
+- Belum terbukti sampai Diyan mengecek: satu kejadian uji nyata
+  memunculkan baris panel yang benar (jadwal hari ini/sparepart/
+  invoice jatuh tempo), ketuk baris menuju kartu yang benar di HP,
+  salin Kode + PIN Status lalu buka /status dengan kode+PIN itu
+  (tahap + dokumen terkait benar, PIN salah ditolak generik),
+  dan tampilan panel/status di HP dan desktop.

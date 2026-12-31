@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  AlertTriangle, ArrowUpRight, Briefcase, CalendarClock, CalendarDays, ChevronRight, Clock3,
-  FileText, MapPin, Package, Plus, Receipt, TrendingUp, Wallet,
+  AlertTriangle, ArrowUpRight, Briefcase, CalendarClock, CalendarDays, Clock3,
+  FileText, MapPin, Plus, Receipt, TrendingUp, Wallet,
 } from "lucide-react";
 import { Shell } from "../components/Shell";
 import { Card, CardBody, CardHeader, Empty, StatusBadge } from "../components/ui";
@@ -12,6 +12,8 @@ import { invoiceSummary, useStore } from "../lib/store";
 import { clientDisplayName } from "../lib/client";
 import { scheduleGuestDisplayName } from "../lib/schedule-guest";
 import { summarizeProfit } from "../lib/profit";
+import { buildPerluPerhatian } from "../lib/perlu-perhatian";
+import { PerluPerhatianPanel } from "../components/PerluPerhatianPanel";
 import {
   addDaysISO, cashAmount, cx, formatDateId, formatDateLongId, formatDurationMinutes, formatRp, isRefund,
   invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO,
@@ -67,12 +69,10 @@ export default function DashboardPage() {
     (s) => s.status === "terjadwal" && s.scheduled_date > today && s.scheduled_date <= next7End,
   ).length;
 
-  const overdueInvoices = unpaid.filter(({ inv }) => inv.due_date && inv.due_date < today);
-  const rabMenunggu = db.rabs.filter((r) => r.status === "terkirim");
-  const stokHabis = db.products.filter((p) => p.is_active && p.track_stock && p.stock <= 0);
-  const stokMenipis = db.products.filter((p) => p.is_active && p.track_stock && p.stock > 0 && p.stock <= p.min_stock);
-  const stokRendah = [...stokHabis, ...stokMenipis];
-  const jadwalTerlewat = db.schedules.filter((s) => s.status === "terjadwal" && s.scheduled_date < today);
+  // Panel Perlu Perhatian aktif (Tahap E): jadwal hari ini belum
+  // berangkat, sparepart/estimasi lewat, invoice jatuh tempo netral,
+  // stok (admin). Teknisi hanya melihat data buatannya sendiri.
+  const perluPerhatian = buildPerluPerhatian(db, { today, isAdmin });
 
   const adminCards = [
     { label: "Nilai Invoice", value: formatRp(nilaiInvoice), sub: periodLabel, href: "/invoice", icon: TrendingUp },
@@ -107,19 +107,6 @@ export default function DashboardPage() {
     ["Keuntungan Jasa", formatRp(profitBulanIni.profitJasa), "Modal jasa kosong = Rp0", false],
     ["Total Keuntungan Nyata", formatRp(totalProfitBulanIni), diskonBulanIni ? `Sudah dikurangi diskon ${formatRp(diskonBulanIni)}` : "Produk + jasa bulan ini", true],
   ];
-
-  const tindakLanjut = isAdmin
-    ? [
-        { label: "Invoice lewat jatuh tempo", count: overdueInvoices.length, href: "/invoice", icon: AlertTriangle, tone: "bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-300" },
-        { label: "RAB menunggu persetujuan", count: rabMenunggu.length, href: "/rab", icon: FileText, tone: "bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300" },
-        { label: "Jadwal terlewat", count: jadwalTerlewat.length, href: "/jadwal", icon: CalendarClock, tone: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300" },
-        { label: `Stok habis ${stokHabis.length} · menipis ${stokMenipis.length}`, count: stokRendah.length, href: "/persediaan", icon: Package, tone: "bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300" },
-      ]
-    : [
-        { label: "Jadwal terlewat", count: jadwalTerlewat.length, href: "/jadwal", icon: CalendarClock, tone: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300" },
-        { label: "Pekerjaan menunggu", count: db.work.filter((w) => w.status === "menunggu").length, href: "/pekerjaan", icon: Briefcase, tone: "bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300" },
-        { label: "Pekerjaan proses", count: db.work.filter((w) => w.status === "proses").length, href: "/pekerjaan", icon: Clock3, tone: "bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300" },
-      ];
 
   const aktivitas = [
     ...db.invoices.map((i) => ({ at: i.created_at, label: "Invoice diterbitkan", sub: `${invoiceNoLabel(i.no)} · ${clientName(i.client_id)}`, href: `/invoice/detail/${i.id}` })),
@@ -205,8 +192,10 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      <PerluPerhatianPanel items={perluPerhatian} showEmpty className="mt-5" />
+
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-3">
-        <Card className="overflow-hidden lg:col-span-2">
+        <Card className={`overflow-hidden ${isAdmin ? "lg:col-span-2" : "lg:col-span-3"}`}>
           <CardHeader title="Agenda hari ini"
             action={<Link href="/jadwal" className="flex min-h-[48px] items-center text-sm font-bold gtg-accent-text hover:underline">Lihat Jadwal</Link>} />
           <CardBody className="space-y-2">
@@ -259,39 +248,8 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
 
-        <Card className="overflow-hidden">
-          <CardHeader title="Perlu tindak lanjut"
-            action={<span className="text-xs font-semibold text-slate-400 dark:text-slate-500">{tindakLanjut.length} kategori</span>} />
-          <CardBody className="space-y-1">
-            {tindakLanjut.map((t) => (
-              <Link key={t.label} href={t.href}
-                className="flex min-h-[52px] items-center gap-3 rounded-2xl px-2 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", t.tone)}>
-                  <t.icon className="h-[18px] w-[18px]" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{t.label}</span>
-                <span className="shrink-0 text-sm font-extrabold text-navy-700 dark:text-slate-50">{t.count}</span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 dark:text-slate-600" />
-              </Link>
-            ))}
-          </CardBody>
-        </Card>
-      </div>
-
-      {isAdmin && stokRendah.length > 0 && (
-        <Link href="/persediaan" role="alert"
-          className="mt-5 flex min-h-[52px] items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="min-w-0 break-words">
-            {stokHabis.length > 0 && <>Stok habis: {stokHabis.map((p) => p.name).join(", ")}. </>}
-            {stokMenipis.length > 0 && <>Stok menipis: {stokMenipis.map((p) => `${p.name} sisa ${p.stock} ${p.unit}`).join(", ")}. </>}
-            Ketuk untuk membuka Persediaan.
-          </span>
-        </Link>
-      )}
-
       {isAdmin && (
-        <Card className="mt-5 overflow-hidden">
+        <Card className="overflow-hidden">
           <CardHeader title="Aktivitas terbaru" subtitle="Dari invoice, pembayaran, RAB, tanda terima, dan pekerjaan" />
           <CardBody className="space-y-1">
             {aktivitas.length === 0 && <Empty text="Belum ada aktivitas." />}
@@ -313,6 +271,7 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
       )}
+      </div>
     </Shell>
   );
 }

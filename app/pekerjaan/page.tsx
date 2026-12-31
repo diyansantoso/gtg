@@ -3,12 +3,14 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowRight, Ban, CheckCircle2, Clock3, FileText, MoreVertical, PackageCheck, Pencil, Plus, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
+import { ArrowRight, Ban, CheckCircle2, Clock3, FileText, MoreVertical, PackageCheck, Pencil, Plus, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
 import { Shell } from "../../components/Shell";
 import { Btn, Card, Empty, ErrorBox, Field, FormActions, inputCls, Modal, PageTitle, } from "../../components/ui";
 import { ClientPicker } from "../../components/ClientPicker";
 import { PEKERJAAN_VIEW_MODES, ViewModePicker, useViewMode } from "../../components/ViewMode";
 import { useStore } from "../../lib/store";
+import { buildPerluPerhatian } from "../../lib/perlu-perhatian";
+import { PerluPerhatianPanel } from "../../components/PerluPerhatianPanel";
 import { clientDisplayName } from "../../lib/client";
 import { guestForWork } from "../../lib/schedule-guest";
 import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type SparepartOrderStatus, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
@@ -46,7 +48,7 @@ function flowStepIndex(flow: WorkFlowStatus): number {
 }
 
 function PekerjaanInner() {
-  const { db, schedulesError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
+  const { db, user, schedulesError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
@@ -80,6 +82,25 @@ function PekerjaanInner() {
   const [spareError, setSpareError] = useState("");
   const [detailFor, setDetailFor] = useState<WorkRecord | null>(null);
   const handledSchedule = useRef<string | null>(null);
+  const [highlightId, setHighlightId] = useState("");
+  const handledKartu = useRef<string | null>(null);
+
+  // Ketukan baris Perlu Perhatian (?kartu=<id>): buka tab papan
+  // kartunya, gulir ke kartu, beri cincin sorot sesaat.
+  useEffect(() => {
+    const id = params.get("kartu");
+    if (!id || handledKartu.current === id) return;
+    const work = db.work.find((w) => w.id === id);
+    if (!work) return;
+    handledKartu.current = id;
+    if (work.status !== "batal") setTab(work.status);
+    setHighlightId(id);
+    const timer = setTimeout(() => {
+      document.getElementById(`kartu-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    const clear = setTimeout(() => setHighlightId(""), 4000);
+    return () => { clearTimeout(timer); clearTimeout(clear); };
+  }, [params, db.work]);
 
   useEffect(() => {
     if (params.get("baru") === "1") setEditing({ work_date: todayISO(), status: "selesai", job_type: JOB_TYPES[0] });
@@ -256,30 +277,16 @@ function PekerjaanInner() {
     setCardNotice((prev) => ({ ...prev, [sparepartFor.id]: { ok: true, text: `Berhasil: Menunggu Sparepart ${spareForm.name.trim()}, estimasi datang ${formatDateId(spareForm.eta)}. Kabari pelanggan, lalu tekan Sparepart Datang bila sudah tiba.` } }));
     setSparepartFor(null); setTab("proses");
   }
-  /** Pengingat estimasi lewat: sparepart, RAB, siap diantar, tanda terima. */
-  const alerts = useMemo(() => {
-    const today = todayISO();
-    const out: Array<{ id: string; text: string; href: string }> = [];
-    for (const w of db.work) {
-      if (w.status === "batal") continue;
-      const flow = effectiveFlow(w);
-      if (flow === "menunggu_sparepart" && w.sparepart_eta && w.sparepart_eta < today)
-        out.push({ id: `sp-${w.id}`, href: "/pekerjaan", text: `Sparepart lewat estimasi: ${w.sparepart_name || "sparepart"} untuk ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.sparepart_eta)}.` });
-      if (flow === "menunggu_persetujuan_rab") {
-        const rab = linkedRab(w);
-        if (rab?.valid_until && rab.valid_until < today)
-          out.push({ id: `rab-${w.id}`, href: `/rab/detail/${rab.id}`, text: `RAB belum disetujui dan masa berlaku lewat: ${w.description} (${workClientName(w)}), berlaku sampai ${formatDateId(rab.valid_until)}.` });
-      }
-      if (flow === "siap_diantar" && w.estimated_done && w.estimated_done < today)
-        out.push({ id: `antar-${w.id}`, href: "/jadwal", text: `Siap diantar lewat estimasi: ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.estimated_done)}.` });
-    }
-    for (const r of db.receipts) {
-      if (r.status !== "sudah_diambil" && r.estimated_done && r.estimated_done < today)
-        out.push({ id: `tt-${r.id}`, href: `/tanda-terima/detail/${r.id}`, text: `Tanda terima ${receiptNoLabel(r.no)} lewat estimasi: ${r.item_name} (${clientName(r.client_id)}), estimasi ${formatDateId(r.estimated_done)}.` });
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db.work, db.rabs, db.receipts, db.clients]);
+  /**
+   * Panel Perlu Perhatian aktif (Tahap E): logika bersama Beranda —
+   * jadwal hari ini belum berangkat, sparepart/estimasi lewat,
+   * invoice jatuh tempo netral (admin), stok (admin). Teknisi hanya
+   * melihat data buatannya sendiri dari store.
+   */
+  const alerts = useMemo(
+    () => buildPerluPerhatian(db, { today: todayISO(), isAdmin: user?.role === "admin" }),
+    [db, user?.role],
+  );
 
   /**
    * Satu Langkah berikutnya yang jelas (pola halaman Jadwal).
@@ -579,10 +586,10 @@ function PekerjaanInner() {
 
   function renderCard(w: WorkRecord, big = false) {
     return (
-      <div key={w.id} draggable
+      <div key={w.id} id={`kartu-${w.id}`} draggable
         onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }}
         onDragEnd={() => { setDragId(null); setDropCol(null); }}
-        className={`min-w-0 cursor-grab rounded-3xl border border-slate-200/70 bg-white ${big ? "p-6" : "p-4"} shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""}`}>
+        className={`min-w-0 cursor-grab scroll-mt-40 rounded-3xl border border-slate-200/70 bg-white ${big ? "p-6" : "p-4"} shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""} ${highlightId === w.id ? "ring-4 ring-amber-400/70" : ""}`}>
         <p className={`break-words font-extrabold leading-snug text-navy-700 dark:text-slate-50 ${big ? "text-lg" : "text-base"}`}>{w.description}</p>
         <p className="mt-1 break-words text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
           {workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""}
@@ -599,10 +606,10 @@ function PekerjaanInner() {
   /** Kartu ringkas di papan: pendek, status + langkah berikutnya tetap jelas. */
   function renderCompactCard(w: WorkRecord) {
     return (
-      <div key={w.id} draggable
+      <div key={w.id} id={`kartu-${w.id}`} draggable
         onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }}
         onDragEnd={() => { setDragId(null); setDropCol(null); }}
-        className={`min-w-0 cursor-grab rounded-2xl border border-slate-200/70 bg-white p-3 shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""}`}>
+        className={`min-w-0 cursor-grab scroll-mt-40 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-card transition duration-200 hover:border-brand/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-card-dark active:cursor-grabbing ${dragId === w.id ? "opacity-50" : ""} ${movingId === w.id ? "opacity-70" : ""} ${highlightId === w.id ? "ring-4 ring-amber-400/70" : ""}`}>
         <p className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
         <p className="mt-0.5 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
           {workClientName(w)} · {formatDateId(w.work_date)}
@@ -674,20 +681,7 @@ function PekerjaanInner() {
         </div>
       )}
       {!editing && error && <div className="mb-4"><ErrorBox text={error} /></div>}
-      {alerts.length > 0 && (
-        <section aria-label="Pengingat estimasi lewat" className="mb-4 rounded-3xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40">
-          <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900 dark:text-amber-100">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /> Perlu Perhatian — estimasi lewat ({alerts.length})
-          </h2>
-          <ul className="mt-2 space-y-1.5">
-            {alerts.map((a) => (
-              <li key={a.id} className="text-sm font-semibold leading-relaxed text-amber-900 dark:text-amber-100">
-                <Link href={a.href} className="underline-offset-2 hover:underline">{a.text}</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <PerluPerhatianPanel items={alerts} className="mb-4" />
       <div className="glass sticky top-[4.25rem] z-30 mb-4 rounded-3xl border border-slate-200/80 p-2.5 shadow-card dark:border-slate-800 dark:shadow-card-dark">
         <div className="flex items-center gap-2">
           <label className="relative block min-w-0 flex-1">

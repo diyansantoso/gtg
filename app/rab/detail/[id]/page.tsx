@@ -10,6 +10,7 @@ import { RabPreview } from "../../../../components/RabPreview";
 import { DocumentPreviewPane } from "../../../../components/DocumentPreviewPane";
 import { SignInfo } from "../../../../components/SignInfo";
 import { WaCopyButtons } from "../../../../components/WaCopyButtons";
+import { StatusPelangganShare } from "../../../../components/StatusPelangganShare";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { rabSummary, useStore } from "../../../../lib/store";
 import { RAB_STATUS_OPTIONS, type RabStatus } from "../../../../lib/types";
@@ -102,6 +103,7 @@ export default function RabDetailPage() {
                 <MessageCircle className="h-5 w-5" /> Kirim via WhatsApp
               </a>
               <WaCopyButtons waText={waText} pin={rab.sign_pin && !rab.signed_at ? rab.sign_pin : null} disabled={!rab.share_enabled} />
+              <StatusPelangganShare kind="rab" shareToken={rab.share_token} pin={rab.sign_pin} disabled={!rab.share_enabled} />
               <SendDocumentEmail kind="rab" documentId={rab.id} documentLabel={`RAB ${rabNoLabel(rab.no)}`} clientEmail={client?.email} disabled={!rab.share_enabled}
                 onSent={() => { if (rab.status === "draft") void setRabStatus(rab.id, "terkirim"); }} />
               <SignInfo kind="rab" id={rab.id} pin={rab.sign_pin}
