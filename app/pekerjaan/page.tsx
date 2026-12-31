@@ -264,8 +264,8 @@ function PekerjaanInner() {
     if (params.get("schedule") || params.get("baru")) router.replace("/pekerjaan");
   }
 
-  async function moveFlow(w: WorkRecord, flow: WorkFlowStatus) {
-    if (movingId) return;
+  async function moveFlow(w: WorkRecord, flow: WorkFlowStatus): Promise<boolean> {
+    if (movingId) return false;
     setMovingId(w.id); setError(""); setOpenMenuId("");
     setCardNotice((prev) => ({ ...prev, [w.id]: { ok: true, text: `Memproses: ${WORK_FLOW_LABEL[flow]}…` } }));
     const res = await setWorkFlow(w.id, flow);
@@ -278,6 +278,7 @@ function PekerjaanInner() {
         : ["booking", "survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui", "ditunda"].includes(flow) ? "menunggu" : "proses";
       setTab(board as BoardStatus);
     }
+    return res.ok;
   }
 
   /** RAB aktif satu-satunya untuk kartu ini (batal tidak menghalangi). */
@@ -1217,7 +1218,9 @@ function PekerjaanInner() {
                 <StepperProgres work={w} events={db.workStageEvents || []}
                   invoice={invoice} payments={db.payments}
                   invoiceTotal={invoice ? invoiceSummary(db, invoice).total : 0}
-                  rab={rab} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)} locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null} />
+                  rab={rab} workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)} locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null}
+                  receiptAction={(() => { const r = linkedReceiptForWork(db.receipts, w.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${w.id}` }; })()}
+                  onAdvance={async (flow, label) => { const ok = await moveFlow(w, flow); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
               <GarisWaktuTahap
                 work={w}

@@ -3530,3 +3530,41 @@ terkonfirmasi.
 - Backup: `~/workspace/backups/it-gtg-selesai-tuntas-lunas-20261231-1520/`
   (restore: salin lib/docs kembali, typecheck, build salinan
   terpisah, push selektif).
+
+### 27.34 Stepper progres bisa diklik (31 Desember 2026)
+
+- Diyan 15:29: progres kalau diklik update bagaimana, dan
+  stepper menampilkan semua tahap termasuk workshop/antar
+  kembali tercentang padahal Selesai di Lokasi.
+- Stepper kini hanya jalur nyata kartu itu. Cabang Barang
+  Dibawa ke Workshop, Siap Diantar, Antar Kembali hanya tampil
+  bila tahapnya tercatat/aktif dan kartu tidak berakhir
+  Selesai di Lokasi. Survey/RAB dan Sparepart sama.
+- Tahap selesai/aktif diklik: panel dekat stepper menampilkan
+  waktu, lama tahap, dan penanda dicatat belakangan/data lama.
+  Saat Dikerjakan di Lokasi panel menawarkan Selesai di Lokasi
+  dan Barang Dibawa ke Workshop.
+- Tahap berikutnya diklik: konfirmasi singkat Ya Update/Batal,
+  notice proses/berhasil/gagal dekat stepper, waktu tercatat
+  otomatis. Tahap jauh nonaktif dengan kunci dan alasan
+  "Belum waktunya". Invoice/Lunas/Antar Kembali/Sparepart
+  beralasan jelas karena jalurnya tombol utama/form/detail.
+- Target sentuh minimal 44px, HP mudah ketuk, UI modern 2026.
+  Tombol utama kartu tetap jalan tercepat. Berlaku Jadwal dan
+  Pekerjaan; detail Invoice stepper baca detail saja.
+- Backup: `~/workspace/backups/it-gtg-stepper-klik-20261231-1529/`.
+- Penegasan jalur workshop (Diyan 15:32): tahap paling mudah
+  diklik dari stepper dan tombol utama dengan label persis
+  kejadian: Pengambilan · Barang Dibawa ke Workshop →
+  Dikerjakan di Workshop → Selesai · Siap Diantar → Antar
+  Kembali → Selesai; pelanggan datang ditinggal berakhir
+  Diambil Pelanggan. Waktu/durasi tiap tahap tercatat, panel
+  tahap workshop menampilkan satu tombol Tanda Terima
+  terhubung (Buat/Lihat bernomor). Jalur workshop tidak
+  dicampur jalur Selesai di Lokasi.
+- Waktu proses inti (Diyan 15:33): panel di stepper kartu/
+  detail menampilkan Mulai Dikerjakan, Selesai Dikerjakan,
+  Siap Diantar, Berangkat Antar Kembali, Diterima Pelanggan
+  dengan tanggal jam WITA dan durasi selesai/berjalan hidup
+  bergerak tiap detik. Analisa Durasi memakai catatan tahap
+  yang sama.

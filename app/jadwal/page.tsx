@@ -292,8 +292,8 @@ function JadwalInner() {
   function notice(id: string, ok: boolean, text: string) {
     setCardNotice((prev) => ({ ...prev, [id]: { ok, text } }));
   }
-  async function moveStage(s: Schedule, flow: WorkFlowStatus, doneText: string) {
-    if (busyId) return;
+  async function moveStage(s: Schedule, flow: WorkFlowStatus, doneText: string): Promise<boolean> {
+    if (busyId) return false;
     setBusyId(s.id); setActionError(""); setOpenMenuId("");
     notice(s.id, true, "Memproses…");
     let workId = s.work_record_id;
@@ -313,21 +313,21 @@ function JadwalInner() {
       if (!created.ok || !created.id) {
         setBusyId("");
         notice(s.id, false, `Gagal: ${created.error || "kartu pekerjaan tidak bisa dibuat."}`);
-        return;
+        return false;
       }
       workId = created.id;
       const linked = await setScheduleStatus(s.id, s.status, workId);
       if (!linked.ok) {
         setBusyId("");
         notice(s.id, false, `Gagal menghubungkan kartu pekerjaan: ${linked.error || "kesalahan tidak dikenal."}`);
-        return;
+        return false;
       }
     } else {
       const res = await setWorkFlow(workId, flow);
       if (!res.ok) {
         setBusyId("");
         notice(s.id, false, `Gagal: ${res.error || "status alur tidak bisa diubah."}`);
-        return;
+        return false;
       }
     }
     if (flow === "selesai") {
@@ -335,11 +335,12 @@ function JadwalInner() {
       if (!done.ok) {
         setBusyId("");
         notice(s.id, false, `Pekerjaan selesai, tetapi jadwal belum tertandai selesai: ${done.error || "kesalahan tidak dikenal."}`);
-        return;
+        return false;
       }
     }
     setBusyId("");
     notice(s.id, true, doneText);
+    return true;
   }
   /**
    * Sudah Dikerjakan untuk jadwal terlewat (Tahap H): satu konfirmasi
@@ -752,7 +753,9 @@ function JadwalInner() {
                   invoice={linkedInvoiceForWork(db.invoices, work.id)}
                   payments={db.payments}
                   invoiceTotal={(() => { const inv = linkedInvoiceForWork(db.invoices, work.id); return inv ? invoiceSummary(db, inv).total : 0; })()}
-                  rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(s.description)} locationLabel={s.location || displayClientName} />
+                  rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(s.description)} locationLabel={s.location || displayClientName}
+                  receiptAction={(() => { const r = linkedReceiptForWork(db.receipts, work.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${work.id}` }; })()}
+                  onAdvance={async (flow, label) => { const ok = await moveStage(s, flow, `Berhasil: status ${label}, waktu tercatat di history.`); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
             )}
             {["barang_workshop", "siap_diantar", "pelanggan_datang", "dikerjakan_workshop", "siap_diambil"].includes(flow || "") && work && (() => {
