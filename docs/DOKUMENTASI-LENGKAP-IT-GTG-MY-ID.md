@@ -4,7 +4,7 @@
 > harus membaca, memahami, dan mengerjakan sistem ini **tanpa menebak**.
 > Baca dokumen ini sampai habis sebelum mengubah apa pun.
 >
-> Terakhir diperbarui: **31 Desember 2026** (Bab 27.13: Update Status Jadwal Satu Tombol) (pembaruan menyeluruh sesudah
+> Terakhir diperbarui: **31 Desember 2026** (Bab 27.22: Halaman Kas Pembayaran, Tahap C) (pembaruan menyeluruh sesudah
 > rangkaian fitur WhatsApp, katalog, catatan pelanggan, email dokumen,
 > desain email, Logo Usaha, dan tampilan tahap 1 mirip Prototype 02
 > yang masih lokal belum deploy).
@@ -2625,3 +2625,88 @@ terkonfirmasi.
   database sungguhan dan penolakan minus dari database.
   Cek visual HP/desktop editor invoice + panel Beranda
   juga masih tersisa untuk Diyan.
+
+### 27.22 Halaman Kas Pembayaran (31 Desember 2026, Tahap C)
+
+- Menu **Keuangan → Pembayaran** (`/pembayaran`) dibuka, khusus
+  admin: teknisi tidak melihat menu dan halaman menolak peran
+  teknisi (keuangan kas bukan untuk teknisi; pembayaran invoice
+  buatannya tetap dicatat dari detail Invoice). Menu bawah HP
+  tetap sama; Pembayaran ada di drawer hamburger dan sidebar.
+- Isi halaman: kartu Kas Hari Ini, Kas Bulan Ini, DP Belum
+  Teralokasi (posisi), Belum Diverifikasi; periode Hari ini /
+  Bulan ini / Pilih bulan / Rentang tanggal; rincian per metode
+  Tunai/Transfer/QRIS/Lainnya dan per petugas pencatat; daftar
+  pembayaran terhubung invoice/pelanggan (refund tampil
+  mengurangi, dibatalkan tampil coret untuk audit).
+- Definisi kas: pembayaran invoice + DP belum teralokasi
+  diterima − refund, yang dibatalkan tidak dihitung. Panel
+  Rekonsiliasi menampilkan tiga angka itu plus dua pembanding
+  (jumlah semua baris kas dan jumlah per metode); ketiganya
+  harus sama dan halaman menyatakan Cocok/Tidak cocok. Bila DP
+  belum teralokasi nol, kas persis pembayaran invoice dikurangi
+  refund. Hitungan sama dipakai Beranda (Pembayaran Masuk =
+  kas bersih, ketuk membuka halaman kas), Laporan, detail
+  kartu Pekerjaan, bot Telegram, dan tautan invoice publik
+  (terbayar bersih refund, tanpa yang dibatalkan).
+- **DP belum teralokasi**: admin mencatat uang diterima tanpa
+  invoice (jumlah, tanggal, metode, pelanggan atau nama
+  pembayar wajib salah satu, catatan). Masuk kas tanggal
+  diterima, belum mengurangi sisa invoice mana pun. **Tempel
+  ke Invoice** kemudian: hanya invoice belum batal, pelanggan
+  sama (bila DP berpelanggan), dan sisa bersih DP tidak
+  melebihi sisa invoice; DP tidak ditempel sebagian agar kas
+  tetap cocok (refund kelebihannya dulu bila perlu). Refund
+  atas DP ikut menempel supaya sisa invoice membaca jumlah
+  bersih. Penempelan tercatat `allocated_at/allocated_by` +
+  Audit Log; kas tidak berubah saat menempel.
+- **Verifikasi**: admin menandai pembayaran/DP/refund
+  Terverifikasi (`verified_at/verified_by`, Audit Log);
+  membatalkan verifikasi wajib alasan. Kas tetap menghitung
+  yang belum diverifikasi (uang nyata), statusnya tampil jelas
+  dan jumlah belum diverifikasi ada di kartu atas.
+- **Refund**: admin mencatat pengembalian dari baris pembayaran
+  (jumlah sebagian boleh, tidak melebihi sisa yang bisa
+  dikembalikan; metode, tanggal, alasan wajib). Baris
+  `kind='refund'` baru mengurangi kas dan membuka lagi sisa/
+  status invoice; pembayaran asal tidak dihapus. Refund tidak
+  bisa dikoreksi/di-refund lagi; refund yang salah dibatalkan
+  dengan alasan (audit). Pembayaran yang sudah punya refund
+  tidak bisa dibatalkan sebelum refund-nya dibatalkan, dan
+  koreksi jumlah tidak boleh di bawah total refund tercatat.
+  Koreksi/batal pembayaran lama (Bab 27.9, SQL pembayaran-nyata
+  sudah dijalankan Diyan 31 Desember 2026) tetap berlaku,
+  termasuk untuk DP belum teralokasi.
+- Setiap aksi (catat DP, tempel, verifikasi, refund, koreksi,
+  batalkan) memberi notice Memproses/Berhasil/Gagal beserta
+  sebab di dekat tombolnya.
+- SQL satu file idempoten `supabase/kas-pembayaran.sql`
+  (tangan Diyan, sekali jalan di Supabase SQL Editor project
+  gtg): `payments.invoice_id` boleh kosong; kolom baru
+  `kind` (`pembayaran`/`refund`, bawaan pembayaran),
+  `client_id`, `payer_name`, `refund_of`, `refund_reason`
+  (wajib untuk refund, dijaga constraint), `verified_at/by`,
+  `allocated_at/by`; indeks kas/DP; RLS payments diganti satu
+  policy: admin semua, teknisi hanya pembayaran biasa pada
+  invoice buatannya (tidak bisa DP/refund/verifikasi lewat API
+  langsung); fungsi invoice publik yang sedang live dipertahankan
+  persis, hanya hitungan terbayarnya diganti bersih refund.
+  Hasil akhir SQL menampilkan hitungan DP/refund/terverifikasi
+  dan total kas semua waktu sebagai bukti. Definisi sama
+  disinkronkan ke `supabase/schema.sql`. Salinan file untuk
+  Diyan: `~/workspace/your_files/workflow-diagram-it-gtg/kas-pembayaran.sql`.
+- Menu dibuka sebelum SQL dijalankan dengan sengaja: halaman
+  kas langsung membaca pembayaran invoice lama dan menampilkan
+  notice aktivasi yang jelas; aksi DP/verifikasi/refund ditolak
+  dengan pesan menjalankan SQL kas-pembayaran, tidak hilang
+  diam-diam. Sesudah SQL, fitur aktif tanpa deploy lagi.
+- Backup sebelum perubahan:
+  `~/workspace/backups/it-gtg-kas-pembayaran-20261231-1248/`
+  (semua file yang diubah + README-RESTORE.txt; versi remote
+  detail invoice dipisah karena versi lokal berisi pekerjaan
+  paralel Tahap D WaCopyButtons yang tidak ikut push).
+- Belum terbukti sampai SQL dijalankan Diyan: catat DP,
+  tempel ke invoice, verifikasi, dan refund pada data
+  sungguhan, plus cek visual HP/desktop halaman kas. Uji
+  logika kas/DP/refund/rekonsiliasi lulus di helper
+  `lib/cash.ts` sebelum deploy.

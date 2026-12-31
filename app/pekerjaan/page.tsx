@@ -12,7 +12,7 @@ import { useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
 import { guestForWork } from "../../lib/schedule-guest";
 import { effectiveFlow, JOB_TYPES, SPAREPART_STATUS_LABEL, SPAREPART_STATUS_OPTIONS, WARRANTY_CLAIM_LABEL, WARRANTY_CLAIM_OPTIONS, WORK_FLOW_LABEL, WORK_FLOW_OPTIONS, WORK_STATUS_OPTIONS, type SparepartOrderStatus, type WarrantyClaimStatus, type WorkFlowStatus, type WorkRecord, type WorkStatus } from "../../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
+import { cashAmount, formatDateId, formatRp, invoiceNoLabel, rabNoLabel, receiptNoLabel, todayISO } from "../../lib/utils";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -1029,7 +1029,7 @@ function PekerjaanInner() {
                 {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}
                 {row("RAB", rab ? <Link className={linkCls} href={`/rab/detail/${rab.id}`}>{rabNoLabel(rab.no)} · {rab.status}</Link> : "Belum ada")}
                 {row("Invoice", invoice ? <Link className={linkCls} href={`/invoice/detail/${invoice.id}`}>{invoiceNoLabel(invoice.no)} · {invoice.status}</Link> : "Belum ada")}
-                {row("Pembayaran", invoice ? (payments.length ? `${payments.length}× · ${formatRp(payments.reduce((sum, x) => sum + x.amount, 0))} (detail di Invoice)` : "Belum ada pembayaran") : "-")}
+                {row("Pembayaran", invoice ? (payments.length ? `${payments.length}× · ${formatRp(payments.reduce((sum, x) => sum + cashAmount(x), 0))} (detail di Invoice)` : "Belum ada pembayaran") : "-")}
                 {row("Tanda Terima", receipts.length ? receipts.map((r) => <Link key={r.id} className={`${linkCls} ml-3`} href={`/tanda-terima/detail/${r.id}`}>{receiptNoLabel(r.no)} · {r.status}</Link>) : "Belum ada")}
                 {row("Jadwal", schedules.length ? schedules.map((x) => <Link key={x.id} className={`${linkCls} ml-3`} href="/jadwal">{formatDateId(x.scheduled_date)} · {x.status}</Link>) : "Belum ada")}
                 {origin && row("Kartu asal komplain", origin.description)}

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import {
   Activity, BarChart3, Bot, Boxes, Briefcase, Calculator, CalendarDays, ChevronDown, FileText,
   Home, LogOut, Menu, Package, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Receipt,
-  Search, Settings, ShieldCheck, Users, Wrench, X,
+  Search, Settings, ShieldCheck, Users, Wallet, Wrench, X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { profileApprovalStatus } from "../lib/types";
@@ -23,8 +23,9 @@ import { WelcomeGate } from "./WelcomeGate";
  * Operasional/Transaksi/Inventaris/Keuangan/Sistem, header pencarian
  * Ctrl K + Buat Baru + profil, drawer HP, menu bawah HP.
  * Rute, hak Admin/Teknisi, dan logika existing dipertahankan.
- * Menu Pembayaran konsep disembunyikan sampai aktif (Tahap 16):
- * pembayaran dicatat dari detail Invoice, bukan halaman kas.
+ * Menu Pembayaran (halaman kas, khusus admin) aktif Tahap C:
+ * kas harian/bulanan, DP belum teralokasi, verifikasi, refund.
+ * Teknisi tidak melihat menu keuangan kas.
  */
 type MenuItem = {
   href?: string; label: string; icon: typeof Home; admin?: boolean;
@@ -57,6 +58,7 @@ const MENU_GROUPS: { label: string; items: MenuItem[] }[] = [
   {
     label: "Keuangan",
     items: [
+      { href: "/pembayaran", label: "Pembayaran", icon: Wallet, admin: true },
       { href: "/laporan", label: "Laporan", icon: BarChart3 },
       { href: "/traffic", label: "Traffic", icon: Activity, admin: true },
     ],

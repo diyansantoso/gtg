@@ -234,15 +234,23 @@ async function buildSummary(
   }
 
   if (kind === "invoice") {
-    const [{ data: items }, { data: payments }] = await Promise.all([
+    const [{ data: items }, paymentsRes] = await Promise.all([
       sb.from("invoice_items").select("qty, unit_price").eq("invoice_id", row.id),
-      sb.from("payments").select("amount").eq("invoice_id", row.id),
+      // Bersih refund & tanpa yang dibatalkan; sebelum SQL kas
+      // kolom kind belum ada, jadi mundur ke select amount saja.
+      sb.from("payments").select("amount,kind,voided_at").eq("invoice_id", row.id),
     ]);
+    let paymentRows = (paymentsRes.data || []) as Array<{ amount: number; kind?: string | null; voided_at?: string | null }>;
+    if (paymentsRes.error) {
+      const fallback = await sb.from("payments").select("amount").eq("invoice_id", row.id);
+      paymentRows = (fallback.data || []) as typeof paymentRows;
+    }
     const subtotal = ((items || []) as Array<{ qty: number; unit_price: number }>)
       .reduce((s, i) => s + Math.round(Number(i.qty) * Number(i.unit_price)), 0);
     const total = Math.max(subtotal - Number(row.discount || 0), 0);
-    const paid = ((payments || []) as Array<{ amount: number }>)
-      .reduce((s, p) => s + Number(p.amount), 0);
+    const paid = paymentRows
+      .filter((p) => !p.voided_at)
+      .reduce((s, p) => s + (p.kind === "refund" ? -Number(p.amount) : Number(p.amount)), 0);
     const remaining = Math.max(total - paid, 0);
     const status =
       row.status === "batal"

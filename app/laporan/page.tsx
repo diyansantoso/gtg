@@ -13,7 +13,7 @@ import { invoiceSummary, useStore } from "../../lib/store";
 import { clientDisplayName } from "../../lib/client";
 import { guestForWork } from "../../lib/schedule-guest";
 import {
-  BULAN_SINGKAT, addDaysISO, cx, deriveStatus, downloadCsv, formatDateId, formatRp, formatRpSingkat,
+  BULAN_SINGKAT, addDaysISO, cashAmount, cx, deriveStatus, downloadCsv, formatDateId, formatRp, formatRpSingkat, isRefund,
   invoiceNoLabel, invoiceTotal, todayISO,
 } from "../../lib/utils";
 import type { Invoice, InvoiceItem } from "../../lib/types";
@@ -162,7 +162,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
       return d >= rStart && d <= rEnd;
     });
     return {
-      pemasukan: bayar.reduce((s, p) => s + p.amount, 0),
+      pemasukan: bayar.reduce((s, p) => s + cashAmount(p), 0),
       jumlahBayar: bayar.length,
       nilaiNota: notaValid
         .filter((n) => n.tanggal >= rStart && n.tanggal <= rEnd)
@@ -188,7 +188,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
       .sort((a, b) =>
         b.paid_at.slice(0, 10).localeCompare(a.paid_at.slice(0, 10)) ||
         String(b.created_at || "").localeCompare(String(a.created_at || "")))
-      .map((p) => ({ p, inv: invById.get(p.invoice_id) }));
+      .map((p) => ({ p, inv: p.invoice_id ? invById.get(p.invoice_id) : undefined }));
   }, [db.payments, db.invoices, start, end]);
 
   const kelompok = useMemo(() => {
@@ -202,7 +202,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
     });
     return Array.from(m.entries()).map(([tgl, rows]) => ({
       tanggal: tgl,
-      subtotal: rows.reduce((s, r) => s + r.p.amount, 0),
+      subtotal: rows.reduce((s, r) => s + cashAmount(r.p), 0),
       rows,
     }));
   }, [mode, start, rincian, hasil.pemasukan]);
@@ -372,7 +372,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                 const isi = (
                   <>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold text-navy-700 dark:text-slate-50">{inv ? clientName(inv.client_id) : "Tanpa nama"}</p>
+                      <p className="truncate font-bold text-navy-700 dark:text-slate-50">{inv ? clientName(inv.client_id) : p.client_id ? clientName(p.client_id) : p.payer_name || "Tanpa nama"}{isRefund(p) ? " · Refund" : !inv ? " · DP belum teralokasi" : ""}</p>
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                         {inv && <span className="font-mono font-bold text-brand">{invoiceNoLabel(inv.no)}</span>}
                         <span className="rounded-full bg-navy-50 dark:bg-navy-800/60 px-2 py-0.5 text-[11px] font-bold text-navy-700 dark:text-slate-50">{p.method || "Tunai"}</span>
@@ -380,7 +380,7 @@ function CekPemasukanPanel({ db, notaValid, clientName, today }: {
                         {p.note ? <span className="italic">“{p.note}”</span> : null}
                       </p>
                     </div>
-                    <p className="shrink-0 whitespace-nowrap font-extrabold text-emerald-600 dark:text-emerald-400">+{formatRp(p.amount)}</p>
+                    <p className={cx("shrink-0 whitespace-nowrap font-extrabold", isRefund(p) ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400")}>{isRefund(p) ? "-" : "+"}{formatRp(p.amount)}</p>
                   </>
                 );
                 const rowCls = "flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-3 last:border-0";
@@ -415,7 +415,7 @@ function KeuntunganPanel({ db, notaValid, itemsByInvoice, today }: {
     const diskon = nota.reduce((s, n) => s + n.inv.discount, 0);
     const uangMasuk = db.payments
       .filter((p) => !p.voided_at && p.paid_at.slice(0, 7) === ym)
-      .reduce((s, p) => s + p.amount, 0);
+      .reduce((s, p) => s + cashAmount(p), 0);
     return {
       nota: nota.length,
       nilaiInvoice: nota.reduce((s, n) => s + n.total, 0),
@@ -635,7 +635,7 @@ export default function LaporanPage() {
   const isiBucket = (r: { start: string; end: string }) => ({
     pendapatan: db.payments
       .filter((p) => { const d = p.paid_at.slice(0, 10); return !p.voided_at && d >= r.start && d <= r.end; })
-      .reduce((s, p) => s + p.amount, 0),
+      .reduce((s, p) => s + cashAmount(p), 0),
     nilaiNota: notaValid
       .filter((n) => n.tanggal >= r.start && n.tanggal <= r.end)
       .reduce((s, n) => s + n.total, 0),

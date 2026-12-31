@@ -110,8 +110,23 @@ export function itemsTotal(items: InvoiceItem[]): number {
 export function invoiceTotal(inv: Invoice, items: InvoiceItem[]): number {
   return Math.max(itemsTotal(items) - (inv.discount || 0), 0);
 }
+/** True bila baris kas ini pengembalian uang (refund). */
+export function isRefund(p: Payment): boolean {
+  return p.kind === "refund";
+}
+/**
+ * Nilai kas bertanda dari satu baris pembayaran: pembayaran positif,
+ * refund negatif, yang dibatalkan nol. Semua hitungan uang masuk
+ * (Beranda, Laporan, kas, sisa invoice) memakai ini agar refund
+ * selalu mengurangi dan pembayaran batal tidak pernah dihitung.
+ */
+export function cashAmount(p: Payment): number {
+  if (p.voided_at) return 0;
+  return isRefund(p) ? -p.amount : p.amount;
+}
+/** Total terbayar bersih satu invoice: pembayaran dikurangi refund. */
 export function paidTotal(payments: Payment[]): number {
-  return payments.filter((p) => !p.voided_at).reduce((s, p) => s + p.amount, 0);
+  return payments.reduce((s, p) => s + cashAmount(p), 0);
 }
 export function deriveStatus(inv: Invoice, items: InvoiceItem[], payments: Payment[]): InvoiceStatus {
   if (inv.status === "batal") return "batal";

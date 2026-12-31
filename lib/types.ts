@@ -209,8 +209,29 @@ export interface Invoice { id: string; no: number; client_id: string | null; wor
   signature_data?: string | null; sign_ip?: string | null;
   sign_attempts?: number; sign_locked_until?: string | null; }
 export interface InvoiceItem { id: string; invoice_id: string; product_id: string | null; description: string; detail: string | null; warranty?: string | null; qty: number; /** Satuan item (pcs/paket/titik/dll) mengikuti katalog Produk/Jasa. undefined/null/kosong = data lama sebelum SQL invoice-item-satuan -> tampil "unit". */ unit?: string | null; unit_price: number; subtotal: number; /** Modal/harga beli per unit transaksi ini (INTERNAL admin, tidak tampil ke pelanggan). null = belum diisi. undefined = sebelum SQL modal-item-invoice. */ cost_price?: number | null; /** Jenis item untuk laporan keuntungan. undefined/null = data lama, diturunkan dari product_id. */ item_kind?: "produk" | "jasa" | null; /** Urutan item dokumen (10,20,30,...). undefined/null = data lama sebelum SQL urutan item. */ sort_order?: number | null; created_at?: string; }
+/** Jenis baris kas: uang masuk biasa, atau pengembalian (refund)
+ * yang mengurangi kas dan membuka lagi sisa invoice. */
+export type PaymentKind = "pembayaran" | "refund";
 export interface Payment {
-  id: string; invoice_id: string; amount: number; method: string; paid_at: string; note: string | null;
+  id: string;
+  /** Invoice tujuan. null = DP belum teralokasi (kolom baru Tahap C;
+   * sebelum SQL kas-pembayaran invoice_id selalu terisi). */
+  invoice_id: string | null;
+  amount: number; method: string; paid_at: string; note: string | null;
+  /** undefined = data lama sebelum SQL kas-pembayaran = pembayaran. */
+  kind?: PaymentKind | null;
+  /** Pelanggan pembayar (terutama DP tanpa invoice). */
+  client_id?: string | null;
+  /** Nama pembayar bebas bila pelanggan belum tercatat. */
+  payer_name?: string | null;
+  /** Baris pembayaran asal yang dikembalikan (khusus refund). */
+  refund_of?: string | null;
+  /** Alasan pengembalian (wajib, audit; khusus refund). */
+  refund_reason?: string | null;
+  /** Verifikasi admin: terisi = sudah diverifikasi. */
+  verified_at?: string | null; verified_by?: string | null;
+  /** Kapan DP ditempel ke invoice (audit alokasi). */
+  allocated_at?: string | null; allocated_by?: string | null;
   /** Path berkas bukti di bucket privat "payment-proofs" (mode demo: data URL). Opsional. */
   proof_path?: string | null;
   /** Nama berkas bukti asli saat diunggah. */

@@ -6,7 +6,8 @@ import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { WORK_FLOW_LABEL, boardStatusFromFlow, effectiveFlow, isProfileApproved, profileApprovalStatus } from "./types";
 import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStatus } from "./types";
-import { addDaysISO, deriveStatus, invoiceTotal, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
+import { addDaysISO, deriveStatus, invoiceTotal, isRefund, paidTotal, randomPin, randomToken, sortDocumentItems, todayISO, uid } from "./utils";
+import { refundedTotal, unallocatedRemaining } from "./cash";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
 import { appendStatusHistory, normalizeEstimateHistory, normalizeStatusHistory } from "./receipt-flow";
 import { REGISTRATION_CLOSED_MESSAGE, isRegistrationOpen } from "./registration";
@@ -88,7 +89,7 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     schedules,
     invoices,
     items: db.items.filter((i) => invoiceIds.has(i.invoice_id)),
-    payments: db.payments.filter((p) => invoiceIds.has(p.invoice_id)),
+    payments: db.payments.filter((p) => p.invoice_id && invoiceIds.has(p.invoice_id)),
     rabs,
     rabItems: db.rabItems.filter((i) => rabIds.has(i.rab_id)),
     receipts,
@@ -131,6 +132,10 @@ interface Store {
   stockError: string | null;
   /** Pesan bila tabel audit log belum ada (SQL audit belum dijalankan). */
   auditError: string | null;
+  /** True bila kolom kas Tahap C belum ada (SQL kas-pembayaran belum
+   * dijalankan): halaman kas tetap membaca pembayaran lama, aksi
+   * DP/verifikasi/refund ditolak dengan notice aktivasi. */
+  kasSqlMissing: boolean;
   /** Admin: tambah/kurang stok manual dengan alasan + modal terakhir opsional. */
   adjustStock: (input: { product_id: string; delta: number; reason: string; note?: string | null; cost_price?: number | null }) => Promise<Result>;
   login: (email: string, password: string) => Promise<Result>;
@@ -200,6 +205,18 @@ interface Store {
   /** Batalkan pembayaran (admin, alasan wajib). Baris tetap ada untuk
    * audit, tidak dihitung uang masuk/sisa/status. */
   voidPayment: (paymentId: string, reason: string) => Promise<Result>;
+  /** Catat DP diterima tanpa invoice (admin). Masuk kas hari itu,
+   * belum mengurangi sisa invoice mana pun sampai ditempel. */
+  addUnallocatedPayment: (input: { amount: number; method: string; paid_at: string; client_id: string | null; payer_name: string; note: string }) => Promise<Result>;
+  /** Tempel DP belum teralokasi ke invoice (admin, tercatat audit).
+   * Jumlah bersih DP tidak boleh melebihi sisa invoice. */
+  allocatePayment: (paymentId: string, invoiceId: string) => Promise<Result>;
+  /** Verifikasi / batalkan verifikasi pembayaran (admin, audit).
+   * Membatalkan verifikasi wajib alasan. */
+  verifyPayment: (paymentId: string, verified: boolean, reason?: string) => Promise<Result>;
+  /** Pengembalian uang tercatat (admin, alasan wajib): baris refund
+   * baru mengurangi kas dan membuka lagi sisa invoice, bukan hapus. */
+  refundPayment: (paymentId: string, input: { amount: number; method: string; paid_at: string; reason: string }) => Promise<Result>;
   setInvoiceStatus: (invoiceId: string, status: "batal" | "belum_lunas") => Promise<Result>;
   deleteInvoice: (invoiceId: string) => Promise<Result>;
   setShare: (invoiceId: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
@@ -329,7 +346,16 @@ function normalizeSchedule(s: Schedule): Schedule {
 
 /** Kolom bukti pembayaran mungkin belum ada di database lama. */
 function normalizePayment(p: Payment): Payment {
-  return { ...p, amount: num(p.amount), proof_path: p.proof_path ?? null, proof_name: p.proof_name ?? null };
+  return {
+    ...p, amount: num(p.amount),
+    invoice_id: p.invoice_id ?? null,
+    kind: p.kind === "refund" ? "refund" : "pembayaran",
+    client_id: p.client_id ?? null, payer_name: p.payer_name ?? null,
+    refund_of: p.refund_of ?? null, refund_reason: p.refund_reason ?? null,
+    verified_at: p.verified_at ?? null, verified_by: p.verified_by ?? null,
+    allocated_at: p.allocated_at ?? null, allocated_by: p.allocated_by ?? null,
+    proof_path: p.proof_path ?? null, proof_name: p.proof_name ?? null,
+  };
 }
 
 function normalizeClient(c: Client): Client {
@@ -496,6 +522,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [modalSqlMissing, setModalSqlMissing] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [kasSqlMissing, setKasSqlMissing] = useState(false);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -533,7 +560,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, modalProbe] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, modalProbe, kasProbe] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("client_salutations").select("*").order("sort_order").order("name"),
@@ -556,6 +583,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(500),
       // Probe kolom modal per item: error kolom = SQL modal belum jalan.
       sb.from("invoice_items").select("cost_price,item_kind").limit(1),
+      // Probe kolom kas Tahap C: error kolom = SQL kas belum jalan.
+      sb.from("payments").select("kind,client_id,verified_at,refund_of").limit(1),
     ]);
     // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
     // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
@@ -584,6 +613,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ? "Audit log belum aktif. Jalankan SQL audit log sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Perubahan tetap bisa disimpan, hanya belum tercatat."
       : null);
     setModalSqlMissing(Boolean(modalProbe.error && /cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(modalProbe.error.message)));
+    setKasSqlMissing(Boolean(kasProbe.error && /kind|client_id|verified_at|refund_of|column|schema cache|PGRST204|42703/i.test(kasProbe.error.message)));
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
     if (firstError?.error) throw new Error(firstError.error.message);
     const settingsObj: Settings = { ...DEFAULT_SETTINGS };
@@ -2030,6 +2060,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await removeProofFile(row.proof_path);
       return { ok: false, error: proofColumnError(error.message) || error.message };
     }
+    logAudit("pembayaran", row.id, "buat", `Mencatat pembayaran Rp${amount.toLocaleString("id-ID")} via ${method} untuk invoice`);
     const fresh = await loadSupabase();
     if (fresh) { await syncInvoiceStatus(invoiceId, fresh); await reload(); }
     notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === invoiceId)?.share_token);
@@ -2040,7 +2071,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const blocked = guardWrite(); if (blocked) return blocked;
     const payment = dbRef.current.payments.find((p) => p.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
-    const own = guardDocument("invoice", payment.invoice_id); if (own) return own;
+    if (payment.invoice_id) { const own = guardDocument("invoice", payment.invoice_id); if (own) return own; }
+    else if (user?.role !== "admin") return { ok: false, error: "Bukti DP belum teralokasi hanya untuk admin." };
     let prepared: File | null = null;
     if (file) {
       const fileError = paymentProofFileError(file, isDemo);
@@ -2067,7 +2099,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     let newPath: string | null = null;
     if (prepared) {
-      const uploaded = await uploadProofFile(payment.invoice_id, prepared);
+      const uploaded = await uploadProofFile(payment.invoice_id || payment.id, prepared);
       if ("error" in uploaded) return { ok: false, error: uploaded.error };
       newPath = uploaded.path;
     }
@@ -2085,7 +2117,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const getPaymentProofUrl: Store["getPaymentProofUrl"] = async (payment) => {
-    const own = guardDocument("invoice", payment.invoice_id); if (own) return own;
+    if (payment.invoice_id) { const own = guardDocument("invoice", payment.invoice_id); if (own) return own; }
+    else if (user?.role !== "admin") return { ok: false, error: "Bukti DP belum teralokasi hanya untuk admin." };
     if (!payment.proof_path) return { ok: false, error: "Pembayaran ini belum punya bukti." };
     if (isDemo || payment.proof_path.startsWith("data:")) return { ok: true, url: payment.proof_path };
     const sb = getSupabase();
@@ -2100,6 +2133,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ? "Kolom audit pembayaran belum ada. Jalankan SQL pembayaran-nyata sekali di Supabase SQL Editor, lalu coba lagi."
       : null;
 
+  /** Aksi kas Tahap C butuh kolom baru; sebelum SQL ditolak jelas,
+   * pembayaran per invoice lama tetap jalan seperti biasa. */
+  const kasSqlGuard = (): Result | null =>
+    !isDemo && kasSqlMissing
+      ? { ok: false, error: "Fitur kas ini belum aktif di database. Jalankan SQL kas-pembayaran sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Pembayaran per invoice tetap bisa dicatat seperti biasa." }
+      : null;
+  const kasSqlError = (msg: string) =>
+    /kind|client_id|payer_name|refund_of|refund_reason|verified_at|verified_by|allocated_at|allocated_by|invoice_id|schema cache|column|not-null|null value/i.test(msg)
+      ? "Kolom kas belum ada di database. Jalankan SQL kas-pembayaran sekali di Supabase SQL Editor project gtg, lalu coba lagi."
+      : null;
+
   const updatePayment: Store["updatePayment"] = async (paymentId, input, reason) => {
     const blocked = guardWrite(); if (blocked) return blocked;
     if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa mengoreksi pembayaran." };
@@ -2108,12 +2152,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const payment = dbRef.current.payments.find((x) => x.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
     if (payment.voided_at) return { ok: false, error: "Pembayaran yang sudah dibatalkan tidak bisa dikoreksi." };
+    if (isRefund(payment)) return { ok: false, error: "Baris refund tidak bisa dikoreksi. Batalkan refund ini dengan alasan bila salah, lalu catat refund yang benar." };
+    const sudahRefund = refundedTotal(payment, dbRef.current.payments);
+    if (input.amount < sudahRefund) return { ok: false, error: `Jumlah koreksi tidak boleh di bawah refund yang sudah tercatat Rp${sudahRefund.toLocaleString("id-ID")}.` };
     const d0 = dbRef.current;
     const inv0 = d0.invoices.find((i) => i.id === payment.invoice_id);
     if (inv0) {
       const total0 = invoiceTotal(inv0, d0.items.filter((i) => i.invoice_id === inv0.id));
       const lain = paidTotal(d0.payments.filter((x) => x.invoice_id === inv0.id && x.id !== paymentId));
-      if (input.amount > Math.max(total0 - lain, 0)) return { ok: false, error: "Jumlah koreksi melebihi total invoice dikurangi pembayaran lain." };
+      if (input.amount - sudahRefund > Math.max(total0 - lain, 0)) return { ok: false, error: "Jumlah koreksi melebihi total invoice dikurangi pembayaran lain." };
     }
     const patch = { amount: input.amount, method: input.method, paid_at: input.paid_at, note: input.note || null,
       corrected_at: new Date().toISOString(), correction_reason: reason.trim(), corrected_by: user?.id || null };
@@ -2131,9 +2178,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
     if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
     logAudit("pembayaran", paymentId, "koreksi", `Mengoreksi pembayaran menjadi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}: ${reason.trim()}`);
-    logAudit("pembayaran", paymentId, "batalkan", `Membatalkan pembayaran Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
     const fresh = await loadSupabase();
-    if (fresh) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
     return { ok: true };
   };
 
@@ -2144,6 +2190,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const payment = dbRef.current.payments.find((x) => x.id === paymentId);
     if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
     if (payment.voided_at) return { ok: false, error: "Pembayaran ini sudah dibatalkan." };
+    if (!isRefund(payment) && refundedTotal(payment, dbRef.current.payments) > 0) {
+      return { ok: false, error: "Pembayaran ini sudah punya refund tercatat, jadi tidak bisa dibatalkan. Batalkan refund-nya dulu bila memang salah catat." };
+    }
     const patch = { voided_at: new Date().toISOString(), void_reason: reason.trim(), voided_by: user?.id || null };
     if (isDemo) {
       const d = dbRef.current;
@@ -2158,10 +2207,184 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
     const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
     if (error) return { ok: false, error: paymentSqlError(error.message) || error.message };
-    logAudit("pembayaran", paymentId, "batalkan", `Membatalkan pembayaran Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
+    logAudit("pembayaran", paymentId, "batalkan", `Membatalkan ${isRefund(payment) ? "refund" : "pembayaran"} Rp${payment.amount.toLocaleString("id-ID")}: ${reason.trim()}`);
     const fresh = await loadSupabase();
-    if (fresh) { await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
-    notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
+    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (payment.invoice_id) notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
+    return { ok: true };
+  };
+
+  // --- Halaman kas Pembayaran (Tahap C): DP belum teralokasi,
+  // tempel ke invoice, verifikasi, refund. Semua khusus admin dan
+  // tercatat Audit Log; teknisi tidak melihat keuangan kas. ---
+
+  const addUnallocatedPayment: Store["addUnallocatedPayment"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa mencatat DP belum teralokasi." };
+    const kasGuard = kasSqlGuard(); if (kasGuard) return kasGuard;
+    if (input.amount <= 0) return { ok: false, error: "Jumlah DP harus lebih dari 0." };
+    if (!input.client_id && !input.payer_name.trim()) {
+      return { ok: false, error: "Pilih pelanggan atau isi nama pembayar, supaya DP ini bisa ditempel ke invoice yang benar nanti." };
+    }
+    const row: Payment = {
+      id: uid(), invoice_id: null, kind: "pembayaran",
+      client_id: input.client_id, payer_name: input.payer_name.trim() || null,
+      amount: input.amount, method: input.method, paid_at: input.paid_at,
+      note: input.note.trim() || null, proof_path: null, proof_name: null,
+      verified_at: null, verified_by: null,
+      created_by: user?.id || null, created_at: new Date().toISOString(),
+    };
+    if (isDemo) {
+      const d = dbRef.current;
+      persistDemo({ ...d, payments: [row, ...d.payments] });
+      logAudit("pembayaran", row.id, "buat", `Mencatat DP belum teralokasi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}`);
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { created_at: _c, proof_path: _pp, proof_name: _pn, ...payload } = row;
+    const { error } = await sb.from("payments").insert(payload);
+    if (error) return { ok: false, error: kasSqlError(error.message) || error.message };
+    logAudit("pembayaran", row.id, "buat", `Mencatat DP belum teralokasi Rp${input.amount.toLocaleString("id-ID")} via ${input.method}`);
+    await reload();
+    return { ok: true };
+  };
+
+  const allocatePayment: Store["allocatePayment"] = async (paymentId, invoiceId) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa menempel DP ke invoice." };
+    const kasGuard = kasSqlGuard(); if (kasGuard) return kasGuard;
+    const d0 = dbRef.current;
+    const dp = d0.payments.find((x) => x.id === paymentId);
+    if (!dp) return { ok: false, error: "DP tidak ditemukan." };
+    if (isRefund(dp)) return { ok: false, error: "Baris refund tidak bisa ditempel ke invoice." };
+    if (dp.voided_at) return { ok: false, error: "DP yang sudah dibatalkan tidak bisa ditempel ke invoice." };
+    if (dp.invoice_id) return { ok: false, error: "Pembayaran ini sudah menempel ke invoice." };
+    const inv = d0.invoices.find((i) => i.id === invoiceId);
+    if (!inv) return { ok: false, error: "Invoice tujuan tidak ditemukan." };
+    if (inv.status === "batal") return { ok: false, error: "Invoice batal tidak bisa menerima DP." };
+    if (dp.client_id && inv.client_id && dp.client_id !== inv.client_id) {
+      return { ok: false, error: "Pelanggan DP ini berbeda dengan pelanggan invoice tujuan. Periksa lagi sebelum menempel." };
+    }
+    const bersih = unallocatedRemaining(dp, d0.payments);
+    if (bersih <= 0) return { ok: false, error: "DP ini sudah habis dikembalikan (refund), tidak ada sisa untuk ditempel." };
+    const total = invoiceTotal(inv, d0.items.filter((i) => i.invoice_id === inv.id));
+    const sisa = Math.max(total - paidTotal(d0.payments.filter((x) => x.invoice_id === inv.id)), 0);
+    if (bersih > sisa) {
+      return { ok: false, error: `Sisa DP Rp${bersih.toLocaleString("id-ID")} melebihi sisa invoice Rp${sisa.toLocaleString("id-ID")}. Refund kelebihannya dulu atau pilih invoice lain; DP tidak ditempel sebagian agar kas tetap cocok.` };
+    }
+    const patch = {
+      invoice_id: invoiceId,
+      client_id: dp.client_id || inv.client_id,
+      allocated_at: new Date().toISOString(), allocated_by: user?.id || null,
+    };
+    // Refund atas DP ini ikut menempel, supaya sisa invoice membaca
+    // jumlah bersih DP (diterima dikurangi yang sudah dikembalikan).
+    const refundIds = d0.payments.filter((x) => isRefund(x) && x.refund_of === dp.id).map((x) => x.id);
+    if (isDemo) {
+      const d = dbRef.current;
+      const payments = d.payments.map((x) =>
+        x.id === paymentId ? { ...x, ...patch }
+        : refundIds.includes(x.id) ? { ...x, invoice_id: invoiceId }
+        : x);
+      const invoices = d.invoices.map((i) => i.id === invoiceId
+        ? { ...i, status: deriveStatus(i, d.items.filter((it) => it.invoice_id === i.id), payments.filter((x) => x.invoice_id === i.id)) }
+        : i);
+      persistDemo({ ...d, payments, invoices });
+      logAudit("pembayaran", paymentId, "alokasi", `Menempel DP Rp${bersih.toLocaleString("id-ID")} ke invoice INV/${String(inv.no).padStart(5, "0")}`);
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
+    if (error) return { ok: false, error: kasSqlError(error.message) || error.message };
+    if (refundIds.length > 0) {
+      const { error: refundError } = await sb.from("payments").update({ invoice_id: invoiceId }).in("id", refundIds);
+      if (refundError) return { ok: false, error: `DP sudah menempel, tetapi refund terkait gagal ikut menempel: ${refundError.message}. Periksa sisa invoice ini.` };
+    }
+    logAudit("pembayaran", paymentId, "alokasi", `Menempel DP Rp${bersih.toLocaleString("id-ID")} ke invoice INV/${String(inv.no).padStart(5, "0")}`);
+    const fresh = await loadSupabase();
+    if (fresh) { await syncInvoiceStatus(invoiceId, fresh); await reload(); }
+    notifyTelegram("invoice", inv.share_token);
+    return { ok: true };
+  };
+
+  const verifyPayment: Store["verifyPayment"] = async (paymentId, verified, reason) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa memverifikasi pembayaran." };
+    const kasGuard = kasSqlGuard(); if (kasGuard) return kasGuard;
+    const payment = dbRef.current.payments.find((x) => x.id === paymentId);
+    if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    if (payment.voided_at) return { ok: false, error: "Pembayaran yang sudah dibatalkan tidak perlu diverifikasi." };
+    if (verified && payment.verified_at) return { ok: false, error: "Pembayaran ini sudah terverifikasi." };
+    if (!verified && !payment.verified_at) return { ok: false, error: "Pembayaran ini belum terverifikasi." };
+    if (!verified && !(reason || "").trim()) return { ok: false, error: "Alasan membatalkan verifikasi wajib diisi." };
+    const patch = verified
+      ? { verified_at: new Date().toISOString(), verified_by: user?.id || null }
+      : { verified_at: null, verified_by: null };
+    const ringkas = verified
+      ? `Memverifikasi ${isRefund(payment) ? "refund" : "pembayaran"} Rp${payment.amount.toLocaleString("id-ID")} via ${payment.method}`
+      : `Membatalkan verifikasi ${isRefund(payment) ? "refund" : "pembayaran"} Rp${payment.amount.toLocaleString("id-ID")}: ${(reason || "").trim()}`;
+    if (isDemo) {
+      const d = dbRef.current;
+      persistDemo({ ...d, payments: d.payments.map((x) => (x.id === paymentId ? { ...x, ...patch } : x)) });
+      logAudit("pembayaran", paymentId, verified ? "verifikasi" : "batal-verifikasi", ringkas);
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("payments").update(patch).eq("id", paymentId);
+    if (error) return { ok: false, error: kasSqlError(error.message) || error.message };
+    logAudit("pembayaran", paymentId, verified ? "verifikasi" : "batal-verifikasi", ringkas);
+    await reload();
+    return { ok: true };
+  };
+
+  const refundPayment: Store["refundPayment"] = async (paymentId, input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    if (user?.role !== "admin") return { ok: false, error: "Hanya admin yang bisa mencatat refund." };
+    const kasGuard = kasSqlGuard(); if (kasGuard) return kasGuard;
+    if (input.amount <= 0) return { ok: false, error: "Jumlah refund harus lebih dari 0." };
+    if (!input.reason.trim()) return { ok: false, error: "Alasan refund wajib diisi." };
+    const payment = dbRef.current.payments.find((x) => x.id === paymentId);
+    if (!payment) return { ok: false, error: "Pembayaran tidak ditemukan." };
+    if (isRefund(payment)) return { ok: false, error: "Baris refund tidak bisa di-refund lagi." };
+    if (payment.voided_at) return { ok: false, error: "Pembayaran yang sudah dibatalkan tidak bisa di-refund." };
+    const bisaRefund = payment.amount - refundedTotal(payment, dbRef.current.payments);
+    if (input.amount > bisaRefund) {
+      return { ok: false, error: `Refund melebihi sisa yang bisa dikembalikan. Sisa saat ini Rp${Math.max(bisaRefund, 0).toLocaleString("id-ID")}.` };
+    }
+    const row: Payment = {
+      id: uid(), invoice_id: payment.invoice_id, kind: "refund",
+      client_id: payment.client_id ?? null, payer_name: payment.payer_name ?? null,
+      refund_of: payment.id, refund_reason: input.reason.trim(),
+      amount: input.amount, method: input.method, paid_at: input.paid_at,
+      note: input.reason.trim(), proof_path: null, proof_name: null,
+      verified_at: null, verified_by: null,
+      created_by: user?.id || null, created_at: new Date().toISOString(),
+    };
+    const ringkas = `Refund Rp${input.amount.toLocaleString("id-ID")} via ${input.method}: ${input.reason.trim()}`;
+    if (isDemo) {
+      const d = dbRef.current;
+      const payments = [row, ...d.payments];
+      const invoices = d.invoices.map((inv) => inv.id === payment.invoice_id
+        ? { ...inv, status: deriveStatus(inv, d.items.filter((i) => i.invoice_id === inv.id), payments.filter((x) => x.invoice_id === inv.id)) }
+        : inv);
+      persistDemo({ ...d, payments, invoices });
+      logAudit("pembayaran", row.id, "refund", ringkas);
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { created_at: _c, proof_path: _pp, proof_name: _pn, ...payload } = row;
+    const { error } = await sb.from("payments").insert(payload);
+    if (error) return { ok: false, error: kasSqlError(error.message) || error.message };
+    logAudit("pembayaran", row.id, "refund", ringkas);
+    const fresh = await loadSupabase();
+    if (fresh) { if (payment.invoice_id) await syncInvoiceStatus(payment.invoice_id, fresh); await reload(); }
+    if (payment.invoice_id) {
+      notifyTelegram("invoice", dbRef.current.invoices.find((i) => i.id === payment.invoice_id)?.share_token);
+    }
     return { ok: true };
   };
 
@@ -2898,13 +3121,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
-    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
+    saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, setWorkStatus, setWorkFlow, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
     setInvoiceStatus, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, kasSqlMissing]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

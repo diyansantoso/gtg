@@ -15,7 +15,7 @@ import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
 import { invoiceWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-template";
 import { PAYMENT_METHODS } from "../../../../lib/types";
-import { formatDateId, formatRp, invoiceNoLabel, parseNum, todayISO } from "../../../../lib/utils";
+import { formatDateId, formatRp, invoiceNoLabel, isRefund, parseNum, todayISO } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
 import { itemKind, itemProfit, summarizeProfit } from "../../../../lib/profit";
 
@@ -183,16 +183,17 @@ export default function NotaDetailPage() {
                 <div key={p.id} className={`border-b border-slate-50 dark:border-slate-800/70 pb-2 text-sm last:border-0 ${p.voided_at ? "opacity-60" : ""}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className={`font-bold text-navy-700 dark:text-slate-50 ${p.voided_at ? "line-through" : ""}`}>{formatRp(p.amount)}{p.voided_at ? " · DIBATALKAN" : ""}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">{formatDateId(p.paid_at)} · {p.method}{p.note ? ` · ${p.note}` : ""}</p>
+                      <p className={`font-bold ${isRefund(p) ? "text-red-600 dark:text-red-400" : "text-navy-700 dark:text-slate-50"} ${p.voided_at ? "line-through" : ""}`}>{isRefund(p) ? "Refund -" : ""}{formatRp(p.amount)}{p.voided_at ? " · DIBATALKAN" : ""}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{formatDateId(p.paid_at)} · {p.method}{p.note ? ` · ${p.note}` : ""}{p.verified_at ? " · Terverifikasi" : ""}</p>
+                      {isRefund(p) && p.refund_reason && <p className="text-xs font-semibold text-red-600 dark:text-red-400">Pengembalian tercatat: {p.refund_reason}. Mengurangi kas dan membuka lagi sisa invoice.</p>}
                       {p.correction_reason && <p className="text-xs text-amber-700 dark:text-amber-300">Koreksi admin: {p.correction_reason}</p>}
                       {p.voided_at && <p className="text-xs font-semibold text-red-600 dark:text-red-400">Dibatalkan admin{p.void_reason ? `: ${p.void_reason}` : ""}. Tidak dihitung uang masuk.</p>}
                       {!p.voided_at && <PaymentProofCell payment={p} busy={busy} act={act} />}
                     </div>
                     {user?.role === "admin" && !p.voided_at && (
                       <div className="flex shrink-0 gap-1.5">
-                        <button type="button" className="min-h-[40px] rounded-lg border border-slate-200 px-2.5 text-xs font-bold dark:border-slate-700" onClick={() => { setEditPayId(editPayId === p.id ? null : p.id); setEditAmount(p.amount); setEditMethod(PAYMENT_METHODS.includes(p.method) ? p.method : "Lainnya"); setEditPaidAt(p.paid_at.slice(0, 10)); setEditNote(p.note || ""); setEditReason(""); }}>Koreksi</button>
-                        <button type="button" className="min-h-[40px] rounded-lg border border-red-200 px-2.5 text-xs font-bold text-red-600 dark:border-red-900 dark:text-red-400" onClick={() => { const r = prompt("Alasan membatalkan pembayaran ini (wajib, tercatat audit):"); if (r && r.trim()) void act(async () => { const res = await voidPayment(p.id, r); if (res.ok) setPayNotice("Pembayaran dibatalkan. Sisa dan status invoice diperbarui, uang masuk laporan tidak lagi menghitungnya."); return res; }); }}>Batalkan</button>
+                        {!isRefund(p) && <button type="button" className="min-h-[40px] rounded-lg border border-slate-200 px-2.5 text-xs font-bold dark:border-slate-700" onClick={() => { setEditPayId(editPayId === p.id ? null : p.id); setEditAmount(p.amount); setEditMethod(PAYMENT_METHODS.includes(p.method) ? p.method : "Lainnya"); setEditPaidAt(p.paid_at.slice(0, 10)); setEditNote(p.note || ""); setEditReason(""); }}>Koreksi</button>}
+                        <button type="button" className="min-h-[40px] rounded-lg border border-red-200 px-2.5 text-xs font-bold text-red-600 dark:border-red-900 dark:text-red-400" onClick={() => { const r = prompt(isRefund(p) ? "Alasan membatalkan refund ini (wajib, tercatat audit):" : "Alasan membatalkan pembayaran ini (wajib, tercatat audit):"); if (r && r.trim()) void act(async () => { const res = await voidPayment(p.id, r); if (res.ok) setPayNotice(isRefund(p) ? "Refund dibatalkan. Kas dan sisa invoice diperbarui." : "Pembayaran dibatalkan. Sisa dan status invoice diperbarui, uang masuk laporan tidak lagi menghitungnya."); return res; }); }}>Batalkan</button>
                       </div>
                     )}
                   </div>
