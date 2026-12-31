@@ -16,7 +16,7 @@ import { buildScheduleDescription, parseScheduleGuest } from "./schedule-guest";
 import { backfillNote, invoiceHistoryState, isBackfilledSchedule, isBackfilledWork } from "./lengkapi-riwayat";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork, paymentStageTimes } from "./durasi-tahap";
 import { buildWorkDeletePreview, invoiceDeleteBlockReason } from "./hapus-permanen";
-import { EDITABLE_STAGES, flowFromEditedStages } from "./edit-riwayat";
+import { EDITABLE_STAGES, PATH_STAGE_ORDER, flowFromEditedStages, sortRowsByPath } from "./edit-riwayat";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -2195,7 +2195,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const blocked = guardWrite(); if (blocked) return blocked;
     const work = dbRef.current.work.find((x) => x.id === workId);
     if (!work) return { ok: false, error: "Pekerjaan tidak ditemukan." };
-    const rows = [...input.rows].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    const rows = sortRowsByPath(input.path, input.rows);
+    if (rows.some((r) => !PATH_STAGE_ORDER[input.path].includes(r.stage))) {
+      return { ok: false, error: "Ada tahap yang tidak sesuai jalur pekerjaan. Pilih jalur yang benar atau hapus tahap itu." };
+    }
+    if (rows.some((r, i) => i > 0 && r.occurred_at < rows[i - 1].occurred_at)) {
+      return { ok: false, error: "Tanggal jam tahap belum kronologis mengikuti urutan jalur. Periksa tahap yang waktunya lebih awal dari tahap sebelumnya." };
+    }
     if (!rows.length) return { ok: false, error: "Riwayat tahap tidak boleh kosong. Tambahkan minimal satu tahap." };
     if (rows.some((r) => !EDITABLE_STAGES.includes(r.stage) || isNaN(new Date(r.occurred_at).getTime()))) {
       return { ok: false, error: "Ada tahap atau tanggal jam yang tidak valid. Periksa lagi, lalu simpan." };

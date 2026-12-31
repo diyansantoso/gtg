@@ -3711,3 +3711,20 @@ terkonfirmasi.
   Selesai di Lokasi hanya tanpa jalur workshop.
 - Contoh proses tertulis sesuai sistem sekarang:
   `CONTOH-PROSES-SISTEM-SEKARANG-IT-GTG.md`.
+
+### 27.41 Urutan Edit Riwayat mengikuti jalur nyata (31 Desember 2026)
+
+- Screenshot Diyan 16:51 WITA: dropdown Antar Kembali sebelum
+  Dikerjakan di Workshop dan baris tahap campur membingungkan.
+- Dropdown dan baris kini mengikuti urutan jalur nyata, contoh
+  workshop antar: Booking, Terjadwal, Berangkat, Dikerjakan di
+  Lokasi, Pengambilan Barang Dibawa ke Workshop, Dikerjakan di
+  Workshop, Selesai Siap Diantar, Antar Kembali, Diterima
+  Pelanggan Selesai.
+- Tahap yang sudah ada nonaktif di dropdown bertanda sudah ada,
+  Tambah Tahap mengambil tahap berikutnya yang belum ada dan
+  menyisipkannya pada posisi urutan, tanggal jam yang tidak
+  kronologis diberi peringatan dan tidak bisa disimpan.
+- Tebakan jalur memprioritaskan pengambilan/antar sebagai
+  workshop antar, bukan datang ke workshop.
+- Backup: `~/workspace/backups/it-gtg-edit-riwayat-urutan-20261231-1651/`.

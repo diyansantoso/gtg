@@ -59,3 +59,26 @@ export function flowFromEditedStages(path: RiwayatPath, stages: WorkStageKey[]):
   };
   return (last && map[last]) || "booking";
 }
+
+/** Urutan tahap persis jalur nyata; dropdown dan baris mengikuti ini. */
+export const PATH_STAGE_ORDER: Record<RiwayatPath, WorkStageKey[]> = {
+  selesai_lokasi: ["booking", "survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui", "terjadwal", "berangkat", "dikerjakan_lokasi", "menunggu_sparepart", "sparepart_datang", "selesai_lokasi", "selesai"],
+  workshop_antar: ["booking", "survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui", "terjadwal", "berangkat", "dikerjakan_lokasi", "barang_workshop", "dikerjakan_workshop", "menunggu_sparepart", "sparepart_datang", "siap_diantar", "antar_kembali", "selesai"],
+  datang_ditunggu: ["booking", "pelanggan_datang", "dikerjakan_workshop", "menunggu_sparepart", "sparepart_datang", "selesai"],
+  datang_ditinggal: ["booking", "pelanggan_datang", "dikerjakan_workshop", "menunggu_sparepart", "sparepart_datang", "siap_diambil", "diambil_pelanggan", "selesai"],
+  berjalan: ["booking", "survey", "rab_dibuat", "menunggu_persetujuan_rab", "rab_disetujui", "terjadwal", "berangkat", "dikerjakan_lokasi", "barang_workshop", "pelanggan_datang", "dikerjakan_workshop", "menunggu_sparepart", "sparepart_datang", "siap_diantar", "antar_kembali", "siap_diambil", "diambil_pelanggan", "kunjungan_lagi", "ditunda", "selesai_lokasi", "selesai"],
+};
+export const PATH_STAGE_LABEL: Partial<Record<WorkStageKey, string>> = {
+  booking: "Booking", terjadwal: "Terjadwal", berangkat: "Berangkat",
+  dikerjakan_lokasi: "Dikerjakan di Lokasi",
+  barang_workshop: "Pengambilan · Barang Dibawa ke Workshop",
+  dikerjakan_workshop: "Dikerjakan di Workshop",
+  siap_diantar: "Selesai · Siap Diantar", antar_kembali: "Antar Kembali",
+  selesai: "Diterima Pelanggan · Selesai", selesai_lokasi: "Selesai di Lokasi",
+  pelanggan_datang: "Pelanggan Datang", siap_diambil: "Siap Diambil",
+  diambil_pelanggan: "Diambil Pelanggan",
+};
+export function sortRowsByPath<T extends { stage: WorkStageKey }>(path: RiwayatPath, rows: T[]): T[] {
+  const order = PATH_STAGE_ORDER[path];
+  return [...rows].sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
+}
