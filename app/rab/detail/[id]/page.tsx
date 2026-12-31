@@ -18,6 +18,7 @@ import { formatRp, invoiceNoLabel, rabNoLabel } from "../../../../lib/utils";
 import { telegramWaSentence } from "../../../../lib/telegram-link";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
 import { rabWaText, waHref as buildWaHref } from "../../../../lib/whatsapp-template";
+import { LinkedWorkNav, linkedNavItems } from "../../../../components/LinkedWorkNav";
 
 export default function RabDetailPage() {
   const { db, user, deleteRab, setRabStatus, setRabShare, convertRabToInvoice } = useStore();
@@ -35,6 +36,7 @@ export default function RabDetailPage() {
   const sum = rabSummary(db, rab);
   const client = db.clients.find((c) => c.id === rab.client_id) || null;
   const invoice = rab.invoice_id ? db.invoices.find((i) => i.id === rab.invoice_id) : null;
+  const work = db.work.find((w) => w.id === rab.work_record_id || w.rab_id === rab.id) || null;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/rab/${rab.share_token}` : `/rab/${rab.share_token}`;
   const waText = rabWaText({
     clientName: client?.name,
@@ -62,6 +64,12 @@ export default function RabDetailPage() {
     <Shell>
       <PageTitle title={`RAB ${rabNoLabel(rab.no)}`} subtitle={`${rab.title} · ${clientDisplayName(client)}`}
         action={<StatusBadge status={rab.status} />} />
+      {work && (
+        <div className="mb-4 print:hidden">
+          <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
+          <LinkedWorkNav items={linkedNavItems(db, work, "rab")} label={`Dokumen terhubung RAB ${rabNoLabel(rab.no)}`} />
+        </div>
+      )}
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <DocumentPreviewPane
           header={(

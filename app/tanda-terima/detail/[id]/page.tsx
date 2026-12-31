@@ -19,6 +19,7 @@ import { useStore } from "../../../../lib/store";
 import { RECEIPT_STATUS_OPTIONS } from "../../../../lib/types";
 import { receiptNoLabel } from "../../../../lib/utils";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
+import { LinkedWorkNav, linkedNavItems } from "../../../../components/LinkedWorkNav";
 
 export default function TandaTerimaDetailPage() {
   const { db, user, deleteReceipt, setReceiptStatus, setReceiptShare } = useStore();
@@ -34,6 +35,7 @@ export default function TandaTerimaDetailPage() {
     return <Shell><PageTitle title="Tanda terima tidak ditemukan" /><Card><Empty text="Tanda terima ini tidak ada atau sudah dihapus." /></Card></Shell>;
   }
   const client = db.clients.find((c) => c.id === receipt.client_id) || null;
+  const work = receipt.work_record_id ? db.work.find((w) => w.id === receipt.work_record_id) || null : null;
   const shareUrl = typeof window !== "undefined"
     ? `${window.location.origin}/tanda-terima/${receipt.share_token}`
     : `/tanda-terima/${receipt.share_token}`;
@@ -58,6 +60,12 @@ export default function TandaTerimaDetailPage() {
       <PageTitle title={`Tanda Terima ${receiptNoLabel(receipt.no)}`}
         subtitle={`${receipt.item_name} · ${clientDisplayName(client)}`}
         action={<StatusBadge status={receipt.status} />} />
+      {work && (
+        <div className="mb-4 print:hidden">
+          <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
+          <LinkedWorkNav items={linkedNavItems(db, work, "tanda-terima")} label={`Dokumen terhubung tanda terima ${receiptNoLabel(receipt.no)}`} />
+        </div>
+      )}
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <DocumentPreviewPane
           header={(

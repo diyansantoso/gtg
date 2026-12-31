@@ -3299,3 +3299,27 @@ terkonfirmasi.
   desktop + menu Urutkan HP di tiap halaman, label Buat Invoice
   jasa terlihat di daftar/tabel, dan tampilan HP/desktop
   ukuran nyata termasuk dark/light.
+- **Navigasi dua arah Jadwal–Pekerjaan–dokumen (usulan Diyan
+  14:27, dari screenshot Jadwal INV/00092 yang tombolnya sudah
+  benar Lihat Invoice).** Kartu Jadwal yang terhubung kartu
+  Pekerjaan kini menampilkan strip **Terhubung ke kartu
+  pekerjaan** dengan tombol berlabel jelas **Lihat Pekerjaan**
+  (membuka detail kartu: proses, Waktu Tiap Tahap, durasi),
+  plus **Lihat RAB/Invoice/Tanda Terima bernomor** bila ada;
+  judul jadwal bisa diklik ke detail kartu yang sama, dan menu
+  titik tiga jadwal juga ada Lihat Pekerjaan. Sebaliknya kartu
+  Pekerjaan (papan/daftar/tabel/kartu besar), menu titik
+  tiganya, dan Detail Kartu & Dokumen menampilkan tombol
+  **Lihat Jadwal <tanggal>** (menuju agenda tanggal itu),
+  **Lihat RAB/Invoice/Tanda Terima bernomor**, masing-masing
+  satu tombol per jenis aktif sesuai aturan satu-satu. Detail
+  Invoice, RAB, dan Tanda Terima yang terhubung kartu juga
+  menampilkan strip yang sama untuk jalan balik ke Pekerjaan,
+  Jadwal, dan dokumen lain. Satu komponen bersama
+  `components/LinkedWorkNav.tsx`; label teks selalu tampil,
+  bukan ikon misterius, target sentuh 48px, dark/light terbaca,
+  dan strip tidak ikut tercetak di dokumen pelanggan.
+  Backup: `~/workspace/backups/it-gtg-navigasi-jadwal-pekerjaan-20261231-0627/`.
+  Belum terbukti sampai Diyan mengecek: ketuk judul/Lihat
+  Pekerjaan pada jadwal INV/00092 menuju detail kartu, lalu
+  Lihat Jadwal kembali ke tanggalnya, di HP dan desktop.

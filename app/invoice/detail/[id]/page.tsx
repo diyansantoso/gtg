@@ -14,6 +14,7 @@ import { WaCopyButtons } from "../../../../components/WaCopyButtons";
 import { StatusPelangganShare } from "../../../../components/StatusPelangganShare";
 import { SendDocumentEmail } from "../../../../components/SendDocumentEmail";
 import { LengkapiRiwayatInvoice } from "../../../../components/LengkapiRiwayatInvoice";
+import { LinkedWorkNav, linkedNavItems } from "../../../../components/LinkedWorkNav";
 import { isBackfilledWork } from "../../../../lib/lengkapi-riwayat";
 import { invoiceSummary, useStore } from "../../../../lib/store";
 import { clientDisplayName, documentClientCompanyName } from "../../../../lib/client";
@@ -91,6 +92,12 @@ export default function NotaDetailPage() {
     <Shell>
       <PageTitle title={`Invoice ${invoiceNoLabel(inv.no)}`} subtitle={`${clientDisplayName(client)} · ${formatDateId(inv.issue_date)}`}
         action={<StatusBadge status={sum.status} />} />
+      {work && (
+        <div className="mb-4 print:hidden">
+          <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung ke kartu pekerjaan</p>
+          <LinkedWorkNav items={linkedNavItems(db, work, "invoice")} label={`Dokumen terhubung invoice ${invoiceNoLabel(inv.no)}`} />
+        </div>
+      )}
       {editedNotice && (
         <p className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200 print:hidden" role="status">
           <Check className="h-4 w-4 shrink-0" /> Perubahan invoice berhasil disimpan. Nomor invoice dan tautan publik tetap sama.

@@ -19,6 +19,7 @@ import { lateDays, lateLabel } from "../../lib/terlewat";
 import { GarisWaktuTahap } from "../../components/GarisWaktuTahap";
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
 import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
+import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
 function jobTypeFromSchedule(title: string): string {
@@ -398,6 +399,17 @@ function PekerjaanInner() {
             <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); setEditing(w); }} className={itemCls}>
               <Pencil className="h-4 w-4 shrink-0" aria-hidden /> Edit Pekerjaan
             </button>
+            {(() => {
+              const sched = db.schedules.filter((x) => x.work_record_id === w.id && x.status !== "batal")
+                .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0];
+              return sched ? (
+                <Link href={`/jadwal?tanggal=${sched.scheduled_date}`} role="menuitem" onClick={() => setOpenMenuId("")}
+                  title={`Lihat jadwal kartu ini pada ${formatDateId(sched.scheduled_date)}`}
+                  className={itemCls}>
+                  <Clock3 className="h-4 w-4 shrink-0" aria-hidden /> Lihat Jadwal {formatDateId(sched.scheduled_date)}
+                </Link>
+              ) : null;
+            })()}
             {linkedReceiptForWork(db.receipts, w.id) ? (
               <Link href={`/tanda-terima/detail/${linkedReceiptForWork(db.receipts, w.id)!.id}`} role="menuitem" onClick={() => setOpenMenuId("")} className={itemCls}>
                 <PackageCheck className="h-4 w-4 shrink-0" aria-hidden /> Lihat Tanda Terima {receiptNoLabel(linkedReceiptForWork(db.receipts, w.id)!.no)}
@@ -532,19 +544,25 @@ function PekerjaanInner() {
             </button>
           </div>
         )}
-        {linkedReceipts(w).length > 0 && (
-          <p className="mt-2 text-xs font-bold">
-            {linkedReceipts(w).map((r) => (
-              <Link key={r.id} href={`/tanda-terima/detail/${r.id}`} className="mr-3 text-teal-700 underline-offset-2 hover:underline dark:text-teal-300">Tanda Terima {receiptNoLabel(r.no)} · {r.status}</Link>
-            ))}
-          </p>
-        )}
-        {(rab || sched) && (
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
-            {rab && <Link href={`/rab/detail/${rab.id}`} className="text-violet-700 underline-offset-2 hover:underline dark:text-violet-300">RAB terhubung · {rab.status}</Link>}
-            {sched && <Link href="/jadwal" className="text-sky-700 underline-offset-2 hover:underline dark:text-sky-300">Jadwal {formatDateId(sched.scheduled_date)}{sched.start_time ? ` ${sched.start_time.slice(0, 5)}` : ""}</Link>}
-          </p>
-        )}
+        {(() => {
+          const invoice = linkedInvoice(w);
+          const receipt = linkedReceiptForWork(db.receipts, w.id);
+          const jadwalTerakhir = sched || db.schedules
+            .filter((x) => x.work_record_id === w.id && x.status !== "batal")
+            .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))[0];
+          const items: LinkedNavItem[] = [
+            ...(jadwalTerakhir ? [{ kind: "jadwal" as const, label: `Lihat Jadwal ${formatDateId(jadwalTerakhir.scheduled_date)}`, href: `/jadwal?tanggal=${jadwalTerakhir.scheduled_date}`, title: `Jadwal terhubung kartu ini (${jadwalTerakhir.status})` }] : []),
+            ...(rab ? [{ kind: "rab" as const, label: `Lihat RAB ${rabNoLabel(rab.no)}`, href: `/rab/detail/${rab.id}`, title: `RAB terhubung kartu ini (${rab.status})` }] : []),
+            ...(invoice ? [{ kind: "invoice" as const, label: `Lihat Invoice ${invoiceNoLabel(invoice.no)}`, href: `/invoice/detail/${invoice.id}`, title: "Invoice terhubung kartu ini" }] : []),
+            ...(receipt ? [{ kind: "tanda-terima" as const, label: `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}`, href: `/tanda-terima/detail/${receipt.id}`, title: "Tanda terima terhubung kartu ini" }] : []),
+          ];
+          return items.length ? (
+            <div className="mt-3">
+              <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung</p>
+              <LinkedWorkNav items={items} label={`Dokumen terhubung pekerjaan ${w.description}`} />
+            </div>
+          ) : null;
+        })()}
       </div>
     );
   }
@@ -1100,6 +1118,23 @@ function PekerjaanInner() {
             <div>
               <p className="break-words text-lg font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
               <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}</p>
+              {(() => {
+                const receipt = linkedReceiptForWork(db.receipts, w.id);
+                const items: LinkedNavItem[] = [
+                  ...schedules.filter((x) => x.status !== "batal")
+                    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
+                    .map((x) => ({ kind: "jadwal" as const, label: `Lihat Jadwal ${formatDateId(x.scheduled_date)}`, href: `/jadwal?tanggal=${x.scheduled_date}`, title: `Jadwal ${x.title} (${x.status})` })),
+                  ...(rab ? [{ kind: "rab" as const, label: `Lihat RAB ${rabNoLabel(rab.no)}`, href: `/rab/detail/${rab.id}`, title: `RAB terhubung kartu ini (${rab.status})` }] : []),
+                  ...(invoice ? [{ kind: "invoice" as const, label: `Lihat Invoice ${invoiceNoLabel(invoice.no)}`, href: `/invoice/detail/${invoice.id}`, title: "Invoice terhubung kartu ini" }] : []),
+                  ...(receipt ? [{ kind: "tanda-terima" as const, label: `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}`, href: `/tanda-terima/detail/${receipt.id}`, title: "Tanda terima terhubung kartu ini" }] : []),
+                ];
+                return items.length ? (
+                  <div className="mt-3">
+                    <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">Terhubung</p>
+                    <LinkedWorkNav items={items} label={`Dokumen terhubung pekerjaan ${w.description}`} />
+                  </div>
+                ) : null;
+              })()}
               <div className="mt-4">
                 {row("Status sekarang", w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
                 {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}
@@ -1107,7 +1142,7 @@ function PekerjaanInner() {
                 {row("Invoice", invoice ? <Link className={linkCls} href={`/invoice/detail/${invoice.id}`}>{invoiceNoLabel(invoice.no)} · {invoice.status}</Link> : "Belum ada")}
                 {row("Pembayaran", invoice ? (payments.length ? `${payments.length}× · ${formatRp(payments.reduce((sum, x) => sum + cashAmount(x), 0))} (detail di Invoice)` : "Belum ada pembayaran") : "-")}
                 {row("Tanda Terima", receipts.length ? receipts.map((r) => <Link key={r.id} className={`${linkCls} ml-3`} href={`/tanda-terima/detail/${r.id}`}>{receiptNoLabel(r.no)} · {r.status}</Link>) : "Belum ada")}
-                {row("Jadwal", schedules.length ? schedules.map((x) => <Link key={x.id} className={`${linkCls} ml-3`} href="/jadwal">{formatDateId(x.scheduled_date)} · {x.status}</Link>) : "Belum ada")}
+                {row("Jadwal", schedules.length ? schedules.map((x) => <Link key={x.id} className={`${linkCls} ml-3`} href={`/jadwal?tanggal=${x.scheduled_date}`}>{formatDateId(x.scheduled_date)} · {x.status}</Link>) : "Belum ada")}
                 {origin && row("Kartu asal komplain", origin.description)}
                 {claims.length > 0 && row("Komplain garansi", claims.map((x) => x.description).join("; "))}
                 {w.notes && row("Catatan", w.notes)}

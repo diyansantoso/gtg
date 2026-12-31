@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Ban, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
@@ -21,8 +22,9 @@ import {
   belumBerangkat, doneDateTimeError, isOverdueSchedule, lateDays, lateLabel,
   localDateTimeInputValue, parseLocalDateTimeInput,
 } from "../../lib/terlewat";
-import { linkedInvoiceForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
-import { invoiceNoLabel } from "../../lib/utils";
+import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork } from "../../lib/durasi-tahap";
+import { invoiceNoLabel, rabNoLabel, receiptNoLabel } from "../../lib/utils";
+import { LinkedWorkNav, type LinkedNavItem } from "../../components/LinkedWorkNav";
 import { SortMenu, useSortPreference } from "../../components/SortControls";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 
@@ -581,6 +583,13 @@ function JadwalInner() {
         </button>
         {openMenuId === s.id && (
           <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-30 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lift dark:border-slate-700 dark:bg-slate-900">
+            {work && (
+              <Link href={`/pekerjaan?kartu=${work.id}&detail=1`} role="menuitem" onClick={() => setOpenMenuId("")}
+                title="Buka detail kartu pekerjaan: proses, waktu tiap tahap, dan durasi"
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800">
+                <Wrench className="h-4 w-4 shrink-0" aria-hidden /> Lihat Pekerjaan
+              </Link>
+            )}
             <button type="button" role="menuitem" onClick={() => { setOpenMenuId(""); openEdit(s); }}
               className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:text-slate-200 dark:hover:bg-slate-800">
               <Pencil className="h-4 w-4 shrink-0" aria-hidden /> Edit Jadwal
@@ -635,7 +644,15 @@ function JadwalInner() {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-              <h3 className="min-w-0 flex-1 break-words text-base font-extrabold leading-snug text-navy-700 dark:text-slate-50 sm:text-lg">{s.title}</h3>
+              <h3 className="min-w-0 flex-1 break-words text-base font-extrabold leading-snug text-navy-700 dark:text-slate-50 sm:text-lg">
+                {work ? (
+                  <Link href={`/pekerjaan?kartu=${work.id}&detail=1`}
+                    title="Lihat Pekerjaan: buka detail kartu, proses, waktu tiap tahap, dan durasi"
+                    className="underline-offset-4 transition hover:text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:hover:text-sky2">
+                    {s.title}
+                  </Link>
+                ) : s.title}
+              </h3>
               <span className="flex shrink-0 flex-wrap gap-1.5">
                 {isOverdue && <span className="inline-flex min-h-[26px] items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">{terlambat}</span>}
                 <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{SCHEDULE_KIND_LABEL[s.kind || "keluar"] || "Jadwal Keluar"}</span>
@@ -676,6 +693,25 @@ function JadwalInner() {
               </ol>
             </div>
 
+            {work && (() => {
+              const rab = linkedRabForWork(db.rabs, work);
+              const invoice = linkedInvoiceForWork(db.invoices, work.id);
+              const receipt = linkedReceiptForWork(db.receipts, work.id);
+              const items: LinkedNavItem[] = [
+                { kind: "pekerjaan", label: "Lihat Pekerjaan", href: `/pekerjaan?kartu=${work.id}&detail=1`, title: "Buka detail kartu pekerjaan: proses, waktu tiap tahap, dan durasi" },
+                ...(rab ? [{ kind: "rab" as const, label: `Lihat RAB ${rabNoLabel(rab.no)}`, href: `/rab/detail/${rab.id}`, title: `RAB terhubung kartu ini (${rab.status})` }] : []),
+                ...(invoice ? [{ kind: "invoice" as const, label: `Lihat Invoice ${invoiceNoLabel(invoice.no)}`, href: `/invoice/detail/${invoice.id}`, title: "Invoice terhubung kartu ini" }] : []),
+                ...(receipt ? [{ kind: "tanda-terima" as const, label: `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}`, href: `/tanda-terima/detail/${receipt.id}`, title: "Tanda terima terhubung kartu ini" }] : []),
+              ];
+              return (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Terhubung ke kartu pekerjaan
+                  </p>
+                  <LinkedWorkNav items={items} label={`Dokumen terhubung jadwal ${s.title}`} />
+                </div>
+              );
+            })()}
             {flow === "menunggu_sparepart" && work && (
               <div className="mt-3 rounded-2xl bg-violet-50 px-3.5 py-3 text-sm leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
                 <p className="font-extrabold">Menunggu Sparepart: {work.sparepart_name || "-"}</p>
