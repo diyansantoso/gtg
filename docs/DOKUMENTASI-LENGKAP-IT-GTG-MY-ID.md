@@ -3614,3 +3614,35 @@ terkonfirmasi.
   pesan gagal menampilkan sebab asli. SQL 15 tidak diulang.
 - Backup:
   `~/workspace/backups/it-gtg-edit-riwayat-source-20261231-1556/`.
+
+### 27.37 Prototype proses diterapkan ke sistem utama (31 Desember 2026)
+
+- Diyan menyetujui prototype proses 16:18 WITA dan memilih
+  Terapkan ke sistem utama. Checklist: backup, panel hasil
+  pemeriksaan, tanda terima ringkas Jadwal, invoice hasil
+  pemeriksaan, dokumentasi, typecheck/build, push selektif,
+  verifikasi live.
+- Panel **Hasil Pemeriksaan** di kartu Pekerjaan dan Jadwal
+  saat Barang di Workshop/Dikerjakan di Workshop, empat jalan:
+  **Hanya Service** langsung Siap Diantar/Siap Diambil/Selesai
+  ditunggu; **Perlu Penggantian Part** lewat RAB dan persetujuan
+  pelanggan dulu, sesudah RAB disetujui tombol yang sama
+  menyelesaikan ke Siap Diantar/Siap Diambil; **Menunggu
+  Sparepart** membuka form sparepart/estimasi yang sudah ada;
+  **Gagal · Tidak Bisa Diservice** penyebab wajib, barang
+  Siap Diantar/Siap Diambil apa adanya.
+- Hasil pemeriksaan disimpan sebagai penanda di catatan kartu
+  (`lib/hasil-pemeriksaan.ts`), tanpa SQL baru, UI aman.
+  Notice proses/berhasil/gagal di dekat tombol panel.
+- Invoice dari kartu membawa detail hasil pemeriksaan ke item
+  pertama; gagal menyebut penyebab dan perangkat dikembalikan
+  dalam keadaan sama. Bila belum ada item, item Pemeriksaan
+  Rp0 dibuat untuk diisi harga biaya cek bila ada.
+- Tanda Terima ringkas di Jadwal jalur workshop: nomor,
+  status, satu tombol Lihat/Buat. Tombol tanda terima di
+  stepper Jadwal dihapus agar tidak dobel.
+- Stepper jalur nyata bisa diklik, Waktu Proses Inti,
+  Selesai Tuntas, dan Edit Riwayat Tahap kasus lewat tetap
+  seperti Bab 27.30-27.36.
+- Backup: `~/workspace/backups/it-gtg-prototype-proses-20261231-1618/`
+  dengan README-RESTORE.txt.

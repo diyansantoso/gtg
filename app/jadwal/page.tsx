@@ -32,6 +32,7 @@ import { SortMenu, useSortPreference } from "../../components/SortControls";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
 import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
+import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
   id uuid primary key default gen_random_uuid(),
@@ -754,7 +755,6 @@ function JadwalInner() {
                   payments={db.payments}
                   invoiceTotal={(() => { const inv = linkedInvoiceForWork(db.invoices, work.id); return inv ? invoiceSummary(db, inv).total : 0; })()}
                   rab={linkedRabForWork(db.rabs, work)} workshopMode={parseWorkshopMode(s.description)} locationLabel={s.location || displayClientName}
-                  receiptAction={(() => { const r = linkedReceiptForWork(db.receipts, work.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${work.id}` }; })()}
                   onAdvance={async (flow, label) => { const ok = await moveStage(s, flow, `Berhasil: status ${label}, waktu tercatat di history.`); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
             )}
@@ -777,16 +777,28 @@ function JadwalInner() {
                     Dibawa ke Workshop, Siap Diantar, Antar Kembali, Selesai — waktu + durasi
                     tiap tahap ada di Lihat Pekerjaan.
                   </p>
-                  {!receipt && parseWorkshopMode(s.description) !== "ditunggu" && (
-                    <Link href={`/tanda-terima/baru?work=${work.id}`}
-                      title="Buat tanda terima barang titipan terhubung kartu ini"
-                      className="mt-2 inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">
-                      Buat Tanda Terima Terhubung
-                    </Link>
+                  {parseWorkshopMode(s.description) !== "ditunggu" && (
+                    <p className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold">Tanda Terima {receipt ? `${receiptNoLabel(receipt.no)} · ${receipt.status}` : "belum dibuat"}</span>
+                      <Link href={receipt ? `/tanda-terima/detail/${receipt.id}` : `/tanda-terima/baru?work=${work.id}`}
+                        title={receipt ? "Lihat tanda terima terhubung kartu ini" : "Buat tanda terima barang titipan terhubung kartu ini"}
+                        className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-white px-3.5 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 dark:text-amber-100">
+                        {receipt ? `Lihat Tanda Terima ${receiptNoLabel(receipt.no)}` : "Buat Tanda Terima"}
+                      </Link>
+                    </p>
                   )}
                 </div>
               );
             })()}
+            {work && (flow === "barang_workshop" || flow === "dikerjakan_workshop") && (
+              <HasilPemeriksaanPanel work={work}
+                mode={flow === "barang_workshop" ? "antar" : parseWorkshopMode(s.description) === "ditunggu" ? "ditunggu" : "diambil"}
+                rabHref={linkedRabForWork(db.rabs, work) ? `/rab/detail/${linkedRabForWork(db.rabs, work)!.id}` : `/rab/baru?work=${work.id}`}
+                rabLabel={linkedRabForWork(db.rabs, work) ? `Lihat RAB ${rabNoLabel(linkedRabForWork(db.rabs, work)!.no)}` : "Buat RAB Penggantian Part"}
+                rabApproved={linkedRabForWork(db.rabs, work)?.status === "disetujui"}
+                onSparepart={() => openSparepart(s)}
+                onSave={async (patch) => { const res = await saveWork({ ...work, ...patch }); return res.ok; }} />
+            )}
             {/* Langkah berikutnya */}
             <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
               {isOverdue ? (

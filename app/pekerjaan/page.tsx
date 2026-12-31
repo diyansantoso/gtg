@@ -26,6 +26,7 @@ import { StepperProgres } from "../../components/StepperProgres";
 import { sortRows, statusRank, type SortColumn } from "../../lib/sort";
 import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
 import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
+import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -569,6 +570,15 @@ function PekerjaanInner() {
             </div>
           );
         })()}
+        {(flow === "barang_workshop" || flow === "dikerjakan_workshop") && w.status !== "batal" && (
+          <HasilPemeriksaanPanel work={w}
+            mode={flow === "barang_workshop" ? "antar" : parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description) === "ditunggu" ? "ditunggu" : "diambil"}
+            rabHref={linkedRab(w) ? `/rab/detail/${linkedRab(w)!.id}` : `/rab/baru?work=${w.id}`}
+            rabLabel={linkedRab(w) ? `Lihat RAB ${rabNoLabel(linkedRab(w)!.no)}` : "Buat RAB Penggantian Part"}
+            rabApproved={linkedRab(w)?.status === "disetujui"}
+            onSparepart={() => openSparepart(w)}
+            onSave={async (patch, notice) => { const res = await saveWork({ ...w, ...patch }); if (res.ok) setCardNotice((prev) => ({ ...prev, [w.id]: { ok: true, text: notice } })); return res.ok; }} />
+        )}
         {w.origin_work_id && (() => {
           const origin = db.work.find((x) => x.id === w.origin_work_id);
           return (

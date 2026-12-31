@@ -9,6 +9,7 @@ import { InvoiceEditor, serviceDraft, type InvoiceDraftItem } from "../../../com
 import { useStore } from "../../../lib/store";
 import { addDaysISO, invoiceNoLabel, todayISO } from "../../../lib/utils";
 import { linkedInvoiceForWork } from "../../../lib/durasi-tahap";
+import { hasilInvoiceDetail } from "../../../lib/hasil-pemeriksaan";
 
 function NotaBaruInner() {
   const { db, createInvoice } = useStore();
@@ -73,6 +74,21 @@ function NotaBaruInner() {
     return null;
   }, [db.work, db.services, db.rabs, db.rabItems, db.products, workId, serviceId]);
 
+  // Hasil pemeriksaan workshop ikut ke detail item pertama invoice
+  // (gagal tidak bisa diservice: penyebab profesional untuk pelanggan).
+  const prefillFinal = useMemo(() => {
+    if (!prefill || !workId) return prefill;
+    const w = db.work.find((x) => x.id === workId);
+    const detail = hasilInvoiceDetail(w?.notes);
+    if (!detail) return prefill;
+    if (!prefill.items.length) return { ...prefill, items: [{
+      product_id: null, description: `Pemeriksaan ${w?.device || w?.description || "perangkat"}`,
+      detail, warranty: null, qty: 1, unit: "kali", unit_price: 0, cost_price: 0, item_kind: "jasa" as const,
+    }] };
+    return { ...prefill, items: prefill.items.map((it, i) => i === 0
+      ? { ...it, detail: [it.detail, detail].filter(Boolean).join("\n") } : it) };
+  }, [prefill, db.work, workId]);
+
   // Satu kartu satu invoice aktif: kartu hasil Lengkapi Riwayat
   // sudah punya invoice, jangan sampai terbuat invoice dobel.
   const linkedInvoice = linkedInvoiceForWork(db.invoices, workId);
@@ -105,7 +121,7 @@ function NotaBaruInner() {
       <InvoiceEditor
         mode="create"
         initial={{ clientId: "", issueDate: today, dueDate: addDaysISO(today, 7), discount: 0, notes: "", items: [] }}
-        prefill={prefill}
+        prefill={prefillFinal}
         previewNo={nextNo}
         submitLabel="Simpan Invoice"
         previewNote="Nomor invoice final ditentukan saat disimpan."
