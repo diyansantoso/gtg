@@ -167,49 +167,72 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
     </span>
   );
 
-  const actionBtn = "inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800";
-  const dangerBtn = "inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40";
+  // Lebar tombol aksi TETAP per kolom (Edit 88px, Nonaktifkan/Aktifkan
+  // 136px, Hapus 96px, Buat Invoice 136px) supaya semua baris sejajar.
+  // Sebelumnya lebar mengikuti panjang label, jadi baris "Aktifkan"
+  // lebih sempit dan kolomnya bergeser dari baris "Nonaktifkan"
+  // (screenshot Diyan 1 Jan 2027). Di HP kolomnya cair proporsional
+  // selebar baris, target sentuh tetap >= 48px.
+  const actionBtn = "inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px]";
+  const dangerBtn = "inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-red-200 px-2 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40 sm:min-h-[40px]";
+  const actionIcon = "h-3.5 w-3.5 shrink-0";
+  // Grid aksi mode daftar/tabel: kolom tetap di desktop, cair di HP.
+  const actionGridProduk = "grid w-full grid-cols-[0.8fr_1.35fr_0.95fr] gap-2 sm:w-[336px] sm:grid-cols-[88px_136px_96px]";
+  const actionGridJasa = "grid w-full grid-cols-2 gap-2 sm:w-[480px] sm:grid-cols-[136px_88px_136px_96px]";
+  // Grid aksi mode kartu: selebar kartu, proporsi kolom sama.
+  const actionGridKartuProduk = "grid w-full grid-cols-[0.8fr_1.35fr_0.95fr] gap-2";
+  const actionGridKartuJasa = "grid w-full grid-cols-2 gap-2";
 
   // Label teks aksi selalu tampil (kartu/daftar/tabel): ikon saja
   // membingungkan, cth. ikon dokumen tanpa kata Buat Invoice.
-  const actions = (item: CatalogItem) => {
+  const actions = (item: CatalogItem, layout: "baris" | "kartu" = "baris") => {
     if (item.kind === "produk") {
       const p = item.product;
       return (
-        <div className="flex flex-wrap gap-2">
+        <div className={layout === "kartu" ? actionGridKartuProduk : actionGridProduk}>
           <button type="button" onClick={() => setEditingProduct(p)} aria-label={`Edit produk ${p.name}`} title={`Edit produk ${p.name}`} className={actionBtn}>
-            <Pencil className="h-3.5 w-3.5" /> Edit
+            <Pencil className={actionIcon} /> Edit
           </button>
           <button type="button" onClick={() => { if (!p.is_active || confirm(`Nonaktifkan produk "${p.name}"? Produk nonaktif tidak tampil untuk dipilih di invoice/RAB baru, data lama tetap utuh.`)) void saveProduct({ ...p, is_active: !p.is_active }); }}
             aria-label={`${p.is_active ? "Nonaktifkan" : "Aktifkan"} produk ${p.name}`} title={p.is_active ? `Nonaktifkan produk ${p.name}` : `Aktifkan produk ${p.name}`} className={actionBtn}>
-            {p.is_active ? <><PackageX className="h-3.5 w-3.5" /> Nonaktifkan</> : <><PackageCheck className="h-3.5 w-3.5" /> Aktifkan</>}
+            {p.is_active ? <><PackageX className={actionIcon} /> Nonaktifkan</> : <><PackageCheck className={actionIcon} /> Aktifkan</>}
           </button>
           <button type="button" onClick={() => void removeProduct(p)} aria-label={`Hapus produk ${p.name}`} title={`Hapus produk ${p.name}`} className={dangerBtn}>
-            <Trash2 className="h-3.5 w-3.5" /> Hapus
+            <Trash2 className={actionIcon} /> Hapus
           </button>
         </div>
       );
     }
     const s = item.service;
+    // Jasa nonaktif tidak punya Buat Invoice: di mode baris slotnya
+    // dipertahankan (penanda —) supaya kolom Edit/Nonaktifkan/Hapus
+    // tetap sejajar dengan baris jasa aktif dan baris produk.
+    // Di mode kartu tidak perlu slot kosong, gridnya menyesuaikan.
+    const jasaGrid = layout === "kartu"
+      ? (s.is_active ? actionGridKartuJasa : actionGridKartuProduk)
+      : actionGridJasa;
     return (
-      <div className="flex flex-wrap gap-2">
-        {s.is_active && (
+      <div className={jasaGrid}>
+        {s.is_active ? (
           <Link href={`/invoice/baru?service=${s.id}`}
             aria-label={`Buat invoice baru dari jasa ${s.name}`}
             title={`Buat invoice baru dari jasa ${s.name} — form terbuka dengan item ini terisi, pilih pelanggan lalu simpan. Invoice tidak langsung tersimpan.`}
-            className="inline-flex min-h-[48px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-navy-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-600">
-            <FileText className="h-3.5 w-3.5" /> Buat Invoice
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-navy-700 px-2 py-2 text-xs font-bold text-white hover:bg-navy-600 sm:min-h-[40px]">
+            <FileText className={actionIcon} /> Buat Invoice
           </Link>
-        )}
+        ) : layout === "baris" ? (
+          <span aria-hidden="true" title="Jasa nonaktif tidak bisa dibuatkan invoice"
+            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-dashed border-slate-200 px-2 py-2 text-xs font-bold text-slate-300 dark:border-slate-800 dark:text-slate-600 sm:min-h-[40px]">—</span>
+        ) : null}
         <button type="button" onClick={() => setEditingService(s)} aria-label={`Edit jasa ${s.name}`} title={`Edit jasa ${s.name}`} className={actionBtn}>
-          <Pencil className="h-3.5 w-3.5" /> Edit
+          <Pencil className={actionIcon} /> Edit
         </button>
         <button type="button" onClick={() => { if (!s.is_active || confirm(`Nonaktifkan jasa "${s.name}"? Jasa nonaktif tidak tampil untuk dipilih di invoice/RAB baru, data lama tetap utuh.`)) void saveService({ ...s, is_active: !s.is_active }); }}
           aria-label={`${s.is_active ? "Nonaktifkan" : "Aktifkan"} jasa ${s.name}`} title={s.is_active ? `Nonaktifkan jasa ${s.name}` : `Aktifkan jasa ${s.name}`} className={actionBtn}>
-          {s.is_active ? <><Ban className="h-3.5 w-3.5" /> Nonaktifkan</> : <><Wrench className="h-3.5 w-3.5" /> Aktifkan</>}
+          {s.is_active ? <><Ban className={actionIcon} /> Nonaktifkan</> : <><Wrench className={actionIcon} /> Aktifkan</>}
         </button>
         <button type="button" onClick={() => void removeService(s)} aria-label={`Hapus jasa ${s.name}`} title={`Hapus jasa ${s.name}`} className={dangerBtn}>
-          <Trash2 className="h-3.5 w-3.5" /> Hapus
+          <Trash2 className={actionIcon} /> Hapus
         </button>
       </div>
     );
@@ -252,7 +275,7 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
           </p>
           {p && low && p.stock > 0 && <p className="text-xs font-bold text-amber-600 dark:text-amber-400">Stok menipis (minimum {p.min_stock})</p>}
           {p && p.track_stock && p.stock <= 0 && <p className="text-xs font-bold text-red-600 dark:text-red-400">Stok habis</p>}
-          <div className="mt-3">{actions(item)}</div>
+          <div className="mt-3">{actions(item, "kartu")}</div>
         </CardBody>
       </Card>
     );
@@ -363,14 +386,14 @@ export function CatalogPage({ initialTab = "semua" }: { initialTab?: CatalogTab 
               <p className="shrink-0 whitespace-nowrap text-sm font-extrabold tabular-nums text-navy-700 dark:text-slate-50">
                 {formatRp(itemPrice(item))}<span className="text-xs font-semibold text-slate-400"> /{itemUnit(item)}</span>
               </p>
-              <div className="shrink-0">{actions(item)}</div>
+              <div className="w-full shrink-0 sm:w-auto">{actions(item)}</div>
             </div>
           ))}
         </CardBody></Card>
       )}
       {viewMode === "tabel" && (
         <Card><div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[980px] text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-navy-700 text-xs uppercase tracking-wide text-white dark:border-slate-800">
                 <SortableTh darkHeader column={{ ...sortColumns[0], label: "Nama" }} sort={sortPref.sort} onToggle={sortPref.toggle} className="px-3" />

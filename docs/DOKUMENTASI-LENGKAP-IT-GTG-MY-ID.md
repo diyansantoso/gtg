@@ -3728,3 +3728,21 @@ terkonfirmasi.
 - Tebakan jalur memprioritaskan pengambilan/antar sebagai
   workshop antar, bukan datang ke workshop.
 - Backup: `~/workspace/backups/it-gtg-edit-riwayat-urutan-20261231-1651/`.
+
+### 27.42 Tombol aksi Produk & Jasa rata (1 Januari 2027)
+
+- Screenshot Diyan 08:13 WITA mode daftar Produk: lebar tombol
+  mengikuti panjang label, baris **Aktifkan** lebih sempit sehingga
+  kolom Edit/Harga bergeser dari baris **Nonaktifkan**.
+- Perbaikan `components/CatalogPage.tsx`: tombol aksi kini grid
+  kolom tetap di desktop — Edit 88px, Nonaktifkan/Aktifkan 136px,
+  Hapus 96px (total 336px); jasa ditambah Buat Invoice 136px di
+  depan (total 480px) agar tiga kolom lain tetap sejajar dengan
+  baris produk. Jasa nonaktif mempertahankan slot Buat Invoice
+  sebagai penanda — di mode daftar/tabel.
+- HP: grid cair proporsional selebar baris (jasa 2 kolom), target
+  sentuh tetap >= 48px, tidak overflow. Mode kartu selebar kartu
+  dengan proporsi sama. Mode tabel lebar minimum 980px.
+- Tanpa SQL, tanpa perubahan data/fungsi. Backup:
+  `~/workspace/backups/it-gtg-tombol-aksi-produk-jasa-rata-20270101-0813/`
+  dengan README-RESTORE.txt.
