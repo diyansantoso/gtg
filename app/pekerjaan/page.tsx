@@ -28,6 +28,9 @@ import { selesaiTuntasInfo } from "../../lib/selesai-tuntas";
 import { SelesaiTuntasLabel } from "../../components/SelesaiTuntasLabel";
 import { receiptSyncLabel } from "../../lib/receipt-flow";
 import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
+import { MenungguForm } from "../../components/MenungguForm";
+import { MAIN_STATUS_STEPS, simpleStatus } from "../../lib/workflow-simple";
+import type { WaitingKind } from "../../lib/types";
 
 function jobTypeFromSchedule(title: string): string {
   const t = title.toLowerCase();
@@ -51,14 +54,8 @@ const COLUMNS: Array<{
   { status: "selesai", label: "Selesai", head: "text-emerald-600 dark:text-emerald-400", pill: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300", ring: "ring-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20" },
 ];
 
-/** Progres ringkas kartu: 4 tahap besar, sama seperti halaman Jadwal. */
-const FLOW_STEPS = ["Booking / RAB", "Terjadwal Keluar", "Dikerjakan di Lokasi", "Selesai di Lokasi"];
-function flowStepIndex(flow: WorkFlowStatus): number {
-  if (flow === "selesai" || flow === "invoice_dibuat") return 3;
-  if (flow === "dikerjakan_lokasi" || flow === "barang_workshop" || flow === "menunggu_sparepart" || flow === "siap_diantar") return 2;
-  if (flow === "terjadwal" || flow === "berangkat" || flow === "kunjungan_lagi") return 1;
-  return 0;
-}
+/** Progres ringkas kartu: 6 status utama workflow simple. */
+const FLOW_STEPS = MAIN_STATUS_STEPS;
 
 function PekerjaanInner() {
   const { db, user, schedulesError, stageError, saveWork, deleteWork, setWorkStatus, setWorkFlow, completeSchedule } = useStore();
@@ -91,10 +88,9 @@ function PekerjaanInner() {
   const [openMenuId, setOpenMenuId] = useState("");
   const [cardNotice, setCardNotice] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [completed, setCompleted] = useState<{ workId: string; title: string } | null>(null);
-  const [sparepartFor, setSparepartFor] = useState<WorkRecord | null>(null);
-  const [spareForm, setSpareForm] = useState({ name: "", status: "sudah_dipesan" as SparepartOrderStatus, eta: "", estimatedDone: "" });
-  const [spareError, setSpareError] = useState("");
+  const [menungguFor, setMenungguFor] = useState<{ work: WorkRecord; kind?: WaitingKind } | null>(null);
   const [detailFor, setDetailFor] = useState<WorkRecord | null>(null);
+  const [detailTab, setDetailTab] = useState("Ringkasan");
   const [hapusPermanenFor, setHapusPermanenFor] = useState<WorkRecord | null>(null);
   const handledSchedule = useRef<string | null>(null);
   const [highlightId, setHighlightId] = useState("");
@@ -293,23 +289,17 @@ function PekerjaanInner() {
   function linkedReceipts(w: WorkRecord) {
     return db.receipts.filter((r) => r.work_record_id === w.id);
   }
-  function openSparepart(w: WorkRecord) {
-    setOpenMenuId(""); setSpareError("");
-    setSpareForm({ name: w.sparepart_name || "", status: w.sparepart_status || "sudah_dipesan", eta: w.sparepart_eta || "", estimatedDone: w.estimated_done || "" });
-    setSparepartFor(w);
+  function openMenunggu(w: WorkRecord, kind?: WaitingKind) {
+    setOpenMenuId("");
+    setMenungguFor({ work: w, kind });
   }
-  async function submitSparepart(e: React.FormEvent) {
-    e.preventDefault();
-    if (!sparepartFor) return;
-    if (!spareForm.name.trim() || !spareForm.eta) { setSpareError("Wajib diisi: sparepart apa dan estimasi datangnya."); return; }
-    setBusy(true); setSpareError("");
-    const res = await saveWork({ ...sparepartFor, flow_status: "menunggu_sparepart", status: "proses",
-      sparepart_name: spareForm.name.trim(), sparepart_status: spareForm.status,
-      sparepart_eta: spareForm.eta, estimated_done: spareForm.estimatedDone || null });
-    setBusy(false);
-    if (!res.ok) { setSpareError(res.error || "Gagal menyimpan menunggu sparepart."); return; }
-    setCardNotice((prev) => ({ ...prev, [sparepartFor.id]: { ok: true, text: `Berhasil: Menunggu Sparepart ${spareForm.name.trim()}, estimasi datang ${formatDateId(spareForm.eta)}. Kabari pelanggan, lalu tekan Sparepart Datang bila sudah tiba.` } }));
-    setSparepartFor(null); setTab("proses");
+  /** Status utama + substatus workflow simple untuk kartu ini. */
+  function simpleOf(w: WorkRecord) {
+    return simpleStatus({
+      work: w, invoice: linkedInvoiceForWork(db.invoices, w.id),
+      items: db.items, payments: db.payments, schedules: db.schedules,
+      receipts: db.receipts, rab: linkedRab(w) || null,
+    });
   }
   /**
    * Panel Perlu Perhatian aktif (Tahap E): logika bersama Beranda —
@@ -374,7 +364,9 @@ function PekerjaanInner() {
       case "kunjungan_lagi":
         return { label: "Jadwalkan Lagi", hint: "Perlu kunjungan berikutnya ke lokasi.", run: () => void moveFlow(w, "terjadwal") };
       case "ditunda":
-        return { label: "Jadwalkan Ulang", hint: "Pekerjaan ditunda, jadwalkan kembali.", run: () => void moveFlow(w, "terjadwal") };
+        return { label: "Selesai Menunggu — Jadwalkan Kunjungan Lagi",
+          hint: w.waiting_next_step?.trim() || "Yang ditunggu sudah selesai? Jadwalkan kunjungan berikutnya.",
+          run: () => void moveFlow(w, "terjadwal") };
       case "selesai":
       case "invoice_dibuat":
         return invoice
@@ -440,9 +432,9 @@ function PekerjaanInner() {
                 <PackageCheck className="h-4 w-4 shrink-0" aria-hidden /> Buat Tanda Terima Terhubung
               </Link>
             )}
-            {flow === "menunggu_sparepart" && (
-              <button type="button" role="menuitem" onClick={() => openSparepart(w)} className={itemCls}>
-                <Clock3 className="h-4 w-4 shrink-0" aria-hidden /> Ubah Sparepart / Estimasi
+            {(flow === "menunggu_sparepart" || flow === "ditunda") && (
+              <button type="button" role="menuitem" onClick={() => openMenunggu(w)} className={itemCls}>
+                <Clock3 className="h-4 w-4 shrink-0" aria-hidden /> Ubah Menunggu / Estimasi
               </button>
             )}
             {rab ? (
@@ -474,9 +466,9 @@ function PekerjaanInner() {
                 <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> Komplain Garansi
               </button>
             )}
-            {flow === "terjadwal" && w.status !== "batal" && (
-              <button type="button" role="menuitem" disabled={!!movingId} onClick={() => void moveFlow(w, "ditunda")} className={itemCls}>
-                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden /> Ditunda
+            {flow !== "selesai" && flow !== "invoice_dibuat" && flow !== "ditunda" && w.status !== "batal" && (
+              <button type="button" role="menuitem" disabled={!!movingId} onClick={() => openMenunggu(w)} className={itemCls}>
+                <Clock3 className="h-4 w-4 shrink-0" aria-hidden /> Menunggu (Owner/Alat/Jadwal Ulang)
               </button>
             )}
             {flow === "dikerjakan_lokasi" && (
@@ -515,10 +507,13 @@ function PekerjaanInner() {
     );
   }
 
-  /** Panel Status sekarang + progres, pola sama dengan Jadwal. */
+  /** Panel Status sekarang: 6 status utama + substatus + keterangan
+   * 1 baris + langkah berikutnya (workflow simple). Detail lama
+   * tetap di tab Detail. */
   function statusPanel(w: WorkRecord, compact = false) {
     const flow = effectiveFlow(w);
-    const stepIdx = flowStepIndex(flow);
+    const simple = simpleOf(w);
+    const stepIdx = Math.max(simple.stepIndex, 0);
     const rab = linkedRab(w);
     const sched = db.schedules.filter((x) => x.work_record_id === w.id && x.status === "terjadwal")
       .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0];
@@ -527,15 +522,19 @@ function PekerjaanInner() {
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Status sekarang:{" "}
           <strong className="text-[15px] font-extrabold text-navy-700 dark:text-slate-50">
-            {w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[flow] || flow}
-          </strong>{" "}
-          <SelesaiTuntasLabel info={selesaiTuntasInfo({
-            work: w, invoice: linkedInvoiceForWork(db.invoices, w.id),
-            items: db.items, payments: db.payments, schedules: db.schedules, receipts: db.receipts,
-          })} />
+            {simple.label}
+          </strong>
         </p>
+        {simple.noteLine && (
+          <p className="mt-1 line-clamp-2 text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{simple.noteLine}</p>
+        )}
+        {simple.nextHint && w.status !== "batal" && (
+          <p className="mt-1 text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Langkah berikutnya: <span className="font-bold text-slate-700 dark:text-slate-200">{simple.nextHint}</span>
+          </p>
+        )}
         {!compact && (
-          <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Progres pekerjaan: tahap ${FLOW_STEPS[stepIdx]} dari ${FLOW_STEPS.length}`}>
+          <ol className="mt-3 grid grid-cols-3 gap-1.5 sm:grid-cols-6" aria-label={`Progres pekerjaan: tahap ${FLOW_STEPS[stepIdx]} dari ${FLOW_STEPS.length}`}>
             {FLOW_STEPS.map((label, i) => (
               <li key={label} aria-current={i === stepIdx ? "step" : undefined} className="min-w-0">
                 <span className={`block h-1.5 rounded-full ${w.status === "batal" ? "bg-slate-300 dark:bg-slate-600" : i <= stepIdx ? "bg-teal-600 dark:bg-teal-400" : "bg-slate-300 dark:bg-slate-700"}`} aria-hidden />
@@ -578,7 +577,7 @@ function PekerjaanInner() {
             rabHref={linkedRab(w) ? `/rab/detail/${linkedRab(w)!.id}` : `/rab/baru?work=${w.id}`}
             rabLabel={linkedRab(w) ? `Lihat RAB ${rabNoLabel(linkedRab(w)!.no)}` : "Buat RAB Penggantian Part"}
             rabApproved={linkedRab(w)?.status === "disetujui"}
-            onSparepart={() => openSparepart(w)}
+            onSparepart={() => openMenunggu(w, "sparepart")}
             onSave={async (patch, notice) => { const res = await saveWork({ ...w, ...patch }); if (res.ok) setCardNotice((prev) => ({ ...prev, [w.id]: { ok: true, text: notice } })); return res.ok; }} />
         )}
         {w.origin_work_id && (() => {
@@ -598,9 +597,9 @@ function PekerjaanInner() {
             {w.sparepart_eta && w.sparepart_eta < todayISO() && (
               <p className="mt-1 font-semibold">Estimasi datang sudah lewat ({lateLabel(lateDays(w.sparepart_eta, todayISO())).toLowerCase().replace("dari rencana", "dari estimasi")}). Tetap bisa diperbarui, atau tekan Sparepart Datang bila sudah tiba.</p>
             )}
-            <button type="button" onClick={() => openSparepart(w)}
+            <button type="button" onClick={() => openMenunggu(w)}
               className="mt-2 inline-flex min-h-[48px] items-center rounded-xl border-2 border-violet-500 bg-white px-3.5 py-2 text-sm font-extrabold text-violet-800 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-slate-900 dark:text-violet-200">
-              Ubah Sparepart / Estimasi
+              Ubah Menunggu / Estimasi
             </button>
           </div>
         )}
@@ -679,12 +678,12 @@ function PekerjaanInner() {
                 <span className="mt-0.5 block text-[13px] leading-snug text-amber-800 dark:text-amber-200">Sekali tekan: status Barang di Workshop, lokasi Workshop GTG, waktu + petugas tercatat</span>
               </span>
             </button>
-            <button type="button" disabled={!!movingId} onClick={() => openSparepart(w)}
+            <button type="button" disabled={!!movingId} onClick={() => openMenunggu(w)}
               className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-violet-500 bg-violet-50 px-4 py-3 text-left transition hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:border-violet-400 dark:bg-violet-950/40 dark:hover:bg-violet-950/70">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-500 text-white"><Clock3 className="h-5 w-5" aria-hidden /></span>
               <span className="min-w-0">
-                <span className="block text-[15px] font-extrabold leading-snug text-violet-900 dark:text-violet-100">Menunggu Sparepart</span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-violet-800 dark:text-violet-200">Catat sparepart, status pesan, estimasi datang</span>
+                <span className="block text-[15px] font-extrabold leading-snug text-violet-900 dark:text-violet-100">Menunggu</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-violet-800 dark:text-violet-200">Konfirmasi owner, alat tidak dibawa, sparepart, jadwal ulang — catat jenis, pihak, keterangan, follow-up</span>
               </span>
             </button>
           </div>
@@ -783,9 +782,9 @@ function PekerjaanInner() {
             className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:bg-amber-950/40 dark:text-amber-100">
             <Wrench className="h-4 w-4" aria-hidden /> Barang Dibawa ke Workshop
           </button>
-          <button type="button" disabled={!!movingId} onClick={() => openSparepart(w)}
+          <button type="button" disabled={!!movingId} onClick={() => openMenunggu(w)}
             className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-violet-500 bg-violet-50 px-3 py-2 text-xs font-extrabold text-violet-900 hover:bg-violet-100 disabled:opacity-50 dark:bg-violet-950/40 dark:text-violet-100">
-            <Clock3 className="h-4 w-4" aria-hidden /> Menunggu Sparepart
+            <Clock3 className="h-4 w-4" aria-hidden /> Menunggu
           </button>
           {cardMenu(w)}
         </div>
@@ -896,7 +895,7 @@ function PekerjaanInner() {
                   {workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}
                 </p>
               </div>
-              <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)]}</span>
+              <span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{simpleOf(w).label}</span>
               {(() => { const price = linkedPrice(w); return <p className="whitespace-nowrap font-extrabold text-navy-700 dark:text-slate-50" title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</p>; })()}
               {rowActions(w)}
             </div>
@@ -928,7 +927,7 @@ function PekerjaanInner() {
                   </td>
                   <td className="hidden break-words px-4 py-3 text-slate-600 dark:text-slate-300 md:table-cell">{workClientName(w)}</td>
                   <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300 lg:table-cell">{formatDateId(w.work_date)}</td>
-                  <td className="px-4 py-3"><span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{w.status === "batal" ? "Batal" : WORK_FLOW_LABEL[effectiveFlow(w)]}</span></td>
+                  <td className="px-4 py-3"><span className="inline-flex min-h-[26px] items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 ring-1 ring-inset ring-teal-600/25 dark:bg-teal-950/60 dark:text-teal-200">{simpleOf(w).label}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold text-navy-700 dark:text-slate-50">{(() => { const price = linkedPrice(w); return <span title={price.label}>{price.amount == null ? "—" : formatRp(price.amount)}</span>; })()}</td>
                   <td className="px-4 py-3"><div className="flex justify-end">{rowActions(w)}</div></td>
                 </tr>
@@ -1138,35 +1137,18 @@ function PekerjaanInner() {
           </form>
         </Modal>
       )}
-      {sparepartFor && (
-        <Modal title="Menunggu Sparepart" onClose={() => setSparepartFor(null)}>
-          <form onSubmit={submitSparepart} className="space-y-4">
-            <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm font-semibold leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-100">
-              {sparepartFor.description} · {workClientName(sparepartFor)}. Isi sparepart yang ditunggu supaya statusnya jelas di papan dan pengingat estimasi jalan. Estimasi yang sudah lewat tetap bisa diperbarui; tanggal mundur boleh untuk riwayat.
-            </p>
-            <Field label="Sparepart apa">
-              <input required value={spareForm.name} onChange={(e) => setSpareForm({ ...spareForm, name: e.target.value })} className={inputCls} placeholder="cth. Maintenance box Epson L6490" />
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Status pesan">
-                <select value={spareForm.status} onChange={(e) => setSpareForm({ ...spareForm, status: e.target.value as SparepartOrderStatus })} className={inputCls}>
-                  {SPAREPART_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </Field>
-              <Field label="Estimasi datang">
-                <input type="date" required value={spareForm.eta} onChange={(e) => setSpareForm({ ...spareForm, eta: e.target.value })} className={inputCls} />
-              </Field>
-              <Field label="Estimasi selesai" optional>
-                <input type="date" value={spareForm.estimatedDone} onChange={(e) => setSpareForm({ ...spareForm, estimatedDone: e.target.value })} className={inputCls} />
-              </Field>
-            </div>
-            <ErrorBox text={spareError} />
-            <FormActions>
-              <Btn type="submit" variant="navy" disabled={busy} className="flex-1">{busy ? "Menyimpan…" : "Simpan Menunggu Sparepart"}</Btn>
-              <Btn variant="outline" onClick={() => setSparepartFor(null)}>Batal</Btn>
-            </FormActions>
-          </form>
-        </Modal>
+      {menungguFor && (
+        <MenungguForm
+          contextLine={`${menungguFor.work.description} · ${workClientName(menungguFor.work)}`}
+          work={menungguFor.work}
+          initialKind={menungguFor.kind}
+          onSave={(patch) => saveWork({ ...menungguFor.work, ...patch })}
+          onDone={(text) => {
+            setCardNotice((prev) => ({ ...prev, [menungguFor.work.id]: { ok: true, text } }));
+            setMenungguFor(null); setTab("menunggu");
+          }}
+          onClose={() => setMenungguFor(null)}
+        />
       )}
       {hapusPermanenFor && (
         <HapusPermanenModal workId={hapusPermanenFor.id}
@@ -1193,6 +1175,17 @@ function PekerjaanInner() {
             <div>
               <p className="break-words text-lg font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
               <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}</p>
+              <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Tab detail kartu">
+                {["Ringkasan", "Riwayat Proses", "Jadwal", "RAB", "Invoice", "Tanda Terima", "Foto/Catatan"].map((t) => (
+                  <button key={t} type="button" role="tab" aria-selected={detailTab === t} onClick={() => setDetailTab(t)}
+                    className={`min-h-[48px] shrink-0 rounded-xl px-3.5 py-2 text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${detailTab === t ? "bg-navy-700 text-white dark:bg-brand" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"}`}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-sm font-bold text-navy-700 dark:text-slate-50">{simpleOf(w).label}
+                {simpleOf(w).noteLine ? <span className="block text-[13px] font-semibold text-slate-600 dark:text-slate-300">{simpleOf(w).noteLine}</span> : null}
+              </p>
               {(() => {
                 const receipt = linkedReceiptForWork(db.receipts, w.id);
                 const items: LinkedNavItem[] = [
@@ -1210,8 +1203,13 @@ function PekerjaanInner() {
                   </div>
                 ) : null;
               })()}
+              {(detailTab === "Ringkasan" || detailTab === "Jadwal" || detailTab === "RAB" || detailTab === "Invoice" || detailTab === "Tanda Terima" || detailTab === "Foto/Catatan") && (
               <div className="mt-4">
-                {row("Status sekarang", w.status === "batal" ? "Batal" : (db.workStageEvents || []).some((e) => e.work_record_id === w.id && ["barang_workshop", "siap_diantar", "antar_kembali"].includes(e.stage)) && ["selesai", "invoice_dibuat"].includes(effectiveFlow(w)) ? "Selesai · Sudah Dikembalikan" : WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
+                {row("Status sekarang", simpleOf(w).label)}
+                {row("Status detail (riwayat)", WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
+                {w.waiting_kind && row("Menunggu", `${simpleOf(w).sub} · ditunggu ${w.waiting_party || "-"}${w.waiting_tool ? ` · alat/part ${w.waiting_tool}` : ""}${w.waiting_follow_up ? ` · follow-up ${formatDateId(w.waiting_follow_up)}` : ""}`)}
+                {w.waiting_note && row("Keterangan menunggu", w.waiting_note)}
+                {w.waiting_next_step && row("Langkah berikutnya", w.waiting_next_step)}
                 {w.sparepart_name && row("Sparepart", `${w.sparepart_name} · ${SPAREPART_STATUS_LABEL[w.sparepart_status || ""] || "-"}${w.sparepart_eta ? ` · estimasi ${formatDateId(w.sparepart_eta)}` : ""}`)}
                 {row("RAB", rab ? `${rabNoLabel(rab.no)} · ${rab.status}` : "Belum ada")}
                 {row("Invoice", invoice ? `${invoiceNoLabel(invoice.no)} · ${invoice.status}` : "Belum ada")}
@@ -1221,8 +1219,11 @@ function PekerjaanInner() {
                 {origin && row("Kartu asal komplain", origin.description)}
                 {claims.length > 0 && row("Komplain garansi", claims.map((x) => x.description).join("; "))}
                 {w.notes && row("Catatan", w.notes)}
+                {detailTab === "Foto/Catatan" && row("Foto", "Foto bukti ada di dokumen terhubung (Invoice/Tanda Terima/Laporan), tidak diduplikasi di kartu ini.")}
               </div>
+              )}
               <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Semua dokumen di atas menempel ke satu kartu pekerjaan ini. Harga hanya dari RAB/Invoice katalog; pembayaran dicatat di detail Invoice.</p>
+              {detailTab === "Ringkasan" && (
               <div className="mb-4 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-3 dark:border-slate-700 dark:bg-slate-800/50">
                 <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Progres Pekerjaan
@@ -1234,6 +1235,10 @@ function PekerjaanInner() {
                   receiptAction={(() => { const r = latestReceiptForWork(db.receipts, w.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)} · ${receiptSyncLabel({ receipt: r, work: w, schedules: db.schedules.filter((x) => x.work_record_id === w.id), events: (db.workStageEvents || []).filter((e) => e.work_record_id === w.id) })}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${w.id}` }; })()}
                   onAdvance={async (flow, label) => { const ok = await moveFlow(w, flow); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
+              )}
+              {detailTab === "Riwayat Proses" && (
+              <details open className="rounded-2xl border border-slate-200 px-3 py-3 dark:border-slate-700">
+                <summary className="min-h-[48px] cursor-pointer py-2 text-sm font-extrabold text-navy-700 dark:text-slate-50">Riwayat proses lengkap (klik untuk lipat/buka)</summary>
               <GarisWaktuTahap
                 work={w}
                 events={(db.workStageEvents || []).filter((e) => e.work_record_id === w.id)}
@@ -1248,6 +1253,8 @@ function PekerjaanInner() {
                 workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)}
                 locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null}
               />
+              </details>
+              )}
               <FormActions>
                 <Btn variant="navy" className="flex-1" onClick={() => { setDetailFor(null); setEditing(w); }}>Edit Pekerjaan</Btn>
                 <Btn variant="outline" onClick={() => setDetailFor(null)}>Tutup</Btn>

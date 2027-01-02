@@ -23,13 +23,14 @@
  */
 import { clientDisplayName } from "./client";
 import { guestForWork, scheduleGuestDisplayName } from "./schedule-guest";
-import { effectiveFlow, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type RabDocument, type Receipt, type Schedule, type WorkRecord } from "./types";
+import { WAITING_KIND_LABEL, effectiveFlow, type Client, type Invoice, type InvoiceItem, type Payment, type Product, type RabDocument, type Receipt, type Schedule, type WorkRecord } from "./types";
 import { deriveStatus, formatDateId, formatRp, invoiceNoLabel, invoiceTotal, paidTotal, rabNoLabel, receiptNoLabel } from "./utils";
 import { lateDays, lateLabel } from "./terlewat";
 
 export type PerluPerhatianKind =
   | "jadwal_hari_ini"
   | "sparepart"
+  | "menunggu_follow_up"
   | "invoice_jatuh_tempo"
   | "jadwal_terlewat"
   | "rab"
@@ -118,6 +119,16 @@ export function buildPerluPerhatian(
         kind: "sparepart",
         title: "Estimasi datang sparepart sudah lewat",
         detail: `${w.sparepart_name || "Sparepart"} untuk ${w.description} (${workClientName(w)}), estimasi ${formatDateId(w.sparepart_eta)}. Tetap bisa diperbarui atau ditandai datang dari kartunya.`,
+        href: `/pekerjaan?kartu=${w.id}`,
+      });
+    }
+    if (w.waiting_kind && w.waiting_follow_up && w.waiting_follow_up <= today
+      && ["ditunda", "menunggu_sparepart", "menunggu_persetujuan_rab"].includes(flow)) {
+      sparepart.push({
+        id: `menunggu-${w.id}`,
+        kind: "menunggu_follow_up",
+        title: `Follow-up Menunggu ${WAITING_KIND_LABEL[w.waiting_kind] || ""} ${w.waiting_follow_up === today ? "hari ini" : "sudah lewat"}`,
+        detail: `${w.description} (${workClientName(w)}) — ditunggu ${w.waiting_party || "-"}, follow-up ${formatDateId(w.waiting_follow_up)}${w.waiting_next_step ? `. Langkah berikutnya: ${w.waiting_next_step}` : ""}`,
         href: `/pekerjaan?kartu=${w.id}`,
       });
     }

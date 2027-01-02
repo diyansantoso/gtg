@@ -1277,6 +1277,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!retry.error) { await reload(); return { ok: true }; }
         return { ok: false, error: retry.error.message };
       }
+      if (table === "work_records" && /waiting_kind|waiting_party|waiting_note|waiting_tool|waiting_follow_up|waiting_next_step|waiting_since/i.test(error.message)) {
+        // Kolom Menunggu generik belum ada: keterangan tunggu tidak
+        // boleh hilang diam-diam; kartu biasa tetap bisa disimpan.
+        const r = row as Record<string, unknown>;
+        if (r.waiting_kind || r.waiting_note || r.waiting_follow_up) {
+          return { ok: false, error: "Kolom Menunggu generik belum ada di database. Jalankan SQL supabase/menunggu-generik.sql sekali di Supabase SQL Editor project gtg, lalu coba simpan lagi. Data belum disimpan agar keterangan menunggu tidak hilang diam-diam." };
+        }
+        const { waiting_kind: _wk, waiting_party: _wp, waiting_note: _wn, waiting_tool: _wt,
+          waiting_follow_up: _wf, waiting_next_step: _wnext, waiting_since: _wsince, ...rest } = r;
+        const retry = await sb.from(table).upsert(rest);
+        if (!retry.error) { await reload(); return { ok: true }; }
+        return { ok: false, error: retry.error.message };
+      }
       if (table === "work_records" && /origin_work_id|complaint|warranty_status|warranty_until/i.test(error.message)) {
         // Kolom komplain garansi belum ada: data komplain tidak boleh
         // hilang diam-diam; kartu biasa tetap bisa disimpan tanpa kolom itu.
@@ -1552,6 +1565,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sparepart_status: w.sparepart_status !== undefined ? w.sparepart_status : existing?.sparepart_status ?? null,
       sparepart_eta: w.sparepart_eta !== undefined ? w.sparepart_eta : existing?.sparepart_eta ?? null,
       estimated_done: w.estimated_done !== undefined ? w.estimated_done : existing?.estimated_done ?? null,
+      waiting_kind: w.waiting_kind !== undefined ? w.waiting_kind : existing?.waiting_kind ?? null,
+      waiting_party: w.waiting_party !== undefined ? (w.waiting_party?.trim() || null) : existing?.waiting_party ?? null,
+      waiting_note: w.waiting_note !== undefined ? (w.waiting_note?.trim() || null) : existing?.waiting_note ?? null,
+      waiting_tool: w.waiting_tool !== undefined ? (w.waiting_tool?.trim() || null) : existing?.waiting_tool ?? null,
+      waiting_follow_up: w.waiting_follow_up !== undefined ? w.waiting_follow_up : existing?.waiting_follow_up ?? null,
+      waiting_next_step: w.waiting_next_step !== undefined ? (w.waiting_next_step?.trim() || null) : existing?.waiting_next_step ?? null,
+      waiting_since: w.waiting_since !== undefined ? w.waiting_since : existing?.waiting_since ?? null,
       backfilled_at: w.backfilled_at !== undefined ? w.backfilled_at : existing?.backfilled_at ?? null,
       created_by: existing?.created_by || user?.id || null,
       created_at: existing?.created_at || new Date().toISOString(),
@@ -1559,6 +1579,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!row.description) return { ok: false, error: "Deskripsi pekerjaan wajib diisi." };
     if (row.flow_status === "menunggu_sparepart" && (!row.sparepart_name || !row.sparepart_eta)) {
       return { ok: false, error: "Menunggu Sparepart wajib diisi: sparepart apa dan estimasi datangnya. Isi dulu, lalu simpan lagi." };
+    }
+    // Menunggu generik (workflow simple): flow ditunda dengan
+    // waiting_kind terisi wajib lengkap. Ditunda lama tanpa
+    // waiting_kind tetap sah (data lama tidak dipaksa).
+    const waitingFlows = ["ditunda", "menunggu_sparepart", "menunggu_persetujuan_rab"];
+    if (row.flow_status && !waitingFlows.includes(row.flow_status)) {
+      // Keluar dari Menunggu: keterangan tunggu kini dibersihkan,
+      // riwayatnya tetap di work_stage_events + audit log.
+      row.waiting_kind = null; row.waiting_party = null; row.waiting_note = null;
+      row.waiting_tool = null; row.waiting_follow_up = null;
+      row.waiting_next_step = null; row.waiting_since = null;
+    }
+    if (row.flow_status === "ditunda" && row.waiting_kind) {
+      const missing = [
+        !row.waiting_party && "pihak yang ditunggu",
+        !row.waiting_note && "keterangan",
+        (row.waiting_kind === "sparepart" || row.waiting_kind === "alat_tidak_dibawa") && !row.waiting_tool && "alat/part",
+        !row.waiting_follow_up && "estimasi follow-up",
+        !row.waiting_next_step && "langkah berikutnya",
+      ].filter(Boolean);
+      if (missing.length) {
+        return { ok: false, error: `Menunggu wajib diisi lengkap: ${missing.join(", ")}. Isi dulu, lalu simpan lagi.` };
+      }
+      if (!row.waiting_since) row.waiting_since = new Date().toISOString();
     }
     const { total: _t, created_at: _c, updated_at: _u, ...payload } = row;
     const res = await upsertRow("work_records", isDemo ? row : (payload as WorkRecord), (d) => ({ ...d, work: replaceById(d.work, row) }));
@@ -1606,6 +1650,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           recordStage(row.id, "dikerjakan_lokasi");
         }
       }
+    }
+    if (res.ok && existing && (row.waiting_kind !== existing.waiting_kind
+      || row.waiting_note !== existing.waiting_note
+      || row.waiting_follow_up !== existing.waiting_follow_up)) {
+      logAudit("pekerjaan", row.id, "menunggu",
+        row.waiting_kind
+          ? `Menunggu ${row.waiting_kind}: ${row.description} — ${row.waiting_note || ""} (ditunggu: ${row.waiting_party || "-"}, follow-up ${row.waiting_follow_up || "-"})`
+          : `Selesai menunggu: ${row.description} lanjut ${row.flow_status || row.status}`);
     }
     if (res.ok && row.flow_status) {
       const sync = await syncReceiptsForWork(row.id, row.flow_status);

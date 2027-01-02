@@ -80,6 +80,25 @@ export interface WorkStageEvent {
   created_by: string | null;
   created_at: string;
 }
+/**
+ * Jenis Menunggu generik (workflow simple 2 Jan 2027). Status utama
+ * kartu cukup "Menunggu", jenis ini menjadi substatusnya. Disimpan di
+ * kolom waiting_*; flow kartu memakai ditunda (generik),
+ * menunggu_sparepart, atau menunggu_persetujuan_rab yang sudah ada.
+ */
+export type WaitingKind =
+  | "konfirmasi_owner" | "persetujuan_rab" | "sparepart"
+  | "alat_tidak_dibawa" | "jadwal_ulang" | "pembayaran";
+export const WAITING_KIND_OPTIONS: Array<{ value: WaitingKind; label: string }> = [
+  { value: "konfirmasi_owner", label: "Konfirmasi Owner" },
+  { value: "persetujuan_rab", label: "Persetujuan RAB" },
+  { value: "sparepart", label: "Sparepart" },
+  { value: "alat_tidak_dibawa", label: "Alat Tidak Dibawa" },
+  { value: "jadwal_ulang", label: "Jadwal Ulang" },
+  { value: "pembayaran", label: "Pembayaran" },
+];
+export const WAITING_KIND_LABEL: Record<string, string> = Object.fromEntries(
+  WAITING_KIND_OPTIONS.map((o) => [o.value, o.label]));
 export type SparepartOrderStatus = "belum_dipesan" | "sudah_dipesan" | "dalam_pengiriman";
 export const SPAREPART_STATUS_OPTIONS: Array<{ value: SparepartOrderStatus; label: string }> = [
   { value: "belum_dipesan", label: "Belum Dipesan" },
@@ -233,6 +252,16 @@ export interface WorkRecord { id: string; work_date: string; client_id: string |
   sparepart_status?: SparepartOrderStatus | null;
   sparepart_eta?: string | null;
   estimated_done?: string | null;
+  /** Menunggu generik (opsional sebelum SQL menunggu-generik):
+   * jenis, pihak yang ditunggu, keterangan, alat/part, estimasi
+   * follow-up, langkah berikutnya, sejak kapan menunggu. */
+  waiting_kind?: WaitingKind | null;
+  waiting_party?: string | null;
+  waiting_note?: string | null;
+  waiting_tool?: string | null;
+  waiting_follow_up?: string | null;
+  waiting_next_step?: string | null;
+  waiting_since?: string | null;
   /** Terisi = kartu dibuat belakangan dari invoice (Lengkapi Riwayat,
    * opsional sebelum SQL lengkapi-riwayat-invoice; sebelum itu penanda
    * berlabel di notes). Analisa durasi tahap tidak menghitungnya

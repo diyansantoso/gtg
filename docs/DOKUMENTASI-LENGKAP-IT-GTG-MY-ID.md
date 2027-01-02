@@ -3746,3 +3746,46 @@ terkonfirmasi.
 - Tanpa SQL, tanpa perubahan data/fungsi. Backup:
   `~/workspace/backups/it-gtg-tombol-aksi-produk-jasa-rata-20270101-0813/`
   dengan README-RESTORE.txt.
+
+### 27.43 Workflow simple 6 status utama + Menunggu generik (2 Januari 2027)
+
+- Keputusan Diyan sesudah prototype/diagram workflow simple:
+  tampilan utama kartu cukup 6 status — **Booking, Terjadwal,
+  Dikerjakan, Menunggu, Selesai, Selesai Tuntas**. Status alur lama
+  (`flow_status` 19 nilai) TIDAK diganti; status utama + substatus
+  turunan murni di `lib/workflow-simple.ts` dari flow lama, dokumen
+  terhubung, dan pembayaran. Data dan riwayat lama utuh.
+- Kartu Pekerjaan dan Jadwal menampilkan status utama • substatus
+  (mis. **Menunggu • Konfirmasi Owner**, **Selesai • Invoice Belum
+  Lunas**, **Selesai Tuntas • Lunas**), keterangan 1 baris, langkah
+  berikutnya, satu tombol utama, dan bar progres 6 tahap.
+- Menunggu generik baru (`components/MenungguForm.tsx`, dipakai
+  Pekerjaan + Jadwal): jenis Konfirmasi Owner, Persetujuan RAB,
+  Sparepart, Alat Tidak Dibawa, Jadwal Ulang, Pembayaran; pihak
+  yang ditunggu, keterangan, alat/part (wajib untuk Sparepart dan
+  Alat Tidak Dibawa), estimasi follow-up, langkah berikutnya —
+  semua wajib, notice memproses/berhasil/gagal+penyebab di samping
+  tombol simpan dan di kartu. Contoh kasus: datang ke pelanggan,
+  alat pengganti tidak dibawa, perlu penggantian, menunggu owner.
+- Penyimpanan: kolom `waiting_kind/party/note/tool/follow_up/
+  next_step/since` di `work_records` (SQL idempoten
+  `supabase/menunggu-generik.sql`, dijalankan Diyan sekali; sebelum
+  SQL, simpan Menunggu ditolak dengan pesan SQL agar keterangan
+  tidak hilang diam-diam, kartu biasa tetap bisa disimpan). Flow
+  kartu memakai nilai lama: ditunda (generik), menunggu_sparepart,
+  menunggu_persetujuan_rab. Keluar dari Menunggu membersihkan
+  keterangan kini; riwayat tahap + audit log tetap mencatat.
+- Detail Kartu bertab: Ringkasan, Riwayat Proses (dilipat), Jadwal,
+  RAB, Invoice, Tanda Terima, Foto/Catatan. Stepper detail dan
+  Edit Riwayat tetap seperti sebelumnya.
+- Perlu Perhatian menambah follow-up Menunggu yang jatuh tempo
+  hari ini/sudah lewat, menaut ke kartunya.
+- Aturan lama dipertahankan: satu pasangan dokumen, RAB belum
+  disetujui tidak boleh keluar/berangkat, harga hanya katalog,
+  tanda terima sync dua arah, komplain garansi kartu baru, audit
+  log (ditambah kejadian masuk/keluar Menunggu), Edit Riwayat.
+- Backup sebelum ubah:
+  `~/workspace/backups/it-gtg-sebelum-workflow-simple-20270102-0722/`
+  (tar kode + README-RESTORE.md).
+- Typecheck dan build lulus. Cek visual HP/desktop dan simpan
+  Menunggu sesudah login + SQL tetap perlu Diyan.
