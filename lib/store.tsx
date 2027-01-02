@@ -5,7 +5,7 @@ import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { clearDataCache, loadDataCache, saveDataCache } from "./cache";
 import { DEMO_USERS, DEFAULT_SETTINGS, seedDB, type DB, type DemoUser } from "./demo";
 import { WORK_FLOW_LABEL, boardStatusFromFlow, effectiveFlow, isProfileApproved, profileApprovalStatus } from "./types";
-import type { AuditLog, CatalogMaster, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStageEvent, WorkStageKey, WorkStatus } from "./types";
+import type { AuditLog, CatalogMaster, WorkProblem, WorkProblemPhoto, WorkReport, CatalogMasterKind, Client, ClientSalutationMaster, Invoice, InvoiceItem, Payment, Product, ProductCategory, ProductMasterKind, ProductUnit, Profile, RabDocument, RabGroup, RabItem, RabStatus, Receipt, ReceiptStatus, Schedule, ScheduleStatus, Service, ServiceCategory, ServiceMasterKind, ServiceUnit, Settings, StockMovement, WorkFlowStatus, WorkRecord, WorkStageEvent, WorkStageKey, WorkStatus } from "./types";
 import { addDaysISO, deriveStatus, invoiceTotal, isRefund, paidTotal, rabNoLabel, randomPin, randomToken, receiptNoLabel, sortDocumentItems, todayISO, uid } from "./utils";
 import { refundedTotal, unallocatedRemaining } from "./cash";
 import { IMAGE_PRESETS, compressImageFile } from "./imageCompression";
@@ -17,6 +17,8 @@ import { backfillNote, invoiceHistoryState, isBackfilledSchedule, isBackfilledWo
 import { linkedInvoiceForWork, linkedRabForWork, linkedReceiptForWork, linkedScheduleForWork, paymentStageTimes } from "./durasi-tahap";
 import { buildWorkDeletePreview, invoiceDeleteBlockReason } from "./hapus-permanen";
 import { EDITABLE_STAGES, PATH_STAGE_ORDER, flowFromEditedStages, sortRowsByPath } from "./edit-riwayat";
+import { CATATAN_SQL_MESSAGE, buildReportSnapshot, invoiceSnapshotText, openProblems, problemsForWork, rabSnapshotText, receiptPrefillFromCase, validateProblem } from "./catatan-masalah";
+import { parseWorkshopMode } from "./workshop-mode";
 
 /**
  * Kabari bot Telegram pelanggan bahwa dokumen berubah.
@@ -101,6 +103,9 @@ function scopeOwnData(db: DB, profile: Profile | null): DB {
     auditLogs: [],
     workStageEvents: (db.workStageEvents || []).filter((e) =>
       work.some((w) => w.id === e.work_record_id)),
+    workProblems: (db.workProblems || []).filter((x) => work.some((w) => w.id === x.work_record_id)),
+    workProblemPhotos: (db.workProblemPhotos || []).filter((x) => work.some((w) => w.id === x.work_record_id)),
+    workReports: (db.workReports || []).filter((x) => x.work_record_id && work.some((w) => w.id === x.work_record_id)),
   };
 }
 
@@ -146,6 +151,17 @@ interface Store {
    * waktu-tahap-durasi belum dijalankan): semua proses tetap jalan,
    * hanya analisa durasi yang belum aktif. */
   stageError: string | null;
+  /** Pesan bila tabel Catatan Masalah/Laporan Hasil belum ada (SQL paket belum dijalankan). */
+  catatanError: string | null;
+  saveWorkProblem: (input: Partial<WorkProblem> & { work_record_id: string; problem_found: string }) => Promise<Result & { id?: string }>;
+  deleteWorkProblem: (id: string) => Promise<Result>;
+  addWorkProblemPhoto: (input: { problem_id: string; work_record_id: string; kind: WorkProblemPhoto["kind"]; caption: string; visibility: WorkProblemPhoto["visibility"]; file: File }) => Promise<Result & { id?: string }>;
+  updateWorkProblemPhoto: (id: string, patch: Partial<Pick<WorkProblemPhoto, "kind" | "caption" | "visibility">>) => Promise<Result>;
+  deleteWorkProblemPhoto: (id: string) => Promise<Result>;
+  getWorkPhotoUrl: (photo: WorkProblemPhoto) => Promise<Result & { url?: string }>;
+  createWorkReport: (workId: string) => Promise<Result & { id?: string }>;
+  setWorkReportShare: (id: string, enabled: boolean, regenerate?: boolean) => Promise<Result>;
+  resetWorkReportPin: (id: string) => Promise<Result & { pin?: string }>;
   /** Admin: tambah/kurang stok manual dengan alasan + modal terakhir opsional. */
   adjustStock: (input: { product_id: string; delta: number; reason: string; note?: string | null; cost_price?: number | null }) => Promise<Result>;
   login: (email: string, password: string) => Promise<Result>;
@@ -334,6 +350,9 @@ function loadDemoDB(): DB {
       merged.clientSalutations = Array.isArray(parsed.clientSalutations) ? parsed.clientSalutations : seed.clientSalutations;
       merged.auditLogs = Array.isArray((parsed as DB).auditLogs) ? (parsed as DB).auditLogs : [];
       merged.workStageEvents = Array.isArray((parsed as DB).workStageEvents) ? (parsed as DB).workStageEvents : [];
+      merged.workProblems = Array.isArray((parsed as DB).workProblems) ? (parsed as DB).workProblems : seed.workProblems;
+      merged.workProblemPhotos = Array.isArray((parsed as DB).workProblemPhotos) ? (parsed as DB).workProblemPhotos : [];
+      merged.workReports = Array.isArray((parsed as DB).workReports) ? (parsed as DB).workReports : [];
       merged.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
       return merged;
     }
@@ -576,6 +595,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [auditError, setAuditError] = useState<string | null>(null);
   const [kasSqlMissing, setKasSqlMissing] = useState(false);
   const [stageError, setStageError] = useState<string | null>(null);
+  const [catatanError, setCatatanError] = useState<string | null>(null);
   const stageSqlMissingRef = useRef(false);
   const dbRef = useRef(db);
   dbRef.current = db;
@@ -708,7 +728,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadSupabase = useCallback(async (profile?: Profile | null): Promise<DB | null> => {
     const sb = getSupabase();
     if (!sb) return null;
-    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, stageEvents, modalProbe, kasProbe] = await Promise.all([
+    const [profiles, clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, settings, rabs, rabItems, receipts, stockMovements, auditLogs, stageEvents, modalProbe, kasProbe, workProblems, workProblemPhotos, workReports] = await Promise.all([
       sb.from("profiles").select("*").order("created_at"),
       sb.from("clients").select("*").order("name"),
       sb.from("client_salutations").select("*").order("sort_order").order("name"),
@@ -736,6 +756,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sb.from("invoice_items").select("cost_price,item_kind").limit(1),
       // Probe kolom kas Tahap C: error kolom = SQL kas belum jalan.
       sb.from("payments").select("kind,client_id,verified_at,refund_of").limit(1),
+      // Catatan Masalah & Laporan Hasil: tabel belum ada tidak merusak
+      // aplikasi; panel menampilkan pesan SQL paket, sistem lama jalan.
+      sb.from("work_problems").select("*").order("sort_order").order("created_at"),
+      sb.from("work_problem_photos").select("*").order("created_at"),
+      sb.from("work_reports").select("*").order("no", { ascending: false }),
     ]);
     // Jadwal bersifat tambahan: bila tabelnya belum dibuat, aplikasi
     // tetap jalan dengan daftar kosong + penanda error khusus jadwal.
@@ -767,6 +792,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStageError(stageEvents.error
       ? "Analisa durasi belum aktif. Jalankan SQL supabase/waktu-tahap-durasi.sql sekali di Supabase SQL Editor project gtg, lalu muat ulang halaman. Semua proses tetap jalan, hanya waktu tahap yang belum tercatat."
       : null);
+    setCatatanError(workProblems.error || workProblemPhotos.error || workReports.error ? CATATAN_SQL_MESSAGE : null);
     setModalSqlMissing(Boolean(modalProbe.error && /cost_price|item_kind|column|schema cache|PGRST204|42703/i.test(modalProbe.error.message)));
     setKasSqlMissing(Boolean(kasProbe.error && /kind|client_id|verified_at|refund_of|column|schema cache|PGRST204|42703/i.test(kasProbe.error.message)));
     const firstError = [profiles, clients, products, work, invoices, items, payments, services, settings].find((r) => r.error);
@@ -794,6 +820,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       receipts: receipts.error ? [] : ((receipts.data || []) as Receipt[]).map(normalizeReceipt),
       auditLogs: auditLogs.error ? [] : ((auditLogs.data || []) as AuditLog[]),
       workStageEvents: stageEvents.error ? [] : ((stageEvents.data || []) as WorkStageEvent[]),
+      workProblems: workProblems.error ? [] : ((workProblems.data || []) as WorkProblem[]),
+      workProblemPhotos: workProblemPhotos.error ? [] : ((workProblemPhotos.data || []) as WorkProblemPhoto[]),
+      workReports: workReports.error ? [] : ((workReports.data || []) as WorkReport[]),
       stockMovements: stockMovements.error ? [] : ((stockMovements.data || []) as StockMovement[]).map((m) => ({ ...m, delta: num(m.delta), balance_after: num(m.balance_after), cost_price: m.cost_price == null ? null : num(m.cost_price) })),
       settings: settingsObj,
     }, profile ?? userRef.current);
@@ -804,7 +833,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** DB kosong untuk akun menunggu: tidak ada data usaha sama sekali. */
   const emptyDbFor = useCallback((profile: Profile): DB => ({
     profiles: [profile], clients: [], clientSalutations: [], products: [], productCategories: [], productUnits: [], serviceCategories: [], serviceUnits: [], work: [], invoices: [], items: [],
-    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [], auditLogs: [], workStageEvents: [],
+    payments: [], services: [], schedules: [], rabs: [], rabItems: [], receipts: [], stockMovements: [], auditLogs: [], workStageEvents: [], workProblems: [], workProblemPhotos: [], workReports: [],
     settings: { ...DEFAULT_SETTINGS },
   }), []);
 
@@ -882,7 +911,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (cached && !cancelled) {
           const cachedProfile = cached.profiles.find((p) => p.id === uid);
           if (cachedProfile && isProfileApproved(cachedProfile)) {
-            setDb(scopeOwnData({ ...cached, workStageEvents: cached.workStageEvents || [] }, cachedProfile));
+            setDb(scopeOwnData({ ...cached, workStageEvents: cached.workStageEvents || [], workProblems: cached.workProblems || [], workProblemPhotos: cached.workProblemPhotos || [], workReports: cached.workReports || [] }, cachedProfile));
             setUser(cachedProfile);
             userIdRef.current = uid;
             setReady(true);
@@ -1282,7 +1311,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // boleh hilang diam-diam; kartu biasa tetap bisa disimpan.
         const r = row as Record<string, unknown>;
         if (r.waiting_kind || r.waiting_note || r.waiting_follow_up) {
-          return { ok: false, error: "Kolom Menunggu generik belum ada di database. Jalankan SQL supabase/menunggu-generik.sql sekali di Supabase SQL Editor project gtg, lalu coba simpan lagi. Data belum disimpan agar keterangan menunggu tidak hilang diam-diam." };
+          return { ok: false, error: "Kolom Menunggu generik belum ada di database. Jalankan SQL supabase/catatan-masalah-laporan-hasil.sql sekali di Supabase SQL Editor project gtg (satu paket termasuk Menunggu Generik), lalu coba simpan lagi. Data belum disimpan agar keterangan menunggu tidak hilang diam-diam." };
         }
         const { waiting_kind: _wk, waiting_party: _wp, waiting_note: _wn, waiting_tool: _wt,
           waiting_follow_up: _wf, waiting_next_step: _wnext, waiting_since: _wsince, ...rest } = r;
@@ -1604,6 +1633,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       if (!row.waiting_since) row.waiting_since = new Date().toISOString();
     }
+    // Case Catatan Masalah yang masih Terbuka/Menunggu menahan kartu
+    // masuk Selesai: selesaikan case-nya dulu (masalah+tindakan+hasil).
+    const prevFlowForSync = existing ? effectiveFlow(existing) : null;
+    if (existing && row.flow_status && ["selesai", "invoice_dibuat"].includes(row.flow_status)
+      && prevFlowForSync && !["selesai", "invoice_dibuat"].includes(prevFlowForSync)) {
+      const open = openProblems(dbRef.current.workProblems, row.id);
+      if (open.length) {
+        return { ok: false, error: `Kartu belum bisa Selesai: masih ada ${open.length} masalah Terbuka/Menunggu di Catatan Masalah & Hasil (${open[0].problem_found}). Selesaikan case itu dulu (tindakan + hasil akhir), lalu tandai kartu Selesai.` };
+      }
+    }
     const { total: _t, created_at: _c, updated_at: _u, ...payload } = row;
     const res = await upsertRow("work_records", isDemo ? row : (payload as WorkRecord), (d) => ({ ...d, work: replaceById(d.work, row) }));
     if (res.ok) {
@@ -1660,8 +1699,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : `Selesai menunggu: ${row.description} lanjut ${row.flow_status || row.status}`);
     }
     if (res.ok && row.flow_status) {
-      const sync = await syncReceiptsForWork(row.id, row.flow_status);
+      const sync = await syncReceiptsForWork(row.id, row.flow_status, prevFlowForSync);
       if (!sync.ok) return { ok: false, id: row.id, error: sync.error };
+      // Status case mengikuti Menunggu kartu: masuk Menunggu -> case
+      // terbuka jadi Menunggu; keluar Menunggu -> kembali Terbuka.
+      const waitingFlowsSync = ["ditunda", "menunggu_sparepart", "menunggu_persetujuan_rab"];
+      const wasWaiting = prevFlowForSync ? waitingFlowsSync.includes(prevFlowForSync) : false;
+      const isWaiting = waitingFlowsSync.includes(row.flow_status);
+      if (wasWaiting !== isWaiting) {
+        await syncProblemWaitingStatus(row.id, isWaiting, row.waiting_tool || row.sparepart_name);
+      }
     }
     return { ...res, id: row.id };
   };
@@ -2129,6 +2176,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         items: opts.deleteInvoice && invoice
           ? d.items.filter((x) => x.invoice_id !== invoice.id) : d.items,
         workStageEvents: d.workStageEvents.filter((x) => x.work_record_id !== id),
+        workProblems: (d.workProblems || []).filter((x) => x.work_record_id !== id),
+        workProblemPhotos: (d.workProblemPhotos || []).filter((x) => x.work_record_id !== id),
+        workReports: (d.workReports || []).map((x) => x.work_record_id === id ? { ...x, work_record_id: null } : x),
       });
       logAudit("pekerjaan", id, "hapus-permanen", `Hapus Permanen (admin): ${ringkas}`);
       return { ok: true };
@@ -2146,6 +2196,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } else if (invoice) {
       langkah.push([`melepas tautan Invoice ${invoiceStockLabel(invoice.no)}`,
         () => sb.from("invoices").update({ work_record_id: null }).eq("id", invoice.id)]);
+    }
+    // Foto masalah privat ikut dibersihkan dari storage (baris case/
+    // foto cascade dari kartu; laporan hasil snapshot dipertahankan,
+    // tautan kartunya lepas otomatis on delete set null).
+    const photoPaths = (dbRef.current.workProblemPhotos || [])
+      .filter((x) => x.work_record_id === id).map((x) => x.storage_path);
+    if (photoPaths.length) {
+      langkah.push(["foto masalah privat", async () => {
+        const { error } = await sb.storage.from("work-photos").remove(photoPaths);
+        return { error: error ? { message: error.message } : null };
+      }]);
     }
     langkah.push(["kartu pekerjaan", () => sb.from("work_records").delete().eq("id", id)]);
     for (const [nama, run] of langkah) {
@@ -2198,10 +2259,89 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** Tanda terima terhubung mengikuti status kartu (satu kebenaran).
    * Dipanggil dari saveWork, jadi semua tombol Jadwal/Pekerjaan/
    * Hasil Pemeriksaan/edit tahap ikut sync, bukan hanya setWorkFlow. */
-  async function syncReceiptsForWork(workId: string, flow: WorkFlowStatus): Promise<Result> {
+  /** Case terbuka mengikuti status Menunggu kartu (satu cerita). */
+  async function syncProblemWaitingStatus(workId: string, waiting: boolean, tool?: string | null): Promise<void> {
+    const cases = problemsForWork(dbRef.current.workProblems, workId)
+      .filter((x) => waiting ? x.status === "terbuka" : x.status === "menunggu");
+    if (!cases.length) return;
+    const nextStatus = waiting ? "menunggu" as const : "terbuka" as const;
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        workProblems: (dbRef.current.workProblems || []).map((x) =>
+          cases.some((c) => c.id === x.id)
+            ? { ...x, status: nextStatus, parts: x.parts || tool?.trim() || null, updated_at: new Date().toISOString() }
+            : x),
+      });
+      return;
+    }
+    const sb = getSupabase();
+    if (!sb) return;
+    for (const c of cases) {
+      await sb.from("work_problems")
+        .update({ status: nextStatus, parts: c.parts || tool?.trim() || null, updated_at: new Date().toISOString() })
+        .eq("id", c.id);
+    }
+    await reload();
+  }
+
+  async function syncReceiptsForWork(workId: string, flow: WorkFlowStatus, prevFlow?: WorkFlowStatus | null): Promise<Result> {
     const target = receiptStatusForWorkFlow(flow);
     if (!target) return { ok: true };
-    const linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId);
+    let linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId);
+    // Tanda Terima OTOMATIS hanya saat barang benar-benar dibawa ke
+    // workshop / diterima GTG (transisi masuk), bukan pekerjaan di
+    // lokasi dan bukan mode Ditunggu. Isi dari kartu + case.
+    const masukWorkshop = (flow === "barang_workshop" || flow === "dikerjakan_workshop")
+      && prevFlow !== flow;
+    if (linked.length === 0 && masukWorkshop) {
+      const work = dbRef.current.work.find((w) => w.id === workId);
+      const datang = dbRef.current.schedules
+        .filter((x) => x.work_record_id === workId && x.kind === "datang_workshop")
+        .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))[0];
+      const ditunggu = parseWorkshopMode(datang?.description) === "ditunggu";
+      if (work && !ditunggu) {
+        const prefill = receiptPrefillFromCase(work, problemsForWork(dbRef.current.workProblems, workId));
+        const header = {
+          client_id: work.client_id,
+          item_name: work.device?.trim() || work.description,
+          accessories: null,
+          condition: prefill.condition || null,
+          complaint: prefill.complaint || null,
+          purpose: prefill.purpose,
+          received_date: todayISO(),
+          estimated_done: work.estimated_done || null,
+          photo_data: null,
+          status: target,
+          notes: null,
+          work_record_id: workId,
+        };
+        const status_history = [{ status: target, at: new Date().toISOString() }];
+        if (isDemo) {
+          const receipt: Receipt = {
+            id: uid(), no: Math.max(0, ...dbRef.current.receipts.map((r) => r.no)) + 1,
+            ...header, status_history, share_token: randomToken(), share_enabled: true,
+            sign_pin: randomPin(), created_by: user?.id || null, created_at: new Date().toISOString(),
+          };
+          persistDemo({ ...dbRef.current, receipts: [receipt, ...dbRef.current.receipts] });
+          logAudit("tanda-terima", receipt.id, "buat-otomatis",
+            `Tanda Terima otomatis ${receiptNoLabel(receipt.no)} untuk kartu ${work.description} (barang dibawa/diterima GTG)`);
+          linked = [receipt];
+        } else {
+          const sb = getSupabase();
+          if (!sb) return { ok: false, error: "Kartu tersimpan, tetapi Tanda Terima otomatis belum dibuat: database belum terhubung. Muat ulang lalu buat Tanda Terima Terhubung dari kartu." };
+          const { data, error } = await sb.from("receipts")
+            .insert({ ...header, status_history, created_by: user?.id || null }).select().single();
+          if (error || !data) {
+            return { ok: false, error: `Kartu tersimpan, tetapi Tanda Terima otomatis gagal dibuat: ${error?.message || "kesalahan database"}. Buat Tanda Terima Terhubung dari kartu; jangan buat dobel.` };
+          }
+          logAudit("tanda-terima", data.id as string, "buat-otomatis",
+            `Tanda Terima otomatis untuk kartu ${work.description} (barang dibawa/diterima GTG)`);
+          await reload();
+          linked = dbRef.current.receipts.filter((r) => r.work_record_id === workId);
+        }
+      }
+    }
     if (linked.length === 0) return { ok: true };
     const applyLocal = () => {
       const next = { ...dbRef.current, receipts: dbRef.current.receipts.map((r) =>
@@ -2407,6 +2547,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const clientGuard = guardClientChoice(input.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(input.items); if (catalog) return catalog;
     if (input.items.length === 0) return { ok: false, error: "Invoice harus punya minimal satu item." };
+    // Snapshot Catatan Masalah saat invoice DIBUAT (masalah/tindakan/
+    // hasil) ke detail item pertama; sesudah itu invoice tidak berubah
+    // diam-diam walau case di kartu diubah lagi.
+    if (input.work_record_id) {
+      const snap = invoiceSnapshotText(problemsForWork(dbRef.current.workProblems, input.work_record_id));
+      if (snap && !input.items.some((i) => (i.detail || "").includes("Masalah ditemukan:"))) {
+        const idx = Math.max(0, input.items.findIndex((i) => !i.product_id));
+        input = {
+          ...input,
+          items: input.items.map((i, n) => n === idx
+            ? { ...i, detail: [i.detail?.trim(), snap].filter(Boolean).join("\n") }
+            : i),
+        };
+      }
+    }
     const stockGuard = guardInvoiceStock(input.items); if (stockGuard) return stockGuard;
     const total = Math.max(input.items.reduce((s, i) => s + Math.round(i.qty * i.unit_price), 0) - input.discount, 0);
     const paid = Math.min(input.initialPayment || 0, total);
@@ -3545,10 +3700,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (existing) { const own = guardOwn(existing.created_by, "RAB"); if (own) return own; }
     const clientGuard = guardClientChoice(input.client_id, existing?.client_id); if (clientGuard) return clientGuard;
     const catalog = guardCatalogItems(items); if (catalog) return catalog;
+    // Snapshot Catatan Masalah saat RAB DIBUAT (masalah + part
+    // dibutuhkan) ke catatan RAB; edit RAB tidak menimpa snapshot.
+    let rabNotes = input.notes;
+    if (!existing && input.work_record_id) {
+      const snap = rabSnapshotText(problemsForWork(dbRef.current.workProblems, input.work_record_id));
+      if (snap && !(rabNotes || "").includes("Masalah ditemukan:")) {
+        rabNotes = [rabNotes?.trim(), snap].filter(Boolean).join("\n");
+      }
+    }
     const header = {
       client_id: input.client_id, title: input.title.trim(), issue_date: input.issue_date,
       valid_until: input.valid_until, discount: input.discount, tax_percent: input.tax_percent,
-      dp_amount: input.dp_amount, status: input.status, notes: input.notes,
+      dp_amount: input.dp_amount, status: input.status, notes: rabNotes,
       ...(input.work_record_id !== undefined ? { work_record_id: input.work_record_id } : {}),
     };
     if (isDemo) {
@@ -3750,10 +3914,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const linkedWorkId = input.work_record_id !== undefined ? input.work_record_id : existing?.work_record_id ?? null;
     const linkedWork = linkedWorkId ? dbRef.current.work.find((w) => w.id === linkedWorkId) : undefined;
     const syncedStatus = linkedWork ? receiptStatusForWorkFlow(effectiveFlow(linkedWork)) : null;
+    // Tanda terima baru terhubung kartu: keluhan/kondisi/tujuan yang
+    // kosong diisi snapshot dari case; yang sudah diisi tidak ditimpa.
+    const casePrefill = !existing && linkedWork
+      ? receiptPrefillFromCase(linkedWork, problemsForWork(dbRef.current.workProblems, linkedWork.id))
+      : null;
     const header = {
       client_id: input.client_id, item_name: input.item_name.trim(),
-      accessories: input.accessories, condition: input.condition,
-      complaint: input.complaint, purpose: input.purpose,
+      accessories: input.accessories,
+      condition: input.condition?.trim() ? input.condition : casePrefill?.condition || input.condition,
+      complaint: input.complaint?.trim() ? input.complaint : casePrefill?.complaint || input.complaint,
+      purpose: input.purpose?.trim() && input.purpose.trim() !== "Pemeriksaan / perbaikan"
+        ? input.purpose : casePrefill?.purpose || input.purpose,
       received_date: input.received_date, estimated_done: input.estimated_done,
       photo_data: input.photo_data, status: syncedStatus || input.status, notes: input.notes,
       work_record_id: linkedWorkId,
@@ -4010,6 +4182,299 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+
+  // --- Catatan Masalah & Hasil + Laporan Hasil (2 Jan 2027) ---
+  const WORK_PHOTO_BUCKET = "work-photos";
+  const catatanTableError = (message: string): string =>
+    /work_problems|work_problem_photos|work_reports|relation|schema cache|PGRST205|42P01|does not exist|not find the table/i.test(message)
+      ? CATATAN_SQL_MESSAGE
+      : message;
+
+  const saveWorkProblem: Store["saveWorkProblem"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("work", input.work_record_id); if (own) return own;
+    const existing = input.id
+      ? (dbRef.current.workProblems || []).find((x) => x.id === input.id) : undefined;
+    if (input.id && !existing) return { ok: false, error: "Case masalah tidak ditemukan. Muat ulang halaman lalu coba lagi." };
+    const status = input.status || existing?.status || "terbuka";
+    const invalid = validateProblem({
+      problem_found: input.problem_found,
+      action_taken: input.action_taken !== undefined ? input.action_taken : existing?.action_taken,
+      result: input.result !== undefined ? input.result : existing?.result,
+      status,
+    });
+    if (invalid) return { ok: false, error: invalid };
+    const siblings = problemsForWork(dbRef.current.workProblems, input.work_record_id);
+    const row: WorkProblem = {
+      id: existing?.id || uid(),
+      work_record_id: input.work_record_id,
+      complaint: input.complaint !== undefined ? (input.complaint?.trim() || null) : existing?.complaint ?? null,
+      problem_found: input.problem_found.trim(),
+      cause: input.cause !== undefined ? (input.cause?.trim() || null) : existing?.cause ?? null,
+      action_taken: input.action_taken !== undefined ? (input.action_taken?.trim() || null) : existing?.action_taken ?? null,
+      parts: input.parts !== undefined ? (input.parts?.trim() || null) : existing?.parts ?? null,
+      result: input.result !== undefined ? (input.result?.trim() || null) : existing?.result ?? null,
+      recommendation: input.recommendation !== undefined ? (input.recommendation?.trim() || null) : existing?.recommendation ?? null,
+      status,
+      internal_note: input.internal_note !== undefined ? (input.internal_note?.trim() || null) : existing?.internal_note ?? null,
+      sort_order: existing?.sort_order ?? (siblings.length ? Math.max(...siblings.map((x) => x.sort_order)) + 10 : 10),
+      created_by: existing?.created_by || user?.id || null,
+      created_at: existing?.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    if (isDemo) {
+      persistDemo({ ...dbRef.current, workProblems: replaceById(dbRef.current.workProblems || [], row) });
+    } else {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+      const { error } = await sb.from("work_problems").upsert(row);
+      if (error) return { ok: false, error: catatanTableError(error.message) };
+      await reload();
+    }
+    logAudit("catatan-masalah", row.id, existing ? "ubah" : "buat",
+      `${existing ? "Mengubah" : "Menambah"} case masalah (${status}): ${row.problem_found}`);
+    return { ok: true, id: row.id };
+  };
+
+  const deleteWorkProblem: Store["deleteWorkProblem"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const existing = (dbRef.current.workProblems || []).find((x) => x.id === id);
+    if (!existing) return { ok: false, error: "Case masalah tidak ditemukan." };
+    const own = guardDocument("work", existing.work_record_id); if (own) return own;
+    const photos = (dbRef.current.workProblemPhotos || []).filter((x) => x.problem_id === id);
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        workProblems: (dbRef.current.workProblems || []).filter((x) => x.id !== id),
+        workProblemPhotos: (dbRef.current.workProblemPhotos || []).filter((x) => x.problem_id !== id),
+      });
+    } else {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+      if (photos.length) {
+        await sb.storage.from(WORK_PHOTO_BUCKET).remove(photos.map((x) => x.storage_path));
+      }
+      const { data, error } = await sb.from("work_problems").delete().eq("id", id).select("id");
+      if (error) return { ok: false, error: catatanTableError(error.message) };
+      if (!data?.length) return { ok: false, error: "Case tidak bisa dihapus (bukan buatanmu). Muat ulang halaman lalu coba lagi." };
+      await reload();
+    }
+    logAudit("catatan-masalah", id, "hapus", `Menghapus case masalah: ${existing.problem_found}`);
+    return { ok: true };
+  };
+
+  const addWorkProblemPhoto: Store["addWorkProblemPhoto"] = async (input) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("work", input.work_record_id); if (own) return own;
+    if (!input.file.type.startsWith("image/")) {
+      return { ok: false, error: "Berkas harus gambar (JPG/PNG/WebP). Pilih foto lain lalu coba lagi." };
+    }
+    if (input.file.size > 20 * 1024 * 1024) {
+      return { ok: false, error: "Foto terlalu besar (maks 20 MB sebelum kompres). Perkecil foto lalu unggah lagi." };
+    }
+    let compressed: File;
+    try {
+      compressed = await compressImageFile(input.file, IMAGE_PRESETS.workPhoto, input.file.name || "foto-masalah");
+    } catch {
+      return { ok: false, error: "Foto gagal dikompres di browser. Coba foto JPG/PNG lain." };
+    }
+    const photoId = uid();
+    const ext = compressed.type === "image/png" ? "png" : "jpg";
+    const storagePath = `${input.work_record_id}/${input.problem_id}/${photoId}.${ext}`;
+    const row: WorkProblemPhoto = {
+      id: photoId, problem_id: input.problem_id, work_record_id: input.work_record_id,
+      kind: input.kind, caption: input.caption.trim() || null, visibility: input.visibility,
+      storage_path: storagePath, file_name: input.file.name || null,
+      created_by: user?.id || null, created_at: new Date().toISOString(),
+    };
+    if (isDemo) {
+      const dataUrl = await readFileAsDataUrl(compressed);
+      persistDemo({
+        ...dbRef.current,
+        workProblemPhotos: [...(dbRef.current.workProblemPhotos || []), { ...row, storage_path: dataUrl }],
+      });
+      return { ok: true, id: photoId };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const up = await sb.storage.from(WORK_PHOTO_BUCKET)
+      .upload(storagePath, compressed, { contentType: compressed.type, upsert: false });
+    if (up.error) {
+      return { ok: false, error: /bucket|not found/i.test(up.error.message) ? CATATAN_SQL_MESSAGE : `Foto gagal diunggah ke storage privat: ${up.error.message}` };
+    }
+    const { error } = await sb.from("work_problem_photos").insert(row);
+    if (error) {
+      await sb.storage.from(WORK_PHOTO_BUCKET).remove([storagePath]);
+      return { ok: false, error: catatanTableError(error.message) };
+    }
+    await reload();
+    logAudit("catatan-masalah", input.problem_id, "foto-tambah",
+      `Menambah foto ${input.kind} (${input.visibility === "report" ? "Tampil Report" : "Internal"})`);
+    return { ok: true, id: photoId };
+  };
+
+  const updateWorkProblemPhoto: Store["updateWorkProblemPhoto"] = async (id, patch) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const existing = (dbRef.current.workProblemPhotos || []).find((x) => x.id === id);
+    if (!existing) return { ok: false, error: "Foto tidak ditemukan." };
+    const own = guardDocument("work", existing.work_record_id); if (own) return own;
+    const clean = {
+      ...(patch.kind ? { kind: patch.kind } : {}),
+      ...(patch.visibility ? { visibility: patch.visibility } : {}),
+      ...(patch.caption !== undefined ? { caption: patch.caption?.trim() || null } : {}),
+    };
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        workProblemPhotos: (dbRef.current.workProblemPhotos || []).map((x) => x.id === id ? { ...x, ...clean } : x),
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("work_problem_photos").update(clean).eq("id", id);
+    if (error) return { ok: false, error: catatanTableError(error.message) };
+    await reload();
+    logAudit("catatan-masalah", existing.problem_id, "foto-ubah",
+      `Mengubah foto ${existing.kind}: ${JSON.stringify(clean)}`);
+    return { ok: true };
+  };
+
+  const deleteWorkProblemPhoto: Store["deleteWorkProblemPhoto"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const existing = (dbRef.current.workProblemPhotos || []).find((x) => x.id === id);
+    if (!existing) return { ok: false, error: "Foto tidak ditemukan." };
+    const own = guardDocument("work", existing.work_record_id); if (own) return own;
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        workProblemPhotos: (dbRef.current.workProblemPhotos || []).filter((x) => x.id !== id),
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.from("work_problem_photos").delete().eq("id", id).select("id");
+    if (error) return { ok: false, error: catatanTableError(error.message) };
+    if (!data?.length) return { ok: false, error: "Foto tidak bisa dihapus (bukan buatanmu). Muat ulang halaman lalu coba lagi." };
+    await sb.storage.from(WORK_PHOTO_BUCKET).remove([existing.storage_path]);
+    await reload();
+    logAudit("catatan-masalah", existing.problem_id, "foto-hapus", `Menghapus foto ${existing.kind}`);
+    return { ok: true };
+  };
+
+  const getWorkPhotoUrl: Store["getWorkPhotoUrl"] = async (photo) => {
+    if (photo.storage_path?.startsWith("data:")) return { ok: true, url: photo.storage_path };
+    if (!photo.storage_path) return { ok: false, error: "Foto belum tersedia (cache lama). Muat ulang halaman." };
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.storage.from(WORK_PHOTO_BUCKET)
+      .createSignedUrl(photo.storage_path, 3600);
+    if (error || !data?.signedUrl) {
+      return { ok: false, error: `Tautan foto privat gagal dibuat: ${error?.message || "kesalahan storage"}. ${CATATAN_SQL_MESSAGE}` };
+    }
+    return { ok: true, url: data.signedUrl };
+  };
+
+  const createWorkReport: Store["createWorkReport"] = async (workId) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const own = guardDocument("work", workId); if (own) return own;
+    const work = dbRef.current.work.find((w) => w.id === workId);
+    if (!work) return { ok: false, error: "Kartu pekerjaan tidak ditemukan." };
+    const flow = effectiveFlow(work);
+    if (work.status !== "selesai" && flow !== "selesai" && flow !== "invoice_dibuat") {
+      return { ok: false, error: "Laporan Hasil dibuat sesudah pekerjaan Selesai. Selesaikan kartu dulu, lalu buat laporan." };
+    }
+    const problems = problemsForWork(dbRef.current.workProblems, workId);
+    if (!problems.length) {
+      return { ok: false, error: "Belum ada Catatan Masalah & Hasil di kartu ini. Isi minimal satu case (masalah, tindakan, hasil) dulu, lalu buat laporan." };
+    }
+    const open = problems.filter((x) => x.status !== "selesai");
+    if (open.length) {
+      return { ok: false, error: `Masih ada ${open.length} masalah Terbuka/Menunggu (${open[0].problem_found}). Selesaikan semua case dulu agar laporan final tidak berubah-ubah.` };
+    }
+    const client = dbRef.current.clients.find((c) => c.id === work.client_id) || null;
+    const schedule = dbRef.current.schedules
+      .filter((x) => x.work_record_id === workId && x.location)
+      .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))[0];
+    const snapshot = buildReportSnapshot({
+      work, client, problems,
+      photos: dbRef.current.workProblemPhotos || [],
+      technicianName: user?.name || "Teknisi GTG COMPUTER",
+      location: schedule?.location || null,
+    });
+    if (isDemo) {
+      const report: WorkReport = {
+        id: uid(), no: Math.max(0, ...(dbRef.current.workReports || []).map((r) => r.no)) + 1,
+        work_record_id: workId, client_id: work.client_id, issue_date: todayISO(),
+        snapshot, share_token: randomToken(), share_enabled: true, sign_pin: randomPin(),
+        pin_attempts: 0, pin_locked_until: null,
+        created_by: user?.id || null, created_at: new Date().toISOString(),
+      };
+      persistDemo({ ...dbRef.current, workReports: [report, ...(dbRef.current.workReports || [])] });
+      logAudit("laporan-hasil", report.id, "buat", `Membuat Laporan Hasil untuk kartu ${work.description}`);
+      return { ok: true, id: report.id };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { data, error } = await sb.from("work_reports").insert({
+      work_record_id: workId, client_id: work.client_id, issue_date: todayISO(),
+      snapshot, share_token: randomToken(), share_enabled: true, sign_pin: randomPin(),
+      created_by: user?.id || null,
+    }).select().single();
+    if (error || !data) return { ok: false, error: catatanTableError(error?.message || "Gagal membuat laporan hasil.") };
+    await reload();
+    logAudit("laporan-hasil", data.id as string, "buat", `Membuat Laporan Hasil untuk kartu ${work.description}`);
+    return { ok: true, id: data.id as string };
+  };
+
+  const setWorkReportShare: Store["setWorkReportShare"] = async (id, enabled, regenerate) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const existing = (dbRef.current.workReports || []).find((r) => r.id === id);
+    if (!existing) return { ok: false, error: "Laporan hasil tidak ditemukan." };
+    if (existing.work_record_id) { const own = guardDocument("work", existing.work_record_id); if (own) return own; }
+    const patch: Partial<WorkReport> = { share_enabled: enabled };
+    if (regenerate) patch.share_token = randomToken();
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        workReports: (dbRef.current.workReports || []).map((r) => r.id === id ? { ...r, ...patch } : r),
+      });
+      return { ok: true };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("work_reports").update(patch).eq("id", id);
+    if (error) return { ok: false, error: catatanTableError(error.message) };
+    await reload();
+    logAudit("laporan-hasil", id, regenerate ? "tautan-baru" : enabled ? "tautan-aktif" : "tautan-nonaktif",
+      `Tautan Laporan Hasil ${regenerate ? "diganti baru" : enabled ? "diaktifkan" : "dinonaktifkan"}`);
+    return { ok: true };
+  };
+
+  const resetWorkReportPin: Store["resetWorkReportPin"] = async (id) => {
+    const blocked = guardWrite(); if (blocked) return blocked;
+    const existing = (dbRef.current.workReports || []).find((r) => r.id === id);
+    if (!existing) return { ok: false, error: "Laporan hasil tidak ditemukan." };
+    if (existing.work_record_id) { const own = guardDocument("work", existing.work_record_id); if (own) return own; }
+    const pin = randomPin();
+    const patch = { sign_pin: pin, pin_attempts: 0, pin_locked_until: null };
+    if (isDemo) {
+      persistDemo({
+        ...dbRef.current,
+        workReports: (dbRef.current.workReports || []).map((r) => r.id === id ? { ...r, ...patch } : r),
+      });
+      return { ok: true, pin };
+    }
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Supabase belum dikonfigurasi." };
+    const { error } = await sb.from("work_reports").update(patch).eq("id", id);
+    if (error) return { ok: false, error: catatanTableError(error.message) };
+    await reload();
+    logAudit("laporan-hasil", id, "pin-baru", "PIN Laporan Hasil diganti baru");
+    return { ok: true, pin };
+  };
+
   const demoCreateUser: Store["demoCreateUser"] = async (name, email, password, role) => {
     const adminOnly = guardAdmin("Pengguna"); if (adminOnly) return adminOnly;
     const users = loadDemoUsers();
@@ -4057,13 +4522,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, isDemo, user, pendingUser, recheckApproval,
     // Mode demo: db internal utuh (agar data contoh tidak hilang
     // saat teknisi menyimpan), yang tampil tetap tersaring miliknya.
-    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, stageError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
+    db: isDemo ? scopeOwnData(db, user) : db, schedulesError, auditError, kasSqlMissing, stageError, catatanError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, adjustStock, login, register, logout, reload,
     saveClient, deleteClient, bulkSetClientSharing, saveClientSalutationMaster, deleteClientSalutationMaster, moveClientSalutationMaster, saveProduct, deleteProduct, saveProductMaster, deleteProductMaster, moveProductMaster, reorderProductMaster, saveServiceMaster, deleteServiceMaster, moveServiceMaster, reorderServiceMaster, saveWork, deleteWork, deleteWorkPermanent, setWorkStatus, setWorkFlow, editWorkStageHistory, editWorkStageEvent, createInvoice, updateInvoice, addPayment, setPaymentProof, getPaymentProofUrl, updatePayment, voidPayment, addUnallocatedPayment, allocatePayment, verifyPayment, refundPayment,
     setInvoiceStatus, completeInvoiceHistory, deleteInvoice, setShare, resetSignPin, saveService, deleteService, saveSchedule, setScheduleStatus, deleteSchedule, completeSchedule, saveSettings, saveRab, deleteRab, setRabStatus, setRabShare, convertRabToInvoice, saveReceipt, deleteReceipt, setReceiptStatus, updateReceiptEstimate, setReceiptShare,
+    saveWorkProblem, deleteWorkProblem, addWorkProblemPhoto, updateWorkProblemPhoto, deleteWorkProblemPhoto, getWorkPhotoUrl, createWorkReport, setWorkReportShare, resetWorkReportPin,
     updateOwnProfile, changeOwnPassword,
     demoCreateUser, demoUpdateUser, demoDeleteUser, refreshProfiles,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, kasSqlMissing, stageError]);
+  }), [ready, isDemo, user, pendingUser, db, schedulesError, productMasterError, serviceMasterError, salutationMasterError, rabsError, receiptsError, modalSqlMissing, stockError, kasSqlMissing, stageError, catatanError]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

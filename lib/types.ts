@@ -267,6 +267,105 @@ export interface WorkRecord { id: string; work_date: string; client_id: string |
    * berlabel di notes). Analisa durasi tahap tidak menghitungnya
    * sebagai riwayat realtime. */
   backfilled_at?: string | null; }
+
+/** Catatan Masalah & Hasil per case di kartu pekerjaan (2 Jan 2027).
+ * Satu kartu boleh banyak case; tiap case statusnya sendiri.
+ * internal_note TIDAK pernah tampil ke pelanggan/dokumen publik. */
+export type WorkProblemStatus = "terbuka" | "menunggu" | "selesai";
+export const WORK_PROBLEM_STATUS_OPTIONS: Array<{ value: WorkProblemStatus; label: string }> = [
+  { value: "terbuka", label: "Terbuka" },
+  { value: "menunggu", label: "Menunggu" },
+  { value: "selesai", label: "Selesai" },
+];
+export const WORK_PROBLEM_STATUS_LABEL: Record<string, string> = Object.fromEntries(
+  WORK_PROBLEM_STATUS_OPTIONS.map((o) => [o.value, o.label]));
+export interface WorkProblem {
+  id: string;
+  work_record_id: string;
+  /** Keluhan awal pelanggan. */
+  complaint: string | null;
+  /** Masalah yang benar-benar ditemukan teknisi (wajib). */
+  problem_found: string;
+  /** Penyebab bila diketahui. */
+  cause: string | null;
+  /** Tindakan dilakukan (wajib saat Menunggu/Selesai). */
+  action_taken: string | null;
+  /** Alat/part dibutuhkan atau diganti (harga tetap dari katalog). */
+  parts: string | null;
+  /** Hasil akhir terverifikasi (wajib saat Selesai). */
+  result: string | null;
+  recommendation: string | null;
+  status: WorkProblemStatus;
+  /** Catatan internal teknisi: tidak pernah ke pelanggan. */
+  internal_note: string | null;
+  sort_order: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+export type WorkProblemPhotoKind = "sebelum" | "proses" | "sesudah";
+export const WORK_PHOTO_KIND_OPTIONS: Array<{ value: WorkProblemPhotoKind; label: string }> = [
+  { value: "sebelum", label: "Foto Sebelum" },
+  { value: "proses", label: "Foto Proses Kerja" },
+  { value: "sesudah", label: "Foto Sesudah" },
+];
+export const WORK_PHOTO_KIND_LABEL: Record<string, string> = Object.fromEntries(
+  WORK_PHOTO_KIND_OPTIONS.map((o) => [o.value, o.label]));
+export type WorkPhotoVisibility = "report" | "internal";
+export interface WorkProblemPhoto {
+  id: string;
+  problem_id: string;
+  work_record_id: string;
+  kind: WorkProblemPhotoKind;
+  caption: string | null;
+  /** report = boleh tampil laporan pelanggan; internal = tidak pernah. */
+  visibility: WorkPhotoVisibility;
+  /** Path di bucket privat work-photos (demo: data URL hasil kompres). */
+  storage_path: string;
+  file_name: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+/** Isi laporan hasil yang dibekukan saat laporan dibuat (snapshot).
+ * Dokumen terkirim tidak berubah diam-diam walau case diubah lagi.
+ * Tanpa catatan internal, modal, dan catatan rahasia. */
+export interface WorkReportSnapshot {
+  client_name: string;
+  client_company: string | null;
+  client_address: string | null;
+  client_whatsapp: string | null;
+  location: string | null;
+  work_description: string;
+  device: string | null;
+  job_type: string;
+  work_date: string;
+  technician_name: string;
+  summary: string;
+  process_steps: string[];
+  cases: Array<{
+    complaint: string | null; problem_found: string; cause: string | null;
+    action_taken: string | null; parts: string | null; result: string | null;
+    recommendation: string | null; status: WorkProblemStatus;
+  }>;
+  photos: Array<{ photo_id: string; kind: WorkProblemPhotoKind; caption: string | null; storage_path: string }>;
+}
+export interface WorkReport {
+  id: string;
+  no: number;
+  work_record_id: string | null;
+  client_id: string | null;
+  issue_date: string;
+  snapshot: WorkReportSnapshot;
+  share_token: string;
+  share_enabled: boolean;
+  sign_pin?: string | null;
+  pin_attempts?: number;
+  pin_locked_until?: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
 export type WarrantyClaimStatus = "berlaku" | "luar_garansi" | "perlu_cek";
 export const WARRANTY_CLAIM_OPTIONS: Array<{ value: WarrantyClaimStatus; label: string }> = [
   { value: "berlaku", label: "Garansi Berlaku (Rp0)" },

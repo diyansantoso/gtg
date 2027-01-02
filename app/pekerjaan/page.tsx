@@ -30,6 +30,9 @@ import { receiptSyncLabel } from "../../lib/receipt-flow";
 import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
 import { MenungguForm } from "../../components/MenungguForm";
 import { MAIN_STATUS_STEPS, simpleStatus } from "../../lib/workflow-simple";
+import { CatatanMasalahPanel } from "../../components/CatatanMasalahPanel";
+import { LaporanHasilPanel } from "../../components/LaporanHasilPanel";
+import { problemSummaryLine } from "../../lib/catatan-masalah";
 import type { WaitingKind } from "../../lib/types";
 
 function jobTypeFromSchedule(title: string): string {
@@ -104,7 +107,13 @@ function PekerjaanInner() {
     const work = db.work.find((w) => w.id === id);
     if (!work) return;
     handledKartu.current = id;
-    if (params.get("detail") === "1") setDetailFor(work);
+    if (params.get("detail") === "1") {
+      setDetailFor(work);
+      const tabParam = params.get("tab");
+      if (tabParam === "masalah") setDetailTab("Masalah & Hasil");
+      else if (tabParam === "laporan") setDetailTab("Laporan Hasil");
+      else if (tabParam === "riwayat") setDetailTab("Riwayat Proses");
+    }
     if (work.status !== "batal") setTab(work.status);
     setHighlightId(id);
     const timer = setTimeout(() => {
@@ -527,6 +536,15 @@ function PekerjaanInner() {
         </p>
         {simple.noteLine && (
           <p className="mt-1 line-clamp-2 text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{simple.noteLine}</p>
+        )}
+        {problemSummaryLine(db.workProblems, w.id) && (
+          <p className="mt-1 line-clamp-2 text-[13px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
+            {problemSummaryLine(db.workProblems, w.id)}{" "}
+            <button type="button" onClick={() => { setDetailFor(w); setDetailTab("Masalah & Hasil"); }}
+              className="font-extrabold text-brand underline-offset-2 hover:underline dark:text-sky-300">
+              Buka Catatan Masalah
+            </button>
+          </p>
         )}
         {simple.nextHint && w.status !== "batal" && (
           <p className="mt-1 text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1176,7 +1194,7 @@ function PekerjaanInner() {
               <p className="break-words text-lg font-extrabold leading-snug text-navy-700 dark:text-slate-50">{w.description}</p>
               <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{workClientName(w)} · {w.job_type}{w.device ? ` · ${w.device}` : ""} · {formatDateId(w.work_date)}</p>
               <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Tab detail kartu">
-                {["Ringkasan", "Riwayat Proses", "Jadwal", "RAB", "Invoice", "Tanda Terima", "Foto/Catatan"].map((t) => (
+                {["Ringkasan", "Masalah & Hasil", "Laporan Hasil", "Riwayat Proses", "Jadwal", "RAB", "Invoice", "Tanda Terima"].map((t) => (
                   <button key={t} type="button" role="tab" aria-selected={detailTab === t} onClick={() => setDetailTab(t)}
                     className={`min-h-[48px] shrink-0 rounded-xl px-3.5 py-2 text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${detailTab === t ? "bg-navy-700 text-white dark:bg-brand" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"}`}>
                     {t}
@@ -1203,7 +1221,7 @@ function PekerjaanInner() {
                   </div>
                 ) : null;
               })()}
-              {(detailTab === "Ringkasan" || detailTab === "Jadwal" || detailTab === "RAB" || detailTab === "Invoice" || detailTab === "Tanda Terima" || detailTab === "Foto/Catatan") && (
+              {(detailTab === "Ringkasan" || detailTab === "Jadwal" || detailTab === "RAB" || detailTab === "Invoice" || detailTab === "Tanda Terima") && (
               <div className="mt-4">
                 {row("Status sekarang", simpleOf(w).label)}
                 {row("Status detail (riwayat)", WORK_FLOW_LABEL[effectiveFlow(w)] || effectiveFlow(w))}
@@ -1219,7 +1237,10 @@ function PekerjaanInner() {
                 {origin && row("Kartu asal komplain", origin.description)}
                 {claims.length > 0 && row("Komplain garansi", claims.map((x) => x.description).join("; "))}
                 {w.notes && row("Catatan", w.notes)}
-                {detailTab === "Foto/Catatan" && row("Foto", "Foto bukti ada di dokumen terhubung (Invoice/Tanda Terima/Laporan), tidak diduplikasi di kartu ini.")}
+                {row("Catatan Masalah", problemSummaryLine(db.workProblems, w.id) || "Belum ada case")}
+                {row("Laporan Hasil", (db.workReports || []).filter((r) => r.work_record_id === w.id).length
+                  ? `${(db.workReports || []).filter((r) => r.work_record_id === w.id).length} laporan dibuat`
+                  : "Belum dibuat")}
               </div>
               )}
               <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Semua dokumen di atas menempel ke satu kartu pekerjaan ini. Harga hanya dari RAB/Invoice katalog; pembayaran dicatat di detail Invoice.</p>
@@ -1235,6 +1256,12 @@ function PekerjaanInner() {
                   receiptAction={(() => { const r = latestReceiptForWork(db.receipts, w.id); return r ? { label: `Lihat Tanda Terima ${receiptNoLabel(r.no)} · ${receiptSyncLabel({ receipt: r, work: w, schedules: db.schedules.filter((x) => x.work_record_id === w.id), events: (db.workStageEvents || []).filter((e) => e.work_record_id === w.id) })}`, href: `/tanda-terima/detail/${r.id}` } : { label: "Buat Tanda Terima Terhubung", href: `/tanda-terima/baru?work=${w.id}` }; })()}
                   onAdvance={async (flow, label) => { const ok = await moveFlow(w, flow); return { ok, text: ok ? `Berhasil: status ${label}, waktu tercatat di history.` : "Gagal: status tidak bisa diubah, lihat notice kartu." }; }} />
               </div>
+              )}
+              {detailTab === "Masalah & Hasil" && (
+                <div className="mt-4"><CatatanMasalahPanel work={w} /></div>
+              )}
+              {detailTab === "Laporan Hasil" && (
+                <div className="mt-4"><LaporanHasilPanel work={w} /></div>
               )}
               {detailTab === "Riwayat Proses" && (
               <details open className="rounded-2xl border border-slate-200 px-3 py-3 dark:border-slate-700">
@@ -1253,6 +1280,11 @@ function PekerjaanInner() {
                 workshopMode={parseWorkshopMode(linkedScheduleForWork(db.schedules, w.id, "datang_workshop")?.description)}
                 locationLabel={linkedScheduleForWork(db.schedules, w.id, "keluar")?.location || null}
               />
+              {problemSummaryLine(db.workProblems, w.id) && (
+                <p className="mt-3 rounded-xl bg-navy-50 px-3.5 py-2.5 text-sm font-bold leading-relaxed text-navy-700 dark:bg-navy-800/50 dark:text-slate-100">
+                  {problemSummaryLine(db.workProblems, w.id)} — live dari tab Masalah &amp; Hasil.
+                </p>
+              )}
               </details>
               )}
               <FormActions>

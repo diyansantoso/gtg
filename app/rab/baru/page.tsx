@@ -9,6 +9,7 @@ import { RabEditor } from "../../../components/RabEditor";
 import { useStore } from "../../../lib/store";
 import { addDaysISO, rabNoLabel, todayISO } from "../../../lib/utils";
 import { linkedRabForWork } from "../../../lib/durasi-tahap";
+import { problemsForWork, rabSnapshotText } from "../../../lib/catatan-masalah";
 
 function RabBaruInner() {
   const { db, saveRab } = useStore();
@@ -48,7 +49,8 @@ function RabBaruInner() {
         submitLabel="Simpan RAB"
         initial={{
           clientId: work?.client_id || "", title: work?.description || "", issueDate: today, validUntil: addDaysISO(today, 14),
-          discount: 0, taxPercent: 0, dpAmount: 0, status: "draft", notes: "",
+          discount: 0, taxPercent: 0, dpAmount: 0, status: "draft",
+          notes: work ? rabSnapshotText(problemsForWork(db.workProblems, work.id)) : "",
           items: [
             { product_id: null, group_name: "perangkat", description: "", detail: null, warranty: null, volume: 1, unit: "unit", unit_price: 0 },
             { product_id: null, group_name: "jasa", description: "", detail: null, warranty: null, volume: 1, unit: "paket", unit_price: 0 },

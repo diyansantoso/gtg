@@ -36,6 +36,7 @@ import { receiptSyncLabel } from "../../lib/receipt-flow";
 import { HasilPemeriksaanPanel } from "../../components/HasilPemeriksaanPanel";
 import { MenungguForm } from "../../components/MenungguForm";
 import { simpleStatus } from "../../lib/workflow-simple";
+import { problemSummaryLine } from "../../lib/catatan-masalah";
 import type { WaitingKind, WorkRecord } from "../../lib/types";
 
 const SQL_JADWAL = `create table if not exists public.schedules (
@@ -721,6 +722,15 @@ function JadwalInner() {
                   return (
                     <p className="w-full text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
                       {simple.noteLine && <span className="block font-semibold">{simple.noteLine}</span>}
+                      {problemSummaryLine(db.workProblems, work.id) && (
+                        <span className="block font-semibold">
+                          {problemSummaryLine(db.workProblems, work.id)}{" "}
+                          <Link href={`/pekerjaan?kartu=${work.id}&detail=1&tab=masalah`}
+                            className="font-extrabold text-brand underline-offset-2 hover:underline dark:text-sky2">
+                            Buka Catatan Masalah
+                          </Link>
+                        </span>
+                      )}
                       {simple.nextHint && s.status !== "batal" && <span className="block">Langkah berikutnya: <span className="font-bold text-slate-700 dark:text-slate-200">{simple.nextHint}</span></span>}
                     </p>
                   );

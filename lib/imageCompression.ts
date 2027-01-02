@@ -178,6 +178,8 @@ export const IMAGE_PRESETS = {
   paymentProof: { maxDimension: 1600, targetBytes: 350 * 1024, kind: "photo", quality: 0.82, minDimension: 1100 },
   /** Foto barang tanda terima: tampil ±220px di dokumen, target ±250 KB. */
   receiptPhoto: { maxDimension: 1280, targetBytes: 250 * 1024, kind: "photo", quality: 0.8, minDimension: 800 },
+  /** Foto masalah Sebelum/Proses/Sesudah: tampil di laporan A4, target ±300 KB. */
+  workPhoto: { maxDimension: 1400, targetBytes: 300 * 1024, kind: "photo", quality: 0.8, minDimension: 900 },
   /** Logo kop: transparansi dipertahankan, target ±200 KB. */
   logo: { maxDimension: 512, targetBytes: 200 * 1024, kind: "alpha", minDimension: 256 },
   /** Cap stempel: tampil maks ±96px, target ±150 KB. */

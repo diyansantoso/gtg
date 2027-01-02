@@ -44,6 +44,11 @@ function sanitize(db: DB): DB {
     rabs: db.rabs.map((r) => strip(r as unknown as Record<string, unknown>) as unknown as typeof r),
     // Foto barang tidak ikut cache (besar); tampil lagi setelah segar.
     receipts: (db.receipts || []).map((r) => ({ ...strip(r as unknown as Record<string, unknown>), photo_data: null }) as unknown as typeof r),
+    // PIN laporan hasil tidak masuk cache; foto demo (data URL) juga tidak.
+    workReports: (db.workReports || []).map((r) => ({ ...r, sign_pin: null, pin_attempts: 0, pin_locked_until: null })),
+    workProblemPhotos: (db.workProblemPhotos || []).map((ph) => ({
+      ...ph, storage_path: ph.storage_path?.startsWith("data:") ? "" : ph.storage_path,
+    })),
   };
 }
 

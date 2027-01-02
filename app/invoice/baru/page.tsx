@@ -10,6 +10,7 @@ import { useStore } from "../../../lib/store";
 import { addDaysISO, invoiceNoLabel, todayISO } from "../../../lib/utils";
 import { linkedInvoiceForWork } from "../../../lib/durasi-tahap";
 import { hasilInvoiceDetail } from "../../../lib/hasil-pemeriksaan";
+import { invoiceSnapshotText, problemsForWork } from "../../../lib/catatan-masalah";
 
 function NotaBaruInner() {
   const { db, createInvoice } = useStore();
@@ -79,7 +80,10 @@ function NotaBaruInner() {
   const prefillFinal = useMemo(() => {
     if (!prefill || !workId) return prefill;
     const w = db.work.find((x) => x.id === workId);
-    const detail = hasilInvoiceDetail(w?.notes);
+    // Snapshot Catatan Masalah (masalah/tindakan/hasil) + hasil
+    // pemeriksaan lama, dibekukan di detail item saat invoice dibuat.
+    const snap = invoiceSnapshotText(problemsForWork(db.workProblems, workId));
+    const detail = [snap, hasilInvoiceDetail(w?.notes)].filter(Boolean).join("\n") || null;
     if (!detail) return prefill;
     if (!prefill.items.length) return { ...prefill, items: [{
       product_id: null, description: `Pemeriksaan ${w?.device || w?.description || "perangkat"}`,
@@ -87,7 +91,7 @@ function NotaBaruInner() {
     }] };
     return { ...prefill, items: prefill.items.map((it, i) => i === 0
       ? { ...it, detail: [it.detail, detail].filter(Boolean).join("\n") } : it) };
-  }, [prefill, db.work, workId]);
+  }, [prefill, db.work, db.workProblems, workId]);
 
   // Satu kartu satu invoice aktif: kartu hasil Lengkapi Riwayat
   // sudah punya invoice, jangan sampai terbuat invoice dobel.

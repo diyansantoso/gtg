@@ -9,6 +9,7 @@ import { ReceiptEditor } from "../../../components/ReceiptEditor";
 import { useStore } from "../../../lib/store";
 import { addDaysISO, receiptNoLabel, todayISO } from "../../../lib/utils";
 import { linkedReceiptForWork } from "../../../lib/durasi-tahap";
+import { problemsForWork, receiptPrefillFromCase } from "../../../lib/catatan-masalah";
 
 function TandaTerimaBaruInner() {
   const { db, saveReceipt } = useStore();
@@ -17,6 +18,7 @@ function TandaTerimaBaruInner() {
   const work = db.work.find((w) => w.id === params.get("work"));
   const linkedReceipt = linkedReceiptForWork(db.receipts, work?.id);
   const nextNo = Math.max(0, ...db.receipts.map((r) => r.no)) + 1;
+  const casePrefill = work ? receiptPrefillFromCase(work, problemsForWork(db.workProblems, work.id)) : null;
   const today = todayISO();
   return (
     <Shell>
@@ -46,9 +48,10 @@ function TandaTerimaBaruInner() {
         previewNo={nextNo}
         submitLabel="Simpan Tanda Terima"
         initial={{
-          clientId: work?.client_id || "", itemName: work?.device || "", accessories: "", condition: "",
-          complaint: work?.complaint || work?.description || "",
-          purpose: "Pemeriksaan / perbaikan", receivedDate: today,
+          clientId: work?.client_id || "", itemName: work?.device || work?.description || "", accessories: "",
+          condition: casePrefill?.condition || "",
+          complaint: casePrefill?.complaint || work?.complaint || work?.description || "",
+          purpose: casePrefill?.purpose || "Pemeriksaan / perbaikan", receivedDate: today,
           estimatedDone: work?.estimated_done || addDaysISO(today, 2), photoData: null,
           status: work ? "proses" : "diterima", notes: "", workRecordId: work?.id || "",
         }}

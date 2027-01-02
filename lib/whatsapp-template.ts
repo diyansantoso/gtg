@@ -1,4 +1,5 @@
 import { isNoClientSalutation } from "./client";
+import { reportNoLabel } from "./catatan-masalah";
 import {
   formatDateId,
   formatDateLongId,
@@ -236,5 +237,25 @@ export function scheduleWaText(args: WaRecipient & {
       ["Keterangan", args.description],
     ]),
     "Mohon konfirmasi bila ada perubahan.",
+  ]);
+}
+
+/** Laporan Hasil Pekerjaan: tautan + PIN buka laporan (PIN terpisah). */
+export function workReportWaText(args: WaRecipient & {
+  reportNo: number;
+  workDescription: string;
+  shareUrl: string;
+  signPin?: string | null;
+}): string {
+  return waMessage(args, [
+    "Berikut laporan hasil pekerjaan dari GTG COMPUTER.",
+    detailLines([
+      ["Nomor laporan", reportNoLabel(args.reportNo)],
+      ["Pekerjaan", args.workDescription],
+    ]),
+    `Lihat laporan hasil:\n${args.shareUrl}`,
+    args.signPin
+      ? signPinParagraph("Untuk membuka laporan, masukkan PIN berikut sesudah membuka tautan di atas.", args.signPin)
+      : null,
   ]);
 }

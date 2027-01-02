@@ -1,10 +1,10 @@
-import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type ClientSalutationMaster, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type StockMovement, type AuditLog, type WorkStageEvent, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
+import { DEFAULT_PRODUCT_CATEGORIES, DEFAULT_PRODUCT_UNITS, DEFAULT_SERVICE_CATEGORIES, DEFAULT_SERVICE_UNITS, STAMP_DEFAULTS, type Client, type ClientSalutationMaster, type Invoice, type InvoiceItem, type Payment, type Product, type ProductCategory, type ProductUnit, type Profile, type RabDocument, type RabItem, type Receipt, type Schedule, type Service, type StockMovement, type AuditLog, type WorkStageEvent, type WorkProblem, type WorkProblemPhoto, type WorkReport, type ServiceCategory, type ServiceUnit, type Settings, type WorkRecord } from "./types";
 import { addDaysISO, todayISO } from "./utils";
 
 export interface DemoUser extends Profile { password: string; }
 export interface DB {
   profiles: Profile[]; clients: Client[]; clientSalutations: ClientSalutationMaster[]; products: Product[]; productCategories: ProductCategory[]; productUnits: ProductUnit[]; serviceCategories: ServiceCategory[]; serviceUnits: ServiceUnit[]; work: WorkRecord[];
-  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; stockMovements: StockMovement[]; auditLogs: AuditLog[]; workStageEvents: WorkStageEvent[]; settings: Settings;
+  invoices: Invoice[]; items: InvoiceItem[]; payments: Payment[]; services: Service[]; schedules: Schedule[]; rabs: RabDocument[]; rabItems: RabItem[]; receipts: Receipt[]; stockMovements: StockMovement[]; auditLogs: AuditLog[]; workStageEvents: WorkStageEvent[]; workProblems: WorkProblem[]; workProblemPhotos: WorkProblemPhoto[]; workReports: WorkReport[]; settings: Settings;
 }
 
 export const DEMO_USERS: DemoUser[] = [
@@ -136,9 +136,12 @@ export function seedDB(): DB {
     { id: "sm-1", product_id: "p-ssd256", product_name: "SSD 256GB SATA", delta: 6, balance_after: 6, reason: "Stok awal (contoh)", note: null, cost_price: 340000, created_by: "demo-admin", created_at: now },
     { id: "sm-2", product_id: "p-fd", product_name: "Flashdisk 32GB", delta: -2, balance_after: 0, reason: "Terjual di toko (contoh)", note: null, cost_price: null, created_by: "demo-admin", created_at: now },
   ];
+  const workProblems: WorkProblem[] = [
+    { id: "wp-contoh-1", work_record_id: "w2", complaint: "Kamera 3 mati, kamera 4 berkedip (contoh)", problem_found: "Adaptor 12V kamera 3 rusak, konektor BNC kamera 4 longgar (contoh)", cause: "Adaptor lama, konektor longgar", action_taken: "Konektor BNC kamera 4 dikencangkan, kamera 4 normal kembali", parts: "Adaptor 12V 2A (dibutuhkan)", result: null, recommendation: null, status: "menunggu", internal_note: "Contoh catatan internal, tidak tampil ke pelanggan.", sort_order: 10, created_by: "demo-admin", created_at: now, updated_at: now },
+  ];
   return {
     profiles: DEMO_USERS.map(({ password: _p, ...p }) => p),
-    clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts, stockMovements, auditLogs: [], workStageEvents: [],
+    clients, clientSalutations, products, productCategories, productUnits, serviceCategories, serviceUnits, work, invoices, items, payments, services, schedules, rabs, rabItems, receipts, stockMovements, auditLogs: [], workStageEvents: [], workProblems, workProblemPhotos: [], workReports: [],
     settings: { ...DEFAULT_SETTINGS },
   };
 }

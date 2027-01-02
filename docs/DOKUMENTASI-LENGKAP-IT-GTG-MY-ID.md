@@ -3789,3 +3789,77 @@ terkonfirmasi.
   (tar kode + README-RESTORE.md).
 - Typecheck dan build lulus. Cek visual HP/desktop dan simpan
   Menunggu sesudah login + SQL tetap perlu Diyan.
+
+### 27.44 Catatan Masalah & Hasil + Laporan Hasil Pekerjaan (2 Januari 2027)
+
+- Keputusan Diyan menyetujui rekomendasi laporan Catatan Masalah
+  dan template final Laporan Hasil. Satu sumber cerita masalah:
+  panel **Catatan Masalah & Hasil** per case di detail kartu
+  pekerjaan (tab Masalah & Hasil; tab Foto/Catatan lama diganti
+  tab ini, foto ada di dalamnya). Satu kartu boleh banyak case,
+  tiap case: keluhan awal, masalah ditemukan (wajib), penyebab,
+  tindakan dilakukan (wajib Menunggu/Selesai), alat/part
+  dibutuhkan/diganti, hasil akhir (wajib Selesai, pilihan cepat
+  hasil pemeriksaan workshop tersedia), rekomendasi, status
+  Terbuka/Menunggu/Selesai, catatan internal terpisah yang tidak
+  pernah tampil ke pelanggan. Kartu tidak bisa masuk Selesai
+  selama masih ada case Terbuka/Menunggu. Status case mengikuti
+  Menunggu kartu (masuk Menunggu -> case Menunggu, keluar ->
+  Terbuka lagi).
+- Foto per case: Sebelum/Proses Kerja/Sesudah, kompres di browser
+  (preset workPhoto ±300 KB), keterangan, pilihan Tampil Report /
+  Internal. Storage bucket privat baru `work-photos` + signed URL
+  1 jam; foto pelanggan tidak publik dan tidak ke Telegram.
+  Backup R2 tidak dipakai: aplikasi it.gtg tidak punya jalur R2
+  yang aman tanpa secret baru, jadi tidak dipaksakan.
+- Sinkronisasi: kartu Pekerjaan dan Jadwal menampilkan status,
+  substatus, masalah singkat, dan langkah berikutnya live dari
+  case; Riwayat Proses menampilkan ringkasan case live. Tanda
+  Terima dibuat OTOMATIS hanya saat barang dibawa ke workshop /
+  diterima GTG (transisi masuk Barang di Workshop/Dikerjakan di
+  Workshop, bukan mode Ditunggu, bukan pekerjaan di lokasi), isi
+  keluhan/kondisi/tujuan dari kartu + case; sync status dua arah
+  lama dipertahankan, satu tanda terima aktif per kartu. RAB
+  snapshot masalah + part dibutuhkan saat RAB dibuat; Invoice
+  snapshot masalah/tindakan/hasil saat invoice dibuat (detail item
+  pertama, terisi juga di form baru); tanda terima manual baru
+  terisi dari case. Dokumen terkirim tidak berubah diam-diam.
+  Laporan CCTV (laporan.gtg.my.id, database terpisah, belum ada
+  tautan aman ke kartu) menjadi tahap berikut, tidak dipaksakan.
+- Tab **Laporan Hasil** di detail kartu: tombol Buat Laporan
+  sesudah Selesai (semua case harus Selesai), isi dibekukan
+  snapshot (tanpa internal/modal/rahasia), nomor LH/00001 dst.
+  Template formal dua kolom label-isi, kop resmi dokumen
+  (`DocumentHeader` Brand.tsx), ringkasan hasil, proses ringkas
+  maks 5 langkah, 3 foto Tampil Report pertama per jenis,
+  garansi termasuk tanpa hari pasti, tanda tangan teknisi dan
+  pelanggan, cetak tepat 1 lembar A4 untuk case normal
+  (print-area/doc-sheet), HP isi 16px label biru di atas isi dan
+  tombol >= 48px. Kirim WhatsApp link + PIN dan salin pesan/PIN
+  pola dokumen existing; Print/Unduh; tautan aktif/nonaktif,
+  tautan baru, PIN baru — semua dengan notice di samping tombol.
+  Halaman publik `/laporan-hasil/<token>` meminta PIN (tidak di
+  URL), diverifikasi API server `/api/laporan-hasil` (service
+  role existing, PIN salah 5x terkunci 15 menit), foto tampil
+  signed URL privat.
+- Menu Laporan menambah daftar **Laporan Hasil Pekerjaan**;
+  klik kembali ke kartu asal tab Laporan Hasil.
+- SQL idempoten SATU paket `supabase/catatan-masalah-laporan-hasil.sql`
+  (dijalankan Diyan sekali): Bagian 1 Menunggu Generik (digabung,
+  aman diulang walau sudah pernah jalan), helper kepemilikan,
+  tabel `work_problems`, `work_problem_photos`, `work_reports`,
+  RLS teknisi-hanya-buatan-sendiri/admin semua/anon tertutup,
+  bucket privat `work-photos` + policy mengikuti kepemilikan
+  kartu. Sebelum SQL dijalankan sistem lama tetap jalan; panel
+  menampilkan pesan SQL dan simpan fitur baru/Menunggu ditolak
+  jelas agar data tidak hilang diam-diam. Audit log mencatat
+  buat/ubah/hapus case, foto, laporan, tautan, dan PIN.
+- Aturan lama dipertahankan: satu pasangan dokumen, RAB belum
+  disetujui tidak boleh keluar, harga hanya katalog, tanda terima
+  sync dua arah, komplain garansi, Edit Riwayat, data lama aman.
+- Backup sebelum ubah:
+  `~/workspace/backups/it-gtg-sebelum-catatan-masalah-20270102-1621/`
+  (tar kode + README-RESTORE.md).
+- Typecheck dan build lulus. Cek visual HP/desktop, simpan case/
+  foto/laporan sesudah login + SQL, dan cetak A4 fisik tetap perlu
+  Diyan.

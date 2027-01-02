@@ -22,6 +22,7 @@ import { itemKind, itemProfit, summarizeProfit } from "../../lib/profit";
 import { AnalisaDurasiPanel } from "../../components/AnalisaDurasiPanel";
 import { SortMenu, SortableTh, useSortPreference } from "../../components/SortControls";
 import { sortRows, type SortColumn } from "../../lib/sort";
+import { reportNoLabel } from "../../lib/catatan-masalah";
 
 type Periode = "harian" | "mingguan" | "bulanan" | "tahunan";
 type Metrik = "pendapatan" | "invoice" | "pekerjaan";
@@ -828,6 +829,39 @@ export default function LaporanPage() {
                 <Btn variant="outline" onClick={exportInvoices} className="whitespace-nowrap px-2 text-xs sm:px-4 sm:text-sm"><Download className="h-4 w-4 shrink-0" /> CSV Invoice</Btn>
               </div>
             } />
+
+          <GlassCard className="mb-5 p-4 sm:p-6">
+            <h2 className="text-base font-extrabold text-navy-700 dark:text-slate-50">Laporan Hasil Pekerjaan</h2>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              Laporan final per kartu pekerjaan (snapshot Catatan Masalah &amp; Hasil). Klik untuk kembali ke kartu asal, tab Laporan Hasil.
+            </p>
+            {(db.workReports || []).length === 0 ? (
+              <p className="mt-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                Belum ada Laporan Hasil. Buat dari detail kartu pekerjaan yang sudah Selesai, tab Laporan Hasil.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                {[...(db.workReports || [])].sort((a, b) => b.no - a.no).slice(0, 50).map((r) => {
+                  const work = db.work.find((w) => w.id === r.work_record_id);
+                  return (
+                    <li key={r.id}>
+                      <Link href={r.work_record_id ? `/pekerjaan?kartu=${r.work_record_id}&detail=1&tab=laporan` : "/pekerjaan"}
+                        className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-2 py-2.5 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:hover:bg-slate-800/60">
+                        <span className="text-sm font-extrabold text-navy-700 dark:text-slate-50">{reportNoLabel(r.no)}</span>
+                        <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-700 dark:text-slate-200">
+                          {r.snapshot?.work_description || work?.description || "Pekerjaan"}
+                          {r.snapshot?.client_name ? ` · ${r.snapshot.client_name}` : ""}
+                        </span>
+                        <span className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
+                          {formatDateId(r.issue_date)} · {r.share_enabled ? "Tautan aktif" : "Tautan nonaktif"}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </GlassCard>
 
           <CekPemasukanPanel db={db} notaValid={notaValid} clientName={clientName} today={today} />
 
